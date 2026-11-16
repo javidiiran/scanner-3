@@ -1,8 +1,0 @@
-__pycache__/
-*.py[cod]
-.venv/
-venv/
-.env
-.env.*
-*.log
-# state.json is intentionally tracked by GitHub Actions to prevent duplicate alerts.

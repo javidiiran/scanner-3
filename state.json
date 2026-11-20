@@ -1313,5 +1313,6 @@
     "last_btc_pmo_candle": 1794993300000,
     "last_btc_sqz15_color": "DARK_GREEN"
   },
-  "scanner72_btc_sqzmom15m_v1": "PF_XBTUSD:1795166100000:SELL"
+  "scanner72_btc_sqzmom15m_v1": "PF_XBTUSD:1795166100000:SELL",
+  "FF_SOLUSD_261127:SELL": 1795169400000
 }

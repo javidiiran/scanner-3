@@ -1397,10 +1397,10 @@
   "PF_WTIOILUSD:BUY": 1795296000000,
   "scanner7_sqzmom15m_pure_momentum15m_adx15m_v1": {
     "last_reported_candles": {},
-    "last_btc_report_candle": 1795389300000,
+    "last_btc_report_candle": 1795392000000,
     "last_stale_fingerprint": null,
-    "last_btc_pmo_color": "RED",
-    "last_btc_pmo_candle": 1795389300000,
+    "last_btc_pmo_color": "GREEN",
+    "last_btc_pmo_candle": 1795392000000,
     "last_btc_sqz15_color": null
   },
   "PF_INJUSD:BUY": 1795271100000,

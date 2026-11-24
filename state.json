@@ -1573,7 +1573,8 @@
   },
   "scanner8_impulse_macd_v1": {
     "last_signal_keys": {
-      "PF_LUNA2USD": "SELL:1795539000000"
+      "PF_LUNA2USD": "SELL:1795539000000",
+      "PF_CATIUSD": "BUY:1795541400000"
     }
   }
 }

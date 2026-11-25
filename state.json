@@ -1643,33 +1643,25 @@
     "PF_UNIUSD:SELL": 1795635000000,
     "PF_XMRUSD:SELL": 1795617000000,
     "_pending_final_5m": {
-      "PF_NVDAXUSD": {
-        "direction": "SELL",
-        "candle_time": 1795644900000,
-        "started_at": 1795646101123,
-        "expires_at": 1795647901123,
+      "PF_EWZUSD": {
+        "direction": "BUY",
+        "candle_time": 1795647600000,
+        "started_at": 1795649175264,
+        "expires_at": 1795650975264,
         "signal": {
-          "symbol": "PF_NVDAXUSD",
-          "direction": "SELL",
-          "change1h": -0.38777829778697814,
-          "htf_bias": -1,
-          "ob_bias": -1,
-          "candle_time": 1795644900000,
+          "symbol": "PF_EWZUSD",
+          "direction": "BUY",
+          "change1h": 3.162189731383891,
+          "htf_bias": 1,
+          "ob_bias": 1,
+          "candle_time": 1795647600000,
           "sqzmom_matches": [
             [
-              493,
-              "DARK_GREEN",
+              496,
+              "LIGHT_GREEN",
               [
                 "DARK_GREEN",
-                "LIGHT_GREEN"
-              ]
-            ],
-            [
-              494,
-              "DARK_GREEN",
-              [
-                "LIGHT_GREEN",
-                "DARK_GREEN"
+                "LIGHT_RED"
               ]
             ]
           ]
@@ -1678,10 +1670,10 @@
       }
     },
     "_cooldowns_until": {
-      "PF_WTIOILUSD": 1795646511971,
       "PF_COOKIEUSD": 1795649701664,
       "PF_ACEUSD": 1795649701664,
-      "PF_RUNEUSD": 1795649701664
+      "PF_RUNEUSD": 1795649701664,
+      "PF_NVDAXUSD": 1795652775727
     },
     "FF_XBTUSD_261127:SELL": 1795637700000,
     "PF_PEPEUSD:SELL": 1795619700000,
@@ -1695,6 +1687,7 @@
     "PF_PYTHUSD:SELL": 1795637700000,
     "PF_RUNEUSD:BUY": 1795644900000,
     "PF_WTIOILUSD:BUY": 1795637700000,
-    "PF_COOKIEUSD:SELL": 1795641300000
+    "PF_COOKIEUSD:SELL": 1795641300000,
+    "PF_NVDAXUSD:SELL": 1795644900000
   }
 }

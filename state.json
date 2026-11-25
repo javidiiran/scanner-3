@@ -1642,78 +1642,8 @@
     "PF_SOLUSD:SELL": 1795617900000,
     "PF_UNIUSD:SELL": 1795619700000,
     "PF_XMRUSD:SELL": 1795617000000,
-    "_pending_final_5m": {
-      "PF_PLTRUSD": {
-        "direction": "BUY",
-        "candle_time": 1795628700000,
-        "started_at": 1795630395737,
-        "expires_at": 1795632195737,
-        "signal": {
-          "symbol": "PF_PLTRUSD",
-          "direction": "BUY",
-          "change1h": 3.6068121478987303,
-          "htf_bias": 1,
-          "ob_bias": 1,
-          "candle_time": 1795628700000,
-          "sqzmom_matches": [
-            [
-              497,
-              "LIGHT_GREEN",
-              [
-                "DARK_GREEN",
-                "DARK_GREEN"
-              ]
-            ],
-            [
-              498,
-              "LIGHT_GREEN",
-              [
-                "DARK_GREEN",
-                "LIGHT_GREEN"
-              ]
-            ]
-          ]
-        },
-        "confirmed_at": null
-      },
-      "PF_SUSHIUSD": {
-        "direction": "BUY",
-        "candle_time": 1795628700000,
-        "started_at": 1795630395737,
-        "expires_at": 1795632195737,
-        "signal": {
-          "symbol": "PF_SUSHIUSD",
-          "direction": "BUY",
-          "change1h": 4.846416382252561,
-          "htf_bias": 1,
-          "ob_bias": 1,
-          "candle_time": 1795628700000,
-          "sqzmom_matches": [
-            [
-              494,
-              "DARK_RED",
-              [
-                "LIGHT_RED",
-                "LIGHT_RED"
-              ]
-            ],
-            [
-              495,
-              "DARK_RED",
-              [
-                "LIGHT_RED",
-                "DARK_RED"
-              ]
-            ]
-          ]
-        },
-        "confirmed_at": null
-      }
-    },
+    "_pending_final_5m": {},
     "_cooldowns_until": {
-      "PF_NIGHTUSD": 1795631454412,
-      "PF_SOONUSD": 1795631454412,
-      "PF_CATIUSD": 1795631454412,
       "PF_XMRUSD": 1795633996304
     },
     "FF_XBTUSD_261127:SELL": 1795619700000,

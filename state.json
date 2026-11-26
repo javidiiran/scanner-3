@@ -1645,19 +1645,19 @@
     "_pending_final_5m": {
       "PF_EWZUSD": {
         "direction": "BUY",
-        "candle_time": 1795647600000,
-        "started_at": 1795649175264,
-        "expires_at": 1795650975264,
+        "candle_time": 1795650300000,
+        "started_at": 1795652013477,
+        "expires_at": 1795653813477,
         "signal": {
           "symbol": "PF_EWZUSD",
           "direction": "BUY",
-          "change1h": 3.162189731383891,
+          "change1h": 0.0,
           "htf_bias": 1,
           "ob_bias": 1,
-          "candle_time": 1795647600000,
+          "candle_time": 1795650300000,
           "sqzmom_matches": [
             [
-              496,
+              493,
               "LIGHT_GREEN",
               [
                 "DARK_GREEN",
@@ -1670,9 +1670,6 @@
       }
     },
     "_cooldowns_until": {
-      "PF_COOKIEUSD": 1795649701664,
-      "PF_ACEUSD": 1795649701664,
-      "PF_RUNEUSD": 1795649701664,
       "PF_NVDAXUSD": 1795652775727
     },
     "FF_XBTUSD_261127:SELL": 1795637700000,

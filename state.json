@@ -1614,7 +1614,7 @@
     "PF_NIGHTUSD:SELL": 1795613400000,
     "PF_POLUSD:SELL": 1795617000000,
     "PF_PUMPUSD:SELL": 1795619700000,
-    "PF_QQQXUSD:SELL": 1795659300000,
+    "PF_QQQXUSD:SELL": 1795662900000,
     "PF_SOXLUSD:SELL": 1795619700000,
     "PF_SOXSUSD:BUY": 1795617900000,
     "PF_STRKUSD:SELL": 1795613400000,
@@ -1643,29 +1643,112 @@
     "PF_UNIUSD:SELL": 1795635000000,
     "PF_XMRUSD:SELL": 1795617000000,
     "_pending_final_5m": {
-      "PF_ALGOUSD": {
-        "direction": "BUY",
-        "candle_time": 1795659300000,
-        "started_at": 1795660426892,
-        "expires_at": 1795662226892,
+      "PF_ZECUSD": {
+        "direction": "SELL",
+        "candle_time": 1795662900000,
+        "started_at": 1795664036924,
+        "expires_at": 1795665836924,
         "signal": {
-          "symbol": "PF_ALGOUSD",
-          "direction": "BUY",
-          "change1h": 1.5280784413599813,
-          "htf_bias": 1,
-          "ob_bias": 1,
-          "candle_time": 1795659300000,
+          "symbol": "PF_ZECUSD",
+          "direction": "SELL",
+          "change1h": -1.1096179688999896,
+          "htf_bias": -1,
+          "ob_bias": -1,
+          "candle_time": 1795662900000,
           "sqzmom_matches": [
             [
-              493,
-              "DARK_RED",
+              497,
+              "DARK_GREEN",
               [
-                "LIGHT_RED",
-                "LIGHT_RED"
+                "LIGHT_GREEN",
+                "LIGHT_GREEN"
               ]
             ],
             [
-              494,
+              498,
+              "DARK_GREEN",
+              [
+                "LIGHT_GREEN",
+                "DARK_GREEN"
+              ]
+            ]
+          ]
+        },
+        "confirmed_at": null
+      },
+      "PF_AVAXUSD": {
+        "direction": "SELL",
+        "candle_time": 1795662900000,
+        "started_at": 1795664036924,
+        "expires_at": 1795665836924,
+        "signal": {
+          "symbol": "PF_AVAXUSD",
+          "direction": "SELL",
+          "change1h": -0.02994908655286066,
+          "htf_bias": -1,
+          "ob_bias": -1,
+          "candle_time": 1795662900000,
+          "sqzmom_matches": [
+            [
+              498,
+              "DARK_GREEN",
+              [
+                "LIGHT_GREEN",
+                "LIGHT_GREEN"
+              ]
+            ]
+          ]
+        },
+        "confirmed_at": null
+      },
+      "PF_ICPUSD": {
+        "direction": "SELL",
+        "candle_time": 1795662900000,
+        "started_at": 1795664036924,
+        "expires_at": 1795665836924,
+        "signal": {
+          "symbol": "PF_ICPUSD",
+          "direction": "SELL",
+          "change1h": -1.1302211302211318,
+          "htf_bias": -1,
+          "ob_bias": -1,
+          "candle_time": 1795662900000,
+          "sqzmom_matches": [
+            [
+              497,
+              "DARK_GREEN",
+              [
+                "LIGHT_GREEN",
+                "LIGHT_GREEN"
+              ]
+            ],
+            [
+              498,
+              "DARK_GREEN",
+              [
+                "LIGHT_GREEN",
+                "DARK_GREEN"
+              ]
+            ]
+          ]
+        },
+        "confirmed_at": null
+      },
+      "PF_KASUSD": {
+        "direction": "BUY",
+        "candle_time": 1795662900000,
+        "started_at": 1795664036924,
+        "expires_at": 1795665836924,
+        "signal": {
+          "symbol": "PF_KASUSD",
+          "direction": "BUY",
+          "change1h": -1.0736764161421664,
+          "htf_bias": 1,
+          "ob_bias": 1,
+          "candle_time": 1795662900000,
+          "sqzmom_matches": [
+            [
+              493,
               "DARK_RED",
               [
                 "LIGHT_RED",
@@ -1676,215 +1759,58 @@
         },
         "confirmed_at": null
       },
-      "PF_ZECUSD": {
+      "PF_PONSUSD": {
         "direction": "SELL",
-        "candle_time": 1795659300000,
-        "started_at": 1795660426892,
-        "expires_at": 1795662226892,
+        "candle_time": 1795662900000,
+        "started_at": 1795664036924,
+        "expires_at": 1795665836924,
         "signal": {
-          "symbol": "PF_ZECUSD",
+          "symbol": "PF_PONSUSD",
           "direction": "SELL",
-          "change1h": 1.1142169423091763,
+          "change1h": -1.016949152542368,
           "htf_bias": -1,
           "ob_bias": -1,
-          "candle_time": 1795659300000,
-          "sqzmom_matches": [
-            [
-              495,
-              "DARK_GREEN",
-              [
-                "DARK_GREEN",
-                "LIGHT_GREEN"
-              ]
-            ]
-          ]
-        },
-        "confirmed_at": null
-      },
-      "FF_XBTUSD_261225": {
-        "direction": "SELL",
-        "candle_time": 1795659300000,
-        "started_at": 1795660426892,
-        "expires_at": 1795662226892,
-        "signal": {
-          "symbol": "FF_XBTUSD_261225",
-          "direction": "SELL",
-          "change1h": 0.0,
-          "htf_bias": -1,
-          "ob_bias": -1,
-          "candle_time": 1795659300000,
-          "sqzmom_matches": [
-            [
-              493,
-              "DARK_GREEN",
-              [
-                "LIGHT_GREEN",
-                "LIGHT_GREEN"
-              ]
-            ],
-            [
-              494,
-              "DARK_GREEN",
-              [
-                "LIGHT_GREEN",
-                "DARK_GREEN"
-              ]
-            ]
-          ]
-        },
-        "confirmed_at": null
-      },
-      "PF_LTCUSD": {
-        "direction": "BUY",
-        "candle_time": 1795659300000,
-        "started_at": 1795660426892,
-        "expires_at": 1795662226892,
-        "signal": {
-          "symbol": "PF_LTCUSD",
-          "direction": "BUY",
-          "change1h": 0.9029868025005827,
-          "htf_bias": 1,
-          "ob_bias": 1,
-          "candle_time": 1795659300000,
-          "sqzmom_matches": [
-            [
-              493,
-              "LIGHT_GREEN",
-              [
-                "DARK_GREEN",
-                "LIGHT_GREEN"
-              ]
-            ]
-          ]
-        },
-        "confirmed_at": null
-      },
-      "PF_NATGASUSD": {
-        "direction": "BUY",
-        "candle_time": 1795659300000,
-        "started_at": 1795660426892,
-        "expires_at": 1795662226892,
-        "signal": {
-          "symbol": "PF_NATGASUSD",
-          "direction": "BUY",
-          "change1h": -0.28704506065858615,
-          "htf_bias": 1,
-          "ob_bias": 1,
-          "candle_time": 1795659300000,
+          "candle_time": 1795662900000,
           "sqzmom_matches": [
             [
               496,
-              "LIGHT_GREEN",
+              "DARK_GREEN",
               [
                 "LIGHT_GREEN",
-                "DARK_GREEN"
+                "LIGHT_GREEN"
               ]
             ],
             [
               497,
-              "LIGHT_GREEN",
-              [
-                "DARK_GREEN",
-                "LIGHT_GREEN"
-              ]
-            ]
-          ]
-        },
-        "confirmed_at": null
-      },
-      "PF_PEPEUSD": {
-        "direction": "BUY",
-        "candle_time": 1795659300000,
-        "started_at": 1795660426892,
-        "expires_at": 1795662226892,
-        "signal": {
-          "symbol": "PF_PEPEUSD",
-          "direction": "BUY",
-          "change1h": 2.283430854859425,
-          "htf_bias": 1,
-          "ob_bias": 1,
-          "candle_time": 1795659300000,
-          "sqzmom_matches": [
-            [
-              494,
-              "DARK_RED",
-              [
-                "LIGHT_RED",
-                "LIGHT_RED"
-              ]
-            ],
-            [
-              495,
-              "DARK_RED",
-              [
-                "LIGHT_RED",
-                "DARK_RED"
-              ]
-            ]
-          ]
-        },
-        "confirmed_at": null
-      },
-      "PF_TIAUSD": {
-        "direction": "BUY",
-        "candle_time": 1795659300000,
-        "started_at": 1795660426892,
-        "expires_at": 1795662226892,
-        "signal": {
-          "symbol": "PF_TIAUSD",
-          "direction": "BUY",
-          "change1h": 3.2522707295634445,
-          "htf_bias": 1,
-          "ob_bias": 1,
-          "candle_time": 1795659300000,
-          "sqzmom_matches": [
-            [
-              494,
-              "LIGHT_GREEN",
+              "DARK_GREEN",
               [
                 "LIGHT_GREEN",
                 "DARK_GREEN"
               ]
-            ],
-            [
-              495,
-              "LIGHT_GREEN",
-              [
-                "DARK_GREEN",
-                "LIGHT_GREEN"
-              ]
             ]
           ]
         },
         "confirmed_at": null
       },
-      "PF_WLDUSD": {
-        "direction": "BUY",
-        "candle_time": 1795659300000,
-        "started_at": 1795660426892,
-        "expires_at": 1795662226892,
+      "PF_QNTUSD": {
+        "direction": "SELL",
+        "candle_time": 1795662900000,
+        "started_at": 1795664036924,
+        "expires_at": 1795665836924,
         "signal": {
-          "symbol": "PF_WLDUSD",
-          "direction": "BUY",
-          "change1h": 1.3653289201489338,
-          "htf_bias": 1,
-          "ob_bias": 1,
-          "candle_time": 1795659300000,
+          "symbol": "PF_QNTUSD",
+          "direction": "SELL",
+          "change1h": -0.6550218340611424,
+          "htf_bias": -1,
+          "ob_bias": -1,
+          "candle_time": 1795662900000,
           "sqzmom_matches": [
             [
-              493,
-              "DARK_RED",
+              498,
+              "DARK_GREEN",
               [
-                "LIGHT_RED",
-                "LIGHT_RED"
-              ]
-            ],
-            [
-              494,
-              "DARK_RED",
-              [
-                "LIGHT_RED",
-                "DARK_RED"
+                "LIGHT_GREEN",
+                "LIGHT_GREEN"
               ]
             ]
           ]
@@ -1893,10 +1819,11 @@
       }
     },
     "_cooldowns_until": {
-      "PF_MEWUSD": 1795664027733,
-      "PF_AAPLXUSD": 1795664027733,
-      "PF_KASUSD": 1795664027733,
-      "PF_QQQXUSD": 1795664027733
+      "PF_ALGOUSD": 1795667637771,
+      "PF_DEXEUSD": 1795667637771,
+      "PF_ETHFIUSD": 1795667637771,
+      "PF_GOOGLXUSD": 1795667637771,
+      "PF_QQQXUSD": 1795667637771
     },
     "FF_XBTUSD_261127:SELL": 1795637700000,
     "PF_PEPEUSD:SELL": 1795619700000,
@@ -1916,6 +1843,10 @@
     "PF_MOVRUSD:BUY": 1795654800000,
     "PF_MEWUSD:BUY": 1795654800000,
     "PF_AAPLXUSD:BUY": 1795659300000,
-    "PF_KASUSD:BUY": 1795659300000
+    "PF_KASUSD:BUY": 1795659300000,
+    "PF_ALGOUSD:BUY": 1795659300000,
+    "PF_DEXEUSD:SELL": 1795662900000,
+    "PF_ETHFIUSD:SELL": 1795662900000,
+    "PF_GOOGLXUSD:SELL": 1795662900000
   }
 }

@@ -1330,12 +1330,20 @@
       "PF_TLMUSD": 1795773300000,
       "PF_TIAUSD": 1795773300000,
       "PF_XRPUSD": 1795773300000,
-      "PF_ZENUSD": 1795773300000
+      "PF_ZENUSD": 1795773300000,
+      "FF_XBTUSD_270326": 1795776600000,
+      "PF_ETHFIUSD": 1795776600000,
+      "PF_FETUSD": 1795776600000,
+      "PF_MRVLUSD": 1795776600000,
+      "PF_RIVERUSD": 1795776600000,
+      "PF_SKHYUSD": 1795776600000,
+      "PF_SPXUSD": 1795776600000,
+      "PF_SYNUSD": 1795776600000
     },
-    "last_btc_report_candle": 1795772700000,
+    "last_btc_report_candle": 1795775400000,
     "last_stale_fingerprint": null,
     "last_btc_pmo_color": "GREEN",
-    "last_btc_pmo_candle": 1795772700000,
+    "last_btc_pmo_candle": 1795775400000,
     "last_btc_sqz15_color": "DARK_GREEN"
   },
   "scanner72_btc_sqzmom15m_v1": "PF_XBTUSD:1795166100000:SELL",

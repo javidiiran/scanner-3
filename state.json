@@ -1646,8 +1646,8 @@
       "PF_GRASSUSD": {
         "direction": "BUY",
         "candle_time": 1795768200000,
-        "started_at": 1795769793440,
-        "expires_at": 1795771593440,
+        "started_at": 1795769845964,
+        "expires_at": 1795771645964,
         "signal": {
           "symbol": "PF_GRASSUSD",
           "direction": "BUY",
@@ -1682,8 +1682,8 @@
       "FF_XBTUSD_261225": {
         "direction": "BUY",
         "candle_time": 1795768200000,
-        "started_at": 1795769793440,
-        "expires_at": 1795771593440,
+        "started_at": 1795769845964,
+        "expires_at": 1795771645964,
         "signal": {
           "symbol": "FF_XBTUSD_261225",
           "direction": "BUY",
@@ -1710,8 +1710,8 @@
       "PF_ARCUSD": {
         "direction": "BUY",
         "candle_time": 1795768200000,
-        "started_at": 1795769793440,
-        "expires_at": 1795771593440,
+        "started_at": 1795769845964,
+        "expires_at": 1795771645964,
         "signal": {
           "symbol": "PF_ARCUSD",
           "direction": "BUY",
@@ -1746,8 +1746,8 @@
       "PF_CFGUSD": {
         "direction": "BUY",
         "candle_time": 1795768200000,
-        "started_at": 1795769793440,
-        "expires_at": 1795771593440,
+        "started_at": 1795769845964,
+        "expires_at": 1795771645964,
         "signal": {
           "symbol": "PF_CFGUSD",
           "direction": "BUY",
@@ -1782,8 +1782,8 @@
       "PF_CSPRUSD": {
         "direction": "BUY",
         "candle_time": 1795768200000,
-        "started_at": 1795769793440,
-        "expires_at": 1795771593440,
+        "started_at": 1795769845964,
+        "expires_at": 1795771645964,
         "signal": {
           "symbol": "PF_CSPRUSD",
           "direction": "BUY",
@@ -1818,8 +1818,8 @@
       "PF_FETUSD": {
         "direction": "BUY",
         "candle_time": 1795768200000,
-        "started_at": 1795769793440,
-        "expires_at": 1795771593440,
+        "started_at": 1795769845964,
+        "expires_at": 1795771645964,
         "signal": {
           "symbol": "PF_FETUSD",
           "direction": "BUY",
@@ -1854,8 +1854,8 @@
       "PF_FARTCOINUSD": {
         "direction": "BUY",
         "candle_time": 1795768200000,
-        "started_at": 1795769793440,
-        "expires_at": 1795771593440,
+        "started_at": 1795769845964,
+        "expires_at": 1795771645964,
         "signal": {
           "symbol": "PF_FARTCOINUSD",
           "direction": "BUY",
@@ -1890,8 +1890,8 @@
       "PF_LUNA2USD": {
         "direction": "BUY",
         "candle_time": 1795768200000,
-        "started_at": 1795769793440,
-        "expires_at": 1795771593440,
+        "started_at": 1795769845964,
+        "expires_at": 1795771645964,
         "signal": {
           "symbol": "PF_LUNA2USD",
           "direction": "BUY",
@@ -1918,8 +1918,8 @@
       "PF_LTCUSD": {
         "direction": "SELL",
         "candle_time": 1795768200000,
-        "started_at": 1795769793440,
-        "expires_at": 1795771593440,
+        "started_at": 1795769845964,
+        "expires_at": 1795771645964,
         "signal": {
           "symbol": "PF_LTCUSD",
           "direction": "SELL",
@@ -1946,8 +1946,8 @@
       "PF_LPTUSD": {
         "direction": "BUY",
         "candle_time": 1795768200000,
-        "started_at": 1795769793440,
-        "expires_at": 1795771593440,
+        "started_at": 1795769845964,
+        "expires_at": 1795771645964,
         "signal": {
           "symbol": "PF_LPTUSD",
           "direction": "BUY",
@@ -1982,8 +1982,8 @@
       "PF_NEARUSD": {
         "direction": "BUY",
         "candle_time": 1795768200000,
-        "started_at": 1795769793440,
-        "expires_at": 1795771593440,
+        "started_at": 1795769845964,
+        "expires_at": 1795771645964,
         "signal": {
           "symbol": "PF_NEARUSD",
           "direction": "BUY",
@@ -2018,8 +2018,8 @@
       "PF_NOTUSD": {
         "direction": "BUY",
         "candle_time": 1795768200000,
-        "started_at": 1795769793440,
-        "expires_at": 1795771593440,
+        "started_at": 1795769845964,
+        "expires_at": 1795771645964,
         "signal": {
           "symbol": "PF_NOTUSD",
           "direction": "BUY",
@@ -2054,8 +2054,8 @@
       "PF_POLUSD": {
         "direction": "BUY",
         "candle_time": 1795768200000,
-        "started_at": 1795769793440,
-        "expires_at": 1795771593440,
+        "started_at": 1795769845964,
+        "expires_at": 1795771645964,
         "signal": {
           "symbol": "PF_POLUSD",
           "direction": "BUY",
@@ -2082,8 +2082,8 @@
       "PF_PONSUSD": {
         "direction": "BUY",
         "candle_time": 1795768200000,
-        "started_at": 1795769793440,
-        "expires_at": 1795771593440,
+        "started_at": 1795769845964,
+        "expires_at": 1795771645964,
         "signal": {
           "symbol": "PF_PONSUSD",
           "direction": "BUY",
@@ -2118,8 +2118,8 @@
       "PF_POPCATUSD": {
         "direction": "BUY",
         "candle_time": 1795768200000,
-        "started_at": 1795769793440,
-        "expires_at": 1795771593440,
+        "started_at": 1795769845964,
+        "expires_at": 1795771645964,
         "signal": {
           "symbol": "PF_POPCATUSD",
           "direction": "BUY",
@@ -2146,8 +2146,8 @@
       "PF_PUMPUSD": {
         "direction": "SELL",
         "candle_time": 1795768200000,
-        "started_at": 1795769793440,
-        "expires_at": 1795771593440,
+        "started_at": 1795769845964,
+        "expires_at": 1795771645964,
         "signal": {
           "symbol": "PF_PUMPUSD",
           "direction": "SELL",
@@ -2174,8 +2174,8 @@
       "PF_SANDUSD": {
         "direction": "BUY",
         "candle_time": 1795768200000,
-        "started_at": 1795769793440,
-        "expires_at": 1795771593440,
+        "started_at": 1795769845964,
+        "expires_at": 1795771645964,
         "signal": {
           "symbol": "PF_SANDUSD",
           "direction": "BUY",
@@ -2218,8 +2218,8 @@
       "PF_SHIBUSD": {
         "direction": "BUY",
         "candle_time": 1795768200000,
-        "started_at": 1795769793440,
-        "expires_at": 1795771593440,
+        "started_at": 1795769845964,
+        "expires_at": 1795771645964,
         "signal": {
           "symbol": "PF_SHIBUSD",
           "direction": "BUY",
@@ -2262,8 +2262,8 @@
       "PF_TURBOUSD": {
         "direction": "BUY",
         "candle_time": 1795768200000,
-        "started_at": 1795769793440,
-        "expires_at": 1795771593440,
+        "started_at": 1795769845964,
+        "expires_at": 1795771645964,
         "signal": {
           "symbol": "PF_TURBOUSD",
           "direction": "BUY",
@@ -2298,8 +2298,8 @@
       "PF_XPLUSD": {
         "direction": "BUY",
         "candle_time": 1795768200000,
-        "started_at": 1795769793440,
-        "expires_at": 1795771593440,
+        "started_at": 1795769845964,
+        "expires_at": 1795771645964,
         "signal": {
           "symbol": "PF_XPLUSD",
           "direction": "BUY",
@@ -2415,7 +2415,7 @@
     "PF_GALAUSD:BUY": 1795699800000,
     "PF_ONDOUSD:SELL": 1795703400000,
     "_daily_report_date": "2026-11-27",
-    "_daily_report_count": 12,
+    "_daily_report_count": 13,
     "PF_NEARUSD:SELL": 1795723200000,
     "PF_SHIBUSD:BUY": 1795713300000,
     "PF_MORPHOUSD:BUY": 1795716000000,

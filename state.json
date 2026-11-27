@@ -1307,7 +1307,7 @@
   },
   "scanner7_sqzmom5m_pure_momentum15m_v3": {
     "last_reported_candles": {
-      "PF_ARCUSD": 1795770300000,
+      "PF_ARCUSD": 1795814700000,
       "PF_ASTERUSD": 1795792800000,
       "PF_BRENTOILUSD": 1795811100000,
       "PF_CRCLXUSD": 1795770300000,
@@ -1318,7 +1318,7 @@
       "PF_XMRUSD": 1795770300000,
       "PF_AVAXUSD": 1795773300000,
       "PF_COOKIEUSD": 1795773300000,
-      "PF_INJUSD": 1795803600000,
+      "PF_INJUSD": 1795814700000,
       "PF_MOVRUSD": 1795800600000,
       "PF_NIGHTUSD": 1795807500000,
       "PF_OPUSD": 1795811100000,
@@ -1354,7 +1354,7 @@
       "PF_JASMYUSD": 1795789200000,
       "PF_RAYUSD": 1795784400000,
       "PF_APTUSD": 1795803600000,
-      "PF_BCHUSD": 1795807500000,
+      "PF_BCHUSD": 1795814700000,
       "PF_BIOUSD": 1795789200000,
       "PF_BOMEUSD": 1795789200000,
       "PF_CAKEUSD": 1795789200000,
@@ -1400,12 +1400,16 @@
       "PF_UNIUSD": 1795807500000,
       "PF_GRASSUSD": 1795811100000,
       "PF_QQQXUSD": 1795811100000,
-      "PF_XAGUSD": 1795811100000
+      "PF_XAGUSD": 1795811100000,
+      "PF_AAPLXUSD": 1795814700000,
+      "PF_INTCUSD": 1795814700000,
+      "PF_METAXUSD": 1795814700000,
+      "PF_QTUMUSD": 1795814700000
     },
-    "last_btc_report_candle": 1795810500000,
+    "last_btc_report_candle": 1795814100000,
     "last_stale_fingerprint": null,
     "last_btc_pmo_color": "RED",
-    "last_btc_pmo_candle": 1795810500000,
+    "last_btc_pmo_candle": 1795814100000,
     "last_btc_sqz15_color": "DARK_GREEN"
   },
   "scanner72_btc_sqzmom15m_v1": "PF_XBTUSD:1795166100000:SELL",

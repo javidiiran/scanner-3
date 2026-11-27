@@ -1309,7 +1309,7 @@
     "last_reported_candles": {
       "PF_ARCUSD": 1795770300000,
       "PF_ASTERUSD": 1795792800000,
-      "PF_BRENTOILUSD": 1795803600000,
+      "PF_BRENTOILUSD": 1795811100000,
       "PF_CRCLXUSD": 1795770300000,
       "PF_MUBARAKUSD": 1795770300000,
       "PF_RUNEUSD": 1795789200000,
@@ -1321,8 +1321,8 @@
       "PF_INJUSD": 1795803600000,
       "PF_MOVRUSD": 1795800600000,
       "PF_NIGHTUSD": 1795807500000,
-      "PF_OPUSD": 1795773300000,
-      "PF_PORTALUSD": 1795773300000,
+      "PF_OPUSD": 1795811100000,
+      "PF_PORTALUSD": 1795811100000,
       "PF_PUMPUSD": 1795773300000,
       "PF_SHIBUSD": 1795773300000,
       "PF_SOLUSD": 1795773300000,
@@ -1397,12 +1397,15 @@
       "PF_HBARUSD": 1795807500000,
       "PF_PYTHUSD": 1795807500000,
       "PF_STRKUSD": 1795807500000,
-      "PF_UNIUSD": 1795807500000
+      "PF_UNIUSD": 1795807500000,
+      "PF_GRASSUSD": 1795811100000,
+      "PF_QQQXUSD": 1795811100000,
+      "PF_XAGUSD": 1795811100000
     },
-    "last_btc_report_candle": 1795806900000,
+    "last_btc_report_candle": 1795810500000,
     "last_stale_fingerprint": null,
     "last_btc_pmo_color": "RED",
-    "last_btc_pmo_candle": 1795806900000,
+    "last_btc_pmo_candle": 1795810500000,
     "last_btc_sqz15_color": "DARK_GREEN"
   },
   "scanner72_btc_sqzmom15m_v1": "PF_XBTUSD:1795166100000:SELL",

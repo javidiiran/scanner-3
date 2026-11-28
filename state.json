@@ -1439,10 +1439,10 @@
       "PF_ZKUSD": 1795840500000,
       "PF_POPCATUSD": 1795844100000
     },
-    "last_btc_report_candle": 1795842900000,
+    "last_btc_report_candle": 1795846500000,
     "last_stale_fingerprint": null,
     "last_btc_pmo_color": "GREEN",
-    "last_btc_pmo_candle": 1795842900000,
+    "last_btc_pmo_candle": 1795846500000,
     "last_btc_sqz15_color": "DARK_GREEN"
   },
   "scanner72_btc_sqzmom15m_v1": "PF_XBTUSD:1795166100000:SELL",

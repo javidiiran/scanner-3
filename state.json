@@ -1455,11 +1455,15 @@
       "PF_HOODXUSD": 1795861800000,
       "PF_NVDAXUSD": 1795861800000
     },
-    "last_btc_report_candle": 1795860900000,
+    "last_btc_report_candle": 1795887000000,
     "last_stale_fingerprint": null,
-    "last_btc_pmo_color": "RED",
-    "last_btc_pmo_candle": 1795860900000,
-    "last_btc_sqz15_color": "DARK_GREEN"
+    "last_btc_pmo_color": "GREEN",
+    "last_btc_pmo_candle": 1795887900000,
+    "last_btc_sqz15_color": "DARK_GREEN",
+    "signal_cooldowns_until": {
+      "PF_CSPRUSD": 1795890054991,
+      "PF_MNTUSD": 1795891614656
+    }
   },
   "scanner72_btc_sqzmom15m_v1": "PF_XBTUSD:1795166100000:SELL",
   "FF_SOLUSD_261127:SELL": 1795169400000,

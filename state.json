@@ -2580,5 +2580,14 @@
     "PF_MSTRXUSD:BUY": 1795741200000,
     "PF_SAGAUSD:BUY": 1795741200000,
     "PF_GPSUSD:BUY": 1795768200000
+  },
+  "scanner74_sqzmom5m_pure_momentum15m_v1": {
+    "last_reported_candles": {},
+    "last_btc_report_candle": null,
+    "last_stale_fingerprint": null,
+    "last_btc_pmo_color": "GREEN",
+    "last_btc_pmo_candle": 1795986000000,
+    "last_btc_sqz15_color": null,
+    "signal_cooldowns_until": {}
   }
 }

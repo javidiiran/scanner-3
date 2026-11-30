@@ -2583,11 +2583,27 @@
   },
   "scanner74_sqzmom5m_pure_momentum15m_v1": {
     "last_reported_candles": {},
-    "last_btc_report_candle": 1796001300000,
+    "last_btc_report_candle": 1796049000000,
     "last_stale_fingerprint": null,
-    "last_btc_pmo_color": "GREEN",
-    "last_btc_pmo_candle": 1796015700000,
+    "last_btc_pmo_color": "RED",
+    "last_btc_pmo_candle": 1796049900000,
     "last_btc_sqz15_color": null,
-    "signal_cooldowns_until": {}
+    "signal_cooldowns_until": {
+      "PF_ASTERUSD": 1796052645216,
+      "PF_GALAUSD": 1796052645216,
+      "PF_GOOGLXUSD": 1796052645216,
+      "PF_ORDIUSD": 1796052645216,
+      "PF_AMDUSD": 1796053245289,
+      "PF_CSPRUSD": 1796053245289,
+      "PF_MONUSD": 1796053245289,
+      "FF_XBTUSD_270326": 1796054204840,
+      "PF_BATUSD": 1796054204840,
+      "PF_BNBUSD": 1796054204840,
+      "PF_INJUSD": 1796054204840,
+      "PF_METAXUSD": 1796054204840,
+      "PF_MNTUSD": 1796054204840,
+      "PF_US100USD": 1796054204840,
+      "PF_XMRUSD": 1796054204840
+    }
   }
 }

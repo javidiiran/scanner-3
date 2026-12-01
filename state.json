@@ -2605,5 +2605,20 @@
       "PF_US100USD": 1796054204840,
       "PF_XMRUSD": 1796054204840
     }
+  },
+  "scanner78_sqzmom5m_pure_momentum15m_macd15m1h_v1": {
+    "last_reported_candles": {},
+    "last_btc_report_candle": 1796109300000,
+    "last_stale_fingerprint": null,
+    "last_btc_pmo_color": "GREEN",
+    "last_btc_pmo_candle": 1796109300000,
+    "last_btc_sqz15_color": null,
+    "signal_cooldowns_until": {
+      "PF_USDTUSD": 1796111310830,
+      "PF_SOONUSD": 1796112391477,
+      "PF_NATGASUSD": 1796113231177,
+      "PF_WTIOILUSD": 1796113591228,
+      "PF_XAUUSD": 1796114431460
+    }
   }
 }

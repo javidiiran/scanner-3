@@ -1,5 +1,5 @@
 {
-  "schema_version": 73,
+  "schema_version": 791,
   "last_signal_candle_by_symbol": {
     "PF_RUNEUSD": 1794035700000,
     "PF_FARTCOINUSD": 1794091500000,
@@ -2619,6 +2619,31 @@
       "PF_NATGASUSD": 1796113231177,
       "PF_WTIOILUSD": 1796113591228,
       "PF_XAUUSD": 1796114431460
+    }
+  },
+  "scanner791_sqzmom5m_adx5m_macd5m15m1h_btcgates_v1": {
+    "last_stale_fingerprint": null,
+    "signal_cooldowns_until": {
+      "PF_SPCXXUSD": 1796160016622,
+      "PF_PUMPUSD": 1796160978884,
+      "PF_MEWUSD": 1796161219092,
+      "PF_CFXUSD": 1796161818272,
+      "PF_GLDXUSD": 1796161818272,
+      "PF_GRTUSD": 1796161818272,
+      "PF_IOTXUSD": 1796161818272,
+      "PF_JTOUSD": 1796161818272,
+      "PF_RUNEUSD": 1796161818272,
+      "PF_SYRUPUSD": 1796161818272,
+      "PF_TLMUSD": 1796161818272,
+      "PF_TRUMPUSD": 1796161818272,
+      "PF_HOODXUSD": 1796162177097,
+      "PF_PENDLEUSD": 1796162417678,
+      "FF_XBTUSD_270326": 1796162778607,
+      "PF_ZECUSD": 1796162778607,
+      "PF_EIGENUSD": 1796163017309,
+      "PF_INJUSD": 1796163017309,
+      "PF_QNTUSD": 1796163017309,
+      "PF_STXUSD": 1796163017309
     }
   }
 }

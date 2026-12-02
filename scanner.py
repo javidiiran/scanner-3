@@ -3,8 +3,8 @@
 
 All original signal filters remain unchanged except replacing standard MACD
 confirmation/report calculations with LazyBear Impulse MACD. BTC Technical
-Ratings remain informational only. Each symbol's signal still requires its own
-30m Impulse MACD directional crossover, and every reported signal must agree
+Ratings remain informational only. Each symbol's signal requires its own
+30m Impulse MACD line-position confirmation, and every reported signal must agree
 with BTC 30m Impulse MACD. Other BTC timeframes remain report-only.
 """
 from __future__ import annotations
@@ -500,36 +500,50 @@ def impulse_macd_series(candles: list[Candle]) -> tuple[list[float], list[float 
 
 def impulse_direction_from_values(md: list[float], signal: list[float | None],
                                   reference_price: float) -> str | None:
-    """Confirm only a fresh MD/Signal crossover in the signal direction.
+    """Confirm direction from the latest closed candle's MD/Signal positions.
 
-    Both latest lines must be non-zero and separated. A touch, equality,
-    near-equality, or a frozen/flat pair is neutral and cannot confirm.
+    No fresh crossover is required. MD above Signal confirms BUY; Signal above
+    MD confirms SELL. Equality/near-equality, zero/invalid latest values, and
+    a pair of effectively horizontal lines over the last three points are neutral.
     """
-    if len(md) < 2 or len(signal) < 2:
+    lookback = 3
+    if len(md) < lookback or len(signal) < lookback:
         return None
-    md_now, md_prev = md[-1], md[-2]
-    sig_now, sig_prev = signal[-1], signal[-2]
-    if sig_now is None or sig_prev is None:
+    md_window = md[-lookback:]
+    signal_window = signal[-lookback:]
+    if any(value is None for value in signal_window):
         return None
-    epsilon = max(abs(float(reference_price)) * 1e-8, 1e-12)
-    if abs(md_now) <= epsilon or abs(float(sig_now)) <= epsilon:
+    try:
+        md_values = [float(value) for value in md_window]
+        signal_values = [float(value) for value in signal_window]
+        price = abs(float(reference_price))
+    except (TypeError, ValueError, OverflowError):
         return None
-    if abs(md_now - float(sig_now)) <= epsilon:
-        return None
-    if abs(md_now - md_prev) <= epsilon and abs(float(sig_now) - float(sig_prev)) <= epsilon:
+    if not all(math.isfinite(value) for value in md_values + signal_values):
         return None
 
-    previous_diff = md_prev - float(sig_prev)
-    current_diff = md_now - float(sig_now)
-    if previous_diff <= epsilon and current_diff > epsilon:
+    epsilon = max(price * 1e-8, 1e-12)
+    md_now = md_values[-1]
+    signal_now = signal_values[-1]
+    if abs(md_now) <= epsilon or abs(signal_now) <= epsilon:
+        return None
+
+    # Reject a genuinely flat/frozen pair, but do not require either line to
+    # have crossed or changed sides during this lookback.
+    if (max(md_values) - min(md_values) <= epsilon
+            and max(signal_values) - min(signal_values) <= epsilon):
+        return None
+
+    difference = md_now - signal_now
+    if difference > epsilon:
         return "BUY"
-    if previous_diff >= -epsilon and current_diff < -epsilon:
+    if difference < -epsilon:
         return "SELL"
     return None
 
 
 def impulse_macd_direction(candles: list[Candle]) -> str | None:
-    """Latest closed-candle LazyBear Impulse MACD directional crossover."""
+    """Latest closed-candle LazyBear Impulse MACD line-position direction."""
     if len(candles) < IMPULSE_LENGTH + IMPULSE_SIGNAL_LENGTH + 2:
         return None
     md, signal_line = impulse_macd_series(candles)
@@ -537,7 +551,7 @@ def impulse_macd_direction(candles: list[Candle]) -> str | None:
 
 
 def symbol_macd_confirmation_direction(macd_30m_direction: str | None) -> str | None:
-    """Only the symbol's latest closed 30m Impulse MACD crossover confirms its signal direction."""
+    """Only the symbol's latest closed 30m Impulse MACD line position confirms its signal direction."""
     return macd_30m_direction if macd_30m_direction in ("BUY", "SELL") else None
 
 
@@ -705,7 +719,7 @@ def unanimous_rating_direction(indicators: dict[str, Any] | None) -> str | None:
 
 
 def unanimous_btc_macd_direction(data: dict[str, Any] | None) -> str | None:
-    """Return BTC's 30m closed-candle Impulse MACD crossover for the global signal gate."""
+    """Return BTC's 30m closed-candle Impulse MACD line-position direction for the global gate."""
     if not isinstance(data, dict):
         return None
     direction = data.get("macd_30m_direction")
@@ -758,7 +772,7 @@ def top_mover_report_lines(movers: list[dict[str, Any]], direction: str | None) 
     lines = ["", f"TOP 10 KRAKEN FUTURES | {direction} BIAS"]
     if movers:
         for row in movers:
-            icon = "🟢" if direction == "BUY" else "🔴"
+            icon = "馃煝" if direction == "BUY" else "馃敶"
             lines.append(f"{icon} {row['symbol']} | 24h: {fmt_pct(row['change24h'])} | 1h: {fmt_pct(row['change1h'])}")
     else:
         lines.append("No eligible daily movers with available price data.")
@@ -803,7 +817,7 @@ def fmt_pct(value: float | None) -> str:
 
 def signal_line(item: dict[str, Any], prefix: str = "") -> str:
     direction = item["direction"]
-    icon = "🟢" if direction == "BUY" else "🔴"
+    icon = "馃煝" if direction == "BUY" else "馃敶"
     adx_5m = item.get("adx_5m")
     adx_15m = item.get("adx_15m")
     adx_5m_text = "N/A" if adx_5m is None else f"{float(adx_5m):.2f}"
@@ -1370,18 +1384,22 @@ def _self_test() -> None:
         assert sqzmom_direction_from_colors(list(colors)) == direction
     assert sqzmom_direction_from_colors(["LIGHT_RED", "LIGHT_RED", "DARK_GREEN"]) is None
 
-    # LazyBear Impulse MACD: directional crossover only; touch/flat/zero is neutral.
+    # LazyBear Impulse MACD: position-based direction; crossover is not required.
     rising_15m = [Candle(i * INTERVAL_15M_MS, 100+i, 101+i, 99+i, 100+i) for i in range(160)]
     md_test, signal_test = impulse_macd_series(rising_15m)
     assert len(md_test) == len(rising_15m) == len(signal_test)
     assert all(v is not None for v in signal_test[-50:])
     assert impulse_macd_direction(rising_15m[:20]) is None
-    assert impulse_direction_from_values([0.5, 2.0], [1.0, 1.0], 100.0) == "BUY"
-    assert impulse_direction_from_values([2.0, -2.0], [1.0, -1.0], 100.0) == "SELL"
+    assert impulse_direction_from_values([0.5, 1.0, 2.0], [1.0, 1.0, 1.0], 100.0) == "BUY"
+    assert impulse_direction_from_values([2.0, 0.0, -2.0], [1.0, 0.0, -1.0], 100.0) == "SELL"
     assert impulse_direction_from_values([0.5, 1.0], [1.0, 1.0], 100.0) is None
-    assert impulse_direction_from_values([0.0, 2.0], [-1.0, 1.0], 100.0) is None
-    assert impulse_direction_from_values([1.0, 1.0], [0.5, 0.5], 100.0) is None
-    assert impulse_direction_from_values([2.0, 3.0], [1.0, 1.5], 100.0) is None
+    # Position confirmation works even when the lines were already separated.
+    assert impulse_direction_from_values([2.0, 2.5, 3.0], [1.0, 1.2, 1.5], 100.0) == "BUY"
+    assert impulse_direction_from_values([-2.0, -2.5, -3.0], [-1.0, -1.2, -1.5], 100.0) == "SELL"
+    assert impulse_direction_from_values([0.0, 1.0, 2.0], [-1.0, 0.5, 1.0], 100.0) == "BUY"
+    assert impulse_direction_from_values([1.0, 1.0, 1.0], [0.5, 0.5, 0.5], 100.0) is None
+    assert impulse_direction_from_values([1.0, 2.0, 3.0], [0.5, 1.0, 3.0], 100.0) is None
+    assert impulse_direction_from_values([1.0, 2.0, 3.0], [0.5, 1.0, 0.0], 100.0) is None
 
     # BTC global Impulse MACD gate: only 30m is required; 5m and 15m are ignored.
     assert unanimous_btc_macd_direction({"macd_5m_direction":"SELL", "macd_15m_direction":"SELL", "macd_30m_direction":"BUY"}) == "BUY"

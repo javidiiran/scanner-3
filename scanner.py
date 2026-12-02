@@ -758,7 +758,7 @@ def top_mover_report_lines(movers: list[dict[str, Any]], direction: str | None) 
     lines = ["", f"TOP 10 KRAKEN FUTURES | {direction} BIAS"]
     if movers:
         for row in movers:
-            icon = "馃煝" if direction == "BUY" else "馃敶"
+            icon = "🟢" if direction == "BUY" else "🔴"
             lines.append(f"{icon} {row['symbol']} | 24h: {fmt_pct(row['change24h'])} | 1h: {fmt_pct(row['change1h'])}")
     else:
         lines.append("No eligible daily movers with available price data.")
@@ -803,7 +803,7 @@ def fmt_pct(value: float | None) -> str:
 
 def signal_line(item: dict[str, Any], prefix: str = "") -> str:
     direction = item["direction"]
-    icon = "馃煝" if direction == "BUY" else "馃敶"
+    icon = "🟢" if direction == "BUY" else "🔴"
     adx_5m = item.get("adx_5m")
     adx_15m = item.get("adx_15m")
     adx_5m_text = "N/A" if adx_5m is None else f"{float(adx_5m):.2f}"

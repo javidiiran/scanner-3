@@ -1,3 +1,4 @@
+
 name: Scanner 7.8 Continuous Runner
 
 on:
@@ -71,7 +72,7 @@ jobs:
           TARGET_REF: ${{ github.ref_name }}
         run: |
           for attempt in 1 2 3; do
-            if gh workflow run scanner7-continuous.yml --ref "$TARGET_REF"; then
+            if gh workflow run scan.yml --ref "$TARGET_REF"; then
               echo "Next Scanner 7.8 session queued."
               exit 0
             fi

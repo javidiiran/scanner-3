@@ -483,7 +483,7 @@ def zlema(values: list[float], length: int) -> list[float | None]:
             for first, second in zip(ema1, ema2)]
 
 
-def impulse_macd_series(candles: list[Candle]) -> tuple[list[float], list[float | None]]:
+def impulse_macd_series(candles: list[Candle]) -> tuple[list[float | None], list[float | None]]:
     """LazyBear Impulse MACD (MD) and SMA signal using the actual ZLEMA formula.
 
     Source: hlc3; hi/lo: SMMA(34); mi: LazyBear ZLEMA(hlc3, 34),
@@ -498,31 +498,35 @@ def impulse_macd_series(candles: list[Candle]) -> tuple[list[float], list[float 
     lo = smma([c.low for c in candles], IMPULSE_LENGTH)
     mi = zlema(source, IMPULSE_LENGTH)
 
-    md: list[float] = []
+    # Preserve Pine/LazyBear warm-up na values. A bar before SMMA(34)
+    # exists is NOT an MD=0 neutral bar; it is unavailable data.
+    md: list[float | None] = []
     for i, value in enumerate(mi):
         if value is None or hi[i] is None or lo[i] is None:
-            md.append(0.0)
+            md.append(None)
         elif value > float(hi[i]):
             md.append(value - float(hi[i]))
         elif value < float(lo[i]):
             md.append(value - float(lo[i]))
         else:
+            # This is a genuine LazyBear neutral bar: ZLEMA is inside SMMA bands.
             md.append(0.0)
+    # Pine ta.sma(md, 9) remains na until nine consecutive valid MD values exist.
     signal_line = sma(md, IMPULSE_SIGNAL_LENGTH)
     return md, signal_line
 
 
 def impulse_macd_valid_positions(
-    md: list[float], signal: list[float | None]
+    md: list[float | None], signal: list[float | None]
 ) -> list[tuple[int, str]]:
-    """Return indexed valid MD/Signal positions, skipping exact neutral bars.
+    """Return indexed valid MD/Signal positions, skipping unavailable and exact neutral bars.
 
     MD == 0 is the only MD-zero neutral zone produced by LazyBear's formula.
     Exact MD == Signal bars are also ignored. No epsilon/tolerance is applied.
     """
     valid: list[tuple[int, str]] = []
     for index, (md_value, signal_value) in enumerate(zip(md, signal)):
-        if signal_value is None:
+        if md_value is None or signal_value is None:
             continue
         try:
             md_number = float(md_value)
@@ -538,13 +542,13 @@ def impulse_macd_valid_positions(
 
 
 def impulse_macd_neutral_positions(
-    md: list[float], signal: list[float | None]
+    md: list[float | None], signal: list[float | None]
 ) -> dict[str, list[int]]:
     """Return exact neutral bar indices for chart highlighting (no epsilon)."""
     zero_positions: list[int] = []
     equal_positions: list[int] = []
     for index, (md_value, signal_value) in enumerate(zip(md, signal)):
-        if signal_value is None:
+        if md_value is None or signal_value is None:
             continue
         try:
             md_number = float(md_value)
@@ -593,7 +597,7 @@ def _draw_impulse_neutral_zones(ax: Any, md: list[float],
 
 
 def impulse_macd_transition_markers(
-    md: list[float], signal: list[float | None]
+    md: list[float | None], signal: list[float | None]
 ) -> list[tuple[int, str]]:
     """Return every direction-change marker between consecutive valid bars."""
     valid = impulse_macd_valid_positions(md, signal)
@@ -604,7 +608,7 @@ def impulse_macd_transition_markers(
     ]
 
 
-def impulse_direction_from_values(md: list[float], signal: list[float | None],
+def impulse_direction_from_values(md: list[float | None], signal: list[float | None],
                                   reference_price: float) -> str | None:
     """Return a direction only when the latest two valid bars change sides.
 
@@ -1070,7 +1074,7 @@ def create_btc_chart_images(btc_symbol: str, output_dir: str) -> tuple[str, str]
     macd_all, macd_signal_all = impulse_macd_series(candles_30m_all)
     macd_values = macd_all[-50:]
     macd_signal_values = macd_signal_all[-50:]
-    if len(macd_values) != 50 or len(macd_signal_values) != 50 or any(v is None for v in macd_signal_values):
+    if len(macd_values) != 50 or len(macd_signal_values) != 50 or any(v is None for v in macd_values) or any(v is None for v in macd_signal_values):
         raise RuntimeError("Could not calculate 50 complete BTC Impulse MACD points")
 
     rsi_all = rsi_values([c.close for c in candles_1h_all], EXHAUSTION_RSI_LENGTH)
@@ -1161,7 +1165,7 @@ def create_symbol_30m_chart(symbol: str, output_dir: str, filename: str) -> str:
     candles = candles_all[-50:]
     md = md_all[-50:]
     sig = sig_all[-50:]
-    if len(candles) != 50 or any(v is None for v in sig):
+    if len(candles) != 50 or any(v is None for v in md) or any(v is None for v in sig):
         raise RuntimeError(f"Could not calculate 50 complete Impulse MACD points for {symbol}")
     plt.rcParams.update({"font.size": 9, "axes.grid": True, "grid.alpha": 0.22})
     fig, (price_ax, macd_ax) = plt.subplots(2, 1, figsize=(13, 8), sharex=True,
@@ -1984,6 +1988,12 @@ def _self_test() -> None:
     synthetic = [Candle(i * 1_800_000, 100+i, 102+i, 99+i, 101+i) for i in range(120)]
     md_series, signal_series = impulse_macd_series(synthetic)
     assert len(md_series) == len(synthetic) and len(signal_series) == len(synthetic)
+    # LazyBear SMMA(34) warm-up is unavailable, not falsely painted as MD=0.
+    assert all(value is None for value in md_series[:IMPULSE_LENGTH-1])
+    assert md_series[IMPULSE_LENGTH-1] is not None
+    # SMA(MD, 9) becomes valid only after nine real MD values (bars 34..42).
+    assert all(value is None for value in signal_series[:IMPULSE_LENGTH+IMPULSE_SIGNAL_LENGTH-2])
+    assert signal_series[IMPULSE_LENGTH+IMPULSE_SIGNAL_LENGTH-2] is not None
     assert signal_series[-1] is not None and math.isfinite(float(signal_series[-1]))
     assert _rsi_is_fatigued(70.01, "BUY")
     assert not _rsi_is_fatigued(70.0, "BUY")

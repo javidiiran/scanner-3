@@ -58,10 +58,16 @@ jobs:
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add state.json
-            if ! git diff --cached --quiet; then
-              git commit -m "Update Scanner 7.96 state [skip ci]"
-              git push
-            fi
+          fi
+          if [ -f scan_control.json ]; then
+            git add scan_control.json
+          fi
+          if ! git diff --cached --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "Persist Scanner 7.96 control and state [skip ci]"
+            git push
+          fi
           else
             echo "state.json was not created; nothing to persist."
           fi

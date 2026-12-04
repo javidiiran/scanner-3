@@ -6,12 +6,11 @@ same symbol's closed 15m SQZMOM color confirmation. After confirmation, the
 symbol's ADX 5m/15m, 30m LazyBear Impulse MACD position, and 15m exhaustion
 filters are evaluated. A separate 60m RSI-fatigue basket delays overextended
 signals and rechecks every post-initial filter without repeating 5m SQZMOM.
-A final independent 60m basket then waits only for matching 5m Impulse MACD
-line position; earlier filters are not repeated during this final wait.
-BTC is scanned like every other symbol; its 30m Impulse MACD only prioritizes
-report order and never globally gates another symbol. Native TradingView v3
-Technical Ratings are calculated from Kraken candles and strictly gate final
-signals on matching 5m/15m/30m directions. Report numbering uses Asia/Tehran.
+A final independent 60m basket waits for matching closed 5m and 1m Impulse
+MACD line positions; earlier filters are not repeated during this final wait.
+After both Impulse timeframes confirm, only BTC All Technical Ratings consensus
+on 5m/15m/30m gates final signals. BTC 30m Impulse MACD only prioritizes report
+order. Report numbering uses Asia/Tehran.
 """
 from __future__ import annotations
 
@@ -71,6 +70,7 @@ REPORT_TIMEZONE = ZoneInfo("Asia/Tehran")
 PENDING_15M_MS = 30 * 60 * 1000
 PENDING_RSI_MS = 60 * 60 * 1000
 PENDING_FINAL_IMPULSE_MS = 60 * 60 * 1000
+INTERVAL_1M_MS = 60 * 1000
 INTERVAL_1H_MS = 60 * 60 * 1000
 
 logging.basicConfig(
@@ -656,9 +656,6 @@ def build_report(report_number: int, btc_symbol: str, btc_data: dict[str, Any],
                      f"Impulse MACD 30m: {item.get('macd_30m_direction','N/A')} | "
                      f"RSI 1h: {fmt_num(item.get('rsi_1h'))} | "
                      f"24h: {fmt_pct(item.get('change24h'))} | 1h: {fmt_pct(item.get('change1h'))}")
-        ratings = item.get("ratings", {})
-        lines.append("   Technical Ratings (All) — 5m/15m/30m: " + "/".join(
-            str(ratings.get(tf) or "N/A") for tf in ("5m", "15m", "30m")))
     lines.extend(["", "BTC charts are attached first; each final signal then has its own 30m chart + Impulse MACD."])
     return "\n".join(lines)
 
@@ -1616,9 +1613,9 @@ def run() -> int:
             "rsi_1h":data.get("rsi_1h"), "change1h":change_1h(data["c15"]),
             "change24h":ticker_change_24h(tickers.get(symbol)), "candle_time":entry.get("initial_5m_candle_time")}
 
-    # 4) Final independent basket: candidates that have passed every existing
-    #    stage wait up to 60m for the same position-based Impulse MACD rule on 5m.
-    #    Once admitted here, none of the earlier filters is re-run.
+    # 4) Final independent basket: candidates that have passed every
+    #    earlier stage wait up to 60m for BOTH closed 5m and 1m Impulse MACD
+    #    directions to match. Earlier filters are not repeated during this wait.
     for symbol, candidate in final_candidates.items():
         existing = pending_final.get(symbol)
         if isinstance(existing, dict) and existing.get("direction") == candidate.get("direction"):
@@ -1645,7 +1642,7 @@ def run() -> int:
             continue
         if now_ms >= expires_at:
             pending_final.pop(symbol, None)
-            LOG.info("Final 5m Impulse wait expired: %s %s", symbol, entry.get("direction"))
+            LOG.info("Final 5m+1m Impulse wait expired: %s %s", symbol, entry.get("direction"))
             continue
 
         direction = entry.get("direction")
@@ -1653,36 +1650,51 @@ def run() -> int:
             pending_final.pop(symbol, None)
             continue
 
-        # Revalidate the latest CLOSED 5m Impulse direction on every scan,
-        # including delivery retries. A prior confirmation must never remain
-        # valid after the 5m direction has turned against the pending signal.
+        # Revalidate both latest CLOSED timeframe directions on every scan,
+        # including delivery retries. Neither confirmation remains valid if
+        # either timeframe turns against the pending signal.
         data = bundles.get(symbol)
         if not data or data.get("reason") != "ok":
             entry["ready"] = False
             entry.pop("confirmed_at", None)
             continue
-        if data.get("macd_5m_direction") != direction:
+
+        try:
+            candles_1m = fetch_candles(symbol, "1m", INTERVAL_1M_MS)
+            if (len(candles_1m) < IMPULSE_LENGTH + IMPULSE_SIGNAL_LENGTH + 2
+                    or candle_is_stale(candles_1m[-1], INTERVAL_1M_MS)):
+                entry["ready"] = False
+                entry.pop("confirmed_at", None)
+                LOG.info("Final 1m Impulse data unavailable/stale: %s; keep waiting", symbol)
+                continue
+            impulse_1m_direction = impulse_macd_direction(candles_1m)
+        except Exception as exc:
             entry["ready"] = False
             entry.pop("confirmed_at", None)
+            LOG.warning("Final 1m Impulse check failed for %s; keep waiting: %s", symbol, exc)
+            continue
+
+        impulse_5m_direction = data.get("macd_5m_direction")
+        if impulse_5m_direction != direction or impulse_1m_direction != direction:
+            entry["ready"] = False
+            entry.pop("confirmed_at", None)
+            LOG.info("Final Impulse not aligned yet: %s signal=%s 5m=%s 1m=%s",
+                     symbol, direction, impulse_5m_direction or "N/A",
+                     impulse_1m_direction or "N/A")
             continue
 
         entry["ready"] = True
         entry["confirmed_at"] = now_ms
-        LOG.info("Final 5m Impulse currently confirmed: %s %s", symbol, direction)
+        LOG.info("Final 5m+1m Impulse confirmed: %s %s", symbol, direction)
 
         candidate = entry.get("candidate")
         if isinstance(candidate, dict):
             final_candidates[symbol] = candidate
 
-    # 5) Technical Ratings gate: reject a signal only when All is explicitly
-    #    opposite on 5m, 15m, or 30m. NEUTRAL/N/A are not opposite directions.
+    # 5) Final gate: ONLY BTC All Technical Ratings must agree directionally
+    #    on 5m/15m/30m. No per-symbol Technical Ratings are fetched or applied.
     final_signals = _filter_signals_by_cooldown(list(final_candidates.values()), cooldowns)
-    ratings = fetch_technical_ratings(
-        [btc_symbol] + [item["symbol"] for item in final_signals],
-        bundles=bundles,
-    )
-    # Scanner 7.96 global BTC gate: BTC All ratings on 5m/15m/30m
-    # must be identical and directional; only matching signals may proceed.
+    ratings = fetch_technical_ratings([btc_symbol], bundles=bundles)
     btc_ratings = ratings.get(btc_symbol, {})
     btc_consensus = _btc_ratings_consensus(btc_ratings)
     if btc_consensus is None:
@@ -1702,19 +1714,6 @@ def run() -> int:
             btc_aligned.append(item)
         final_signals = btc_aligned
 
-    # Preserve the existing strict per-symbol Technical Ratings gate as well.
-    ratings_approved: list[dict[str, Any]] = []
-    for item in final_signals:
-        item["ratings"] = ratings.get(item["symbol"], {})
-        conflicts = _ratings_conflict(item["direction"], item["ratings"])
-        if conflicts:
-            LOG.info("Signal rejected by opposite Technical Ratings: %s %s conflicting=%s ratings=%s",
-                     item["symbol"], item["direction"], ",".join(conflicts),
-                     "/".join(str(item["ratings"].get(tf, "N/A")) for tf in ("5m", "15m", "30m")))
-            pending_final.pop(item["symbol"], None)
-            continue
-        ratings_approved.append(item)
-    final_signals = ratings_approved
     if not final_signals:
         LOG.info("No final signals after Technical Ratings direction filter; Telegram report suppressed. pending15=%d pending_rsi=%d pending_impulse5=%d errors=%d",
                  len(pending15), len(pending_rsi), len(pending_final), errors)

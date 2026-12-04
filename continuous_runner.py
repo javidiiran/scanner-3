@@ -25,6 +25,7 @@ SESSION_SECONDS = SESSION_MINUTES * 60
 SCANNER_PATH = Path(__file__).resolve().with_name("scanner.py")
 CONTROL_PATH = Path(os.getenv("SCAN_CONTROL_PATH", "scan_control.json"))
 TELEGRAM_API = "https://api.telegram.org"
+CONTROL_LOCK = threading.Lock()
 
 logging.basicConfig(
     level=os.getenv("LOG_LEVEL", "INFO"),
@@ -42,7 +43,6 @@ class TelegramScanControl:
         self.stop_event = threading.Event()
         self.offset = 0
         self.panel_message_id: int | None = None
-        self.lock = threading.Lock()
         self.configured = bool(self.token and self.chat_id)
 
     def _api(self, method: str, payload: dict, timeout: int = 35) -> dict:
@@ -139,11 +139,12 @@ class TelegramScanControl:
         if not self.configured:
             LOG.warning("Telegram controls disabled: TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID missing")
             return
-        try:
-            self._show_panel()
-        except Exception:
-            LOG.exception("Could not initialize Telegram scan-control panel")
-            return
+        while not self.stop_event.is_set() and self.panel_message_id is None:
+            try:
+                self._show_panel()
+            except Exception as exc:
+                LOG.warning("Could not initialize Telegram scan-control panel; retrying: %s", exc)
+                self.stop_event.wait(10)
 
         while not self.stop_event.is_set():
             try:
@@ -176,13 +177,14 @@ def load_control_state() -> bool:
 
 
 def save_control_state(enabled: bool) -> None:
-    CONTROL_PATH.parent.mkdir(parents=True, exist_ok=True)
-    temporary = CONTROL_PATH.with_suffix(CONTROL_PATH.suffix + ".tmp")
-    temporary.write_text(
-        json.dumps({"scan_enabled": bool(enabled)}, ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8",
-    )
-    temporary.replace(CONTROL_PATH)
+    with CONTROL_LOCK:
+        CONTROL_PATH.parent.mkdir(parents=True, exist_ok=True)
+        temporary = CONTROL_PATH.with_suffix(CONTROL_PATH.suffix + ".tmp")
+        temporary.write_text(
+            json.dumps({"scan_enabled": bool(enabled)}, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+        temporary.replace(CONTROL_PATH)
 
 
 def run_session() -> int:

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Scanner 7.96 — independent Kraken Futures scanner.
+"""Scanner 7.97 — independent Kraken Futures scanner.
 
 A closed 5m SQZMOM event enters an independent 30m pending basket for the
 same symbol's closed 15m SQZMOM color confirmation. After confirmation, the
@@ -8,9 +8,9 @@ filters are evaluated. A separate 60m RSI-fatigue basket delays overextended
 signals and rechecks every post-initial filter without repeating 5m SQZMOM.
 A final independent 60m basket waits for matching closed 5m and 1m Impulse
 MACD line positions; earlier filters are not repeated during this final wait.
-After both Impulse timeframes confirm, only BTC All Technical Ratings consensus
-on 5m/15m/30m gates final signals. BTC 30m Impulse MACD only prioritizes report
-order. Report numbering uses Asia/Tehran.
+After both Impulse timeframes confirm, each signal symbol's own All Technical
+Ratings on 5m/15m/30m must match its direction; BTC Technical Ratings are
+informational only. BTC 30m Impulse MACD only prioritizes report order. Report numbering uses Asia/Tehran.
 """
 from __future__ import annotations
 
@@ -48,7 +48,7 @@ CANDLE_LIMIT = 500
 WORKERS = max(2, min(20, int(os.getenv("SCAN_WORKERS", "10"))))
 STATE_PATH = Path(os.getenv("STATE_PATH", "state.json"))
 # New key isolates this version from earlier FVG-based Scanner 7 state.
-STATE_KEY = "scanner796_independent_pending_baskets_v1"
+STATE_KEY = "scanner797_independent_pending_baskets_v1"
 
 # LazyBear SQZMOM source inputs. Histogram val uses KC length 20; the other
 # inputs are retained here to document the exact source defaults.
@@ -78,10 +78,10 @@ logging.basicConfig(
     format="%(asctime)s %(levelname)s %(message)s",
     datefmt="%Y-%m-%d %H:%M:%S UTC",
 )
-LOG = logging.getLogger("scanner7.96")
+LOG = logging.getLogger("scanner7.97")
 
 SESSION = requests.Session()
-SESSION.headers.update({"User-Agent": "Scanner7.96-BTC-Impulse-MACD-Gates/1.0", "Accept": "application/json"})
+SESSION.headers.update({"User-Agent": "Scanner7.97-BTC-Impulse-MACD-Gates/1.0", "Accept": "application/json"})
 
 
 @dataclass(frozen=True)
@@ -694,9 +694,9 @@ def sort_signals(items: list[dict[str, Any]], priority_direction: str) -> list[d
 def build_report(report_number: int, btc_symbol: str, btc_data: dict[str, Any],
                  signals: list[dict[str, Any]], btc_rsi: float | None,
                  btc_ratings: dict[str, str] | None = None) -> str:
-    """Build the complete 7.96 text report. Telegram supports emphasis, not font colors."""
+    """Build the complete 7.97 text report. Telegram supports emphasis, not font colors."""
     digits = str(report_number).translate(str.maketrans("0123456789", "𝟬𝟭𝟮𝟯𝟰𝟱𝟲𝟳𝟴𝟵"))
-    lines = [f"🔷 𝗥𝗘𝗣𝗢𝗥𝗧 #{digits} | Scanner 7.96 | Kraken Futures",
+    lines = [f"🔷 𝗥𝗘𝗣𝗢𝗥𝗧 #{digits} | Scanner 7.97 | Kraken Futures",
              "SQZMOM 5m → SQZMOM 15m → Symbol Impulse MACD 30m | ADX 5m/15m | RSI fatigue 1h"]
     btc_direction = btc_data.get("macd_30m_direction") or "N/A"
     btc_has_final_signal = any(item.get("symbol") == btc_symbol for item in signals)
@@ -739,7 +739,7 @@ def stale_data_report(stale_symbols: list[str]) -> str:
     if len(stale_symbols) > 20:
         shown += f", and {len(stale_symbols) - 20} more"
     return (
-        "Scanner 7.96 | DATA DELAY - SIGNALS WITHHELD\n"
+        "Scanner 7.97 | DATA DELAY - SIGNALS WITHHELD\n"
         "No BUY or SELL signals are being reported because the latest closed "
         "5-minute SQZMOM/ADX, 15-minute ADX/exhaustion, or 30-minute Impulse MACD candle data is more than one full candle "
         "behind the latest expected closed candle.\n"
@@ -753,7 +753,7 @@ def stale_data_report(stale_symbols: list[str]) -> str:
 # ---------------------------------------------------------------------------
 def load_state() -> dict:
     if not STATE_PATH.exists():
-        return {"schema_version":796, STATE_KEY:{
+        return {"schema_version":797, STATE_KEY:{
             "last_stale_fingerprint":None, "signal_cooldowns_until":{},
             "pending_sqzmom15":{}, "pending_rsi_fatigue":{},
             "pending_final_impulse5":{}, "last_initial_sqzmom5_candle":{}, "report_date_tehran":None,
@@ -773,7 +773,7 @@ def load_state() -> dict:
     for key in ("signal_cooldowns_until","pending_sqzmom15","pending_rsi_fatigue","pending_final_impulse5","last_initial_sqzmom5_candle"):
         if not isinstance(data.get(key),dict):
             data[key]={}
-    state["schema_version"] = 796
+    state["schema_version"] = 797
     return state
 
 def save_state(state: dict) -> None:
@@ -807,8 +807,8 @@ def send_telegram(message: str) -> bool:
 
     reply_markup = {
         "inline_keyboard": [[
-            {"text": "▶ START SCAN", "callback_data": "scanner796_start"},
-            {"text": "■ STOP SCAN", "callback_data": "scanner796_stop"},
+            {"text": "▶ START SCAN", "callback_data": "scanner797_start"},
+            {"text": "■ STOP SCAN", "callback_data": "scanner797_stop"},
         ]]
     }
     try:
@@ -1569,7 +1569,7 @@ def _btc_ratings_consensus(ratings: dict[str, str]) -> str | None:
 
 
 def fetch_symbol_bundle(symbol: str) -> tuple[str, dict[str, Any]]:
-    """Fetch closed candles once per symbol for all independent 7.96 stages."""
+    """Fetch closed candles once per symbol for all independent 7.97 stages."""
     try:
         c5 = fetch_candles(symbol, "5m", SQZ_INTERVAL_MS)
         c15 = fetch_candles(symbol, "15m", INTERVAL_15M_MS)
@@ -1829,26 +1829,22 @@ def run() -> int:
         if isinstance(candidate, dict):
             final_candidates[symbol] = candidate
 
-    # 5) Final gate: BOTH BTC and each signal symbol's All Technical Ratings
-    #    must independently match the signal on all three closed timeframes.
+    # 5) Final gate: each signal symbol's own All Technical Ratings must
+    #    match the signal on all three closed timeframes. BTC ratings are report-only.
     final_signals = _filter_signals_by_cooldown(list(final_candidates.values()), cooldowns)
     rating_symbols = [btc_symbol] + [item["symbol"] for item in final_signals]
     ratings = fetch_technical_ratings(rating_symbols, bundles=bundles)
-    btc_ratings = ratings.get(btc_symbol, {})
     aligned_signals: list[dict[str, Any]] = []
     for item in final_signals:
         symbol = str(item["symbol"]).upper()
         direction = str(item["direction"]).upper()
         symbol_ratings = ratings.get(symbol, {})
-        btc_conflicts = _ratings_conflict(direction, btc_ratings)
         symbol_conflicts = _ratings_conflict(direction, symbol_ratings)
-        if btc_conflicts or symbol_conflicts:
+        if symbol_conflicts:
             LOG.info(
-                "Signal rejected by BTC/symbol Technical Ratings alignment: %s %s; "
-                "BTC conflicts=%s BTC ratings=%s; symbol conflicts=%s symbol ratings=%s",
-                symbol, direction, btc_conflicts,
-                "/".join(str(btc_ratings.get(tf, "N/A")) for tf in ("5m", "15m", "30m")),
-                symbol_conflicts,
+                "Signal rejected by symbol Technical Ratings alignment: %s %s; "
+                "symbol conflicts=%s symbol ratings=%s",
+                symbol, direction, symbol_conflicts,
                 "/".join(str(symbol_ratings.get(tf, "N/A")) for tf in ("5m", "15m", "30m")),
             )
             pending_final.pop(symbol, None)
@@ -1914,7 +1910,7 @@ def run() -> int:
     # BTC charts first when BTC data is available; then one chart per non-BTC signal.
     # BTC remains informational/priority-only and cannot prevent other symbols from being scanned.
     try:
-        with tempfile.TemporaryDirectory(prefix="scanner796_charts_") as chart_dir:
+        with tempfile.TemporaryDirectory(prefix="scanner797_charts_") as chart_dir:
             images: list[tuple[str,str]] = []
             # Both BTC status charts are mandatory. In particular, never send a
             # report that omits the always-required 50-candle BTC 30m + Impulse chart.
@@ -1933,7 +1929,7 @@ def run() -> int:
                 images.append((path, f"{item['symbol']} | 30m | 50 closed candles + Impulse MACD"))
             delivered = send_telegram_report_with_images(message, images)
     except Exception as exc:
-        LOG.exception("Scanner 7.96 report/chart pipeline failed: %s", exc)
+        LOG.exception("Scanner 7.97 report/chart pipeline failed: %s", exc)
         delivered = False
 
     if delivered:
@@ -2051,10 +2047,10 @@ def _self_test() -> None:
         "macd_1d_direction":"BUY","macd_4h_direction":"BUY","macd_1h_direction":"BUY",
         "macd_5m_direction":"BUY", "sqz15_color":"DARK_RED"},[],75,
         {"5m":"BUY","15m":"BUY","30m":"BUY","1h":"BUY","4h":"BUY","1d":"BUY"})
-    assert "Scanner 7.96" in report and "𝗡𝗢 𝗕𝗨𝗬" in report and "No final BUY/SELL signals" in report
+    assert "Scanner 7.97" in report and "𝗡𝗢 𝗕𝗨𝗬" in report and "No final BUY/SELL signals" in report
     assert "30m/15m/5m" not in report and "Impulse MACD (1d/4h/1h/30m/5m)" in report
     assert "Technical Ratings (All) — 5m/15m/30m/1h/4h/1d: BUY/BUY/BUY/BUY/BUY/BUY" in report
-    print("Scanner 7.96 self-tests: OK")
+    print("Scanner 7.97 self-tests: OK")
 
 
 if __name__ == "__main__":
@@ -2064,5 +2060,5 @@ if __name__ == "__main__":
         try:
             sys.exit(run())
         except Exception:
-            LOG.exception("Scanner 7.96 failed")
+            LOG.exception("Scanner 7.97 failed")
             sys.exit(1)

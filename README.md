@@ -1,30 +1,34 @@
-# Scanner 10
+# Scanner 7.96
 
-Kraken Futures scanner using closed 5-minute candles only.
+Kraken Futures scanner with a 120-second continuous runner.
 
-## Signal conditions
-- Scanner 7.3 SQZMOM color-pattern logic over the latest six closed 5m candles.
-- Latest active, valid combined Internal/Swing Order Block must align with the signal.
-- At least one of the latest six closed candles must touch that exact OB by body or wick.
-- The latest closed candle must close beyond that same OB: above its top for BUY, below its bottom for SELL.
-- Wilder ADX(14) on the latest closed 5m candle must be strictly greater than 20.
-- FVG is not used.
-- Same-symbol, same-direction cooldown blocks the next six closed candles; opposite direction remains independent.
-- Duplicate-prevention and cooldown timestamps are persisted in `state.json`.
+## Signal pipeline
+- Initial signal: SQZMOM on closed 5-minute candles.
+- Confirmation: SQZMOM 15-minute; unconfirmed candidates wait in a separate 30-minute basket.
+- Subsequent filters: ADX 5m/15m, 30m LazyBear Impulse MACD, and 15m exhaustion.
+- RSI fatigue uses its own 60-minute pending basket.
+- Final confirmation: matching 5-minute Impulse MACD, rechecked on every scan while waiting in its independent 60-minute basket.
+- Final BTC gate: Technical Ratings All must agree on 5m, 15m, and 30m; only signals matching that BTC direction can be reported.
+- Per-symbol cooldown and pending baskets are persisted in `state.json`.
+- Report numbering uses Asia/Tehran.
 
-## Install and run
+## Install and test
 
 ```bash
 pip install -r requirements.txt
 python scanner.py --self-test
-python scanner.py
+python continuous_runner.py --self-test
 ```
 
-## Environment variables
-- `TELEGRAM_BOT_TOKEN`: Telegram bot token.
-- `TELEGRAM_CHAT_ID`: destination chat ID.
-- `STATE_PATH`: optional state file path (defaults to `state.json`).
-- `SCAN_WORKERS`: optional concurrent worker count (defaults to 12, max 24).
-- `LOG_LEVEL`: optional logging level (defaults to INFO).
+## Run
 
-The script does not include credentials. Keep the same GitHub Actions workflow and repository secrets already used by the existing Scanner 10 project; this package does not replace or modify them.
+```bash
+python continuous_runner.py
+```
+
+The runner starts a scan immediately, targets a 120-second start-to-start cadence without overlapping scans, and exits cleanly after a 350-minute session so GitHub Actions can queue the next session.
+
+## GitHub Actions secrets
+Set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` as repository Actions secrets. Do not commit real credentials.
+
+Optional environment variables: `STATE_PATH`, `SCAN_WORKERS`, and `LOG_LEVEL`.

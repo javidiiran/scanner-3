@@ -51,25 +51,24 @@ jobs:
           PYTHONUNBUFFERED: "1"
         run: python -u continuous_runner.py
 
-      - name: Persist Scanner 7.96 state
+      - name: Persist Scanner 7.96 state and scan control
         if: always()
         run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           if [ -f state.json ]; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add state.json
+          else
+            echo "state.json was not created."
           fi
           if [ -f scan_control.json ]; then
             git add scan_control.json
           fi
           if ! git diff --cached --quiet; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git commit -m "Persist Scanner 7.96 control and state [skip ci]"
             git push
-          fi
           else
-            echo "state.json was not created; nothing to persist."
+            echo "No state or control changes to persist."
           fi
 
       # GITHUB_TOKEN is allowed to create workflow_dispatch runs.

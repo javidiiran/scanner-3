@@ -32,3 +32,13 @@ The runner starts a scan immediately, targets a 120-second start-to-start cadenc
 Set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` as repository Actions secrets. Do not commit real credentials.
 
 Optional environment variables: `STATE_PATH`, `SCAN_WORKERS`, and `LOG_LEVEL`.
+
+
+## Telegram scan controls
+
+The runner sends an inline control panel to the configured Telegram chat:
+- **START SCAN** enables future scan cycles.
+- **STOP SCAN** pauses future cycles only after the current scan cycle finishes. Any report produced by that in-progress cycle is sent normally; report delivery logic is unchanged.
+- The pause state is saved in `scan_control.json` and restored across the automatically queued GitHub Actions sessions.
+
+The bot must be able to receive callback updates via Telegram `getUpdates`. Do not run another polling process for the same bot token at the same time. The existing `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` Actions secrets are used; no additional secret is required.

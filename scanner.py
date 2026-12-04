@@ -537,6 +537,61 @@ def impulse_macd_valid_positions(
     return valid
 
 
+def impulse_macd_neutral_positions(
+    md: list[float], signal: list[float | None]
+) -> dict[str, list[int]]:
+    """Return exact neutral bar indices for chart highlighting (no epsilon)."""
+    zero_positions: list[int] = []
+    equal_positions: list[int] = []
+    for index, (md_value, signal_value) in enumerate(zip(md, signal)):
+        if signal_value is None:
+            continue
+        try:
+            md_number = float(md_value)
+            signal_number = float(signal_value)
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if not math.isfinite(md_number) or not math.isfinite(signal_number):
+            continue
+        if md_number == 0.0:
+            zero_positions.append(index)
+        if md_number == signal_number:
+            equal_positions.append(index)
+    return {"md_zero": zero_positions, "md_equals_signal": equal_positions}
+
+
+def _draw_impulse_neutral_zones(ax: Any, md: list[float],
+                                signal: list[float | None]) -> None:
+    """Visibly shade exact MD=0 and MD=Signal neutral runs on every Impulse chart."""
+    neutral = impulse_macd_neutral_positions(md, signal)
+    for key, color, label in (
+        ("md_zero", "#78909C", "MD = 0 | neutral"),
+        ("md_equals_signal", "#FFB74D", "MD = Signal | neutral"),
+    ):
+        positions = neutral[key]
+        if not positions:
+            continue
+        runs: list[tuple[int, int]] = []
+        start = previous = positions[0]
+        for position in positions[1:]:
+            if position == previous + 1:
+                previous = position
+                continue
+            runs.append((start, previous))
+            start = previous = position
+        runs.append((start, previous))
+        for run_index, (first, last) in enumerate(runs):
+            ax.axvspan(first - 0.5, last + 0.5, color=color, alpha=0.20,
+                       zorder=0, label=label if run_index == 0 else None)
+        if key == "md_zero":
+            ax.scatter(positions, [0.0] * len(positions), marker="s", s=34,
+                       facecolors="none", edgecolors=color, linewidths=1.2,
+                       zorder=4)
+        else:
+            ax.scatter(positions, [float(md[i]) for i in positions], marker="x",
+                       s=38, color=color, linewidths=1.4, zorder=4)
+
+
 def impulse_macd_transition_markers(
     md: list[float], signal: list[float | None]
 ) -> list[tuple[int, str]]:
@@ -1040,8 +1095,9 @@ def create_btc_chart_images(btc_symbol: str, output_dir: str) -> tuple[str, str]
     price_ax.set_ylabel("Price (USD)")
     price_ax.grid(True, alpha=0.2)
     x30 = list(range(50))
-    macd_ax.plot(x30, macd_values, color="#2962FF", linewidth=1.5, label="MD")
-    macd_ax.plot(x30, macd_signal_values, color="#FF6D00", linewidth=1.5, label="Signal")
+    macd_ax.plot(x30, macd_values, color="#2962FF", linewidth=1.5, label="MD", zorder=2)
+    macd_ax.plot(x30, macd_signal_values, color="#FF6D00", linewidth=1.5, label="Signal", zorder=2)
+    _draw_impulse_neutral_zones(macd_ax, macd_values, macd_signal_values)
     btc_offset = len(candles_30m_all) - 50
     btc_markers = [
         (index - btc_offset, direction)
@@ -1116,8 +1172,9 @@ def create_symbol_30m_chart(symbol: str, output_dir: str, filename: str) -> str:
     price_ax.set_ylabel("Price")
     price_ax.grid(True, alpha=0.2)
     x = list(range(50))
-    macd_ax.plot(x, md, color="#2962FF", linewidth=1.5, label="MD")
-    macd_ax.plot(x, [float(v) for v in sig], color="#FF6D00", linewidth=1.5, label="Signal")
+    macd_ax.plot(x, md, color="#2962FF", linewidth=1.5, label="MD", zorder=2)
+    macd_ax.plot(x, [float(v) for v in sig], color="#FF6D00", linewidth=1.5, label="Signal", zorder=2)
+    _draw_impulse_neutral_zones(macd_ax, md, sig)
     chart_offset = len(candles_all) - 50
     chart_markers = [
         (index - chart_offset, direction)
@@ -1964,6 +2021,10 @@ def _self_test() -> None:
     assert st["pending_final_impulse5"]["ETH"]["expires_at"]-test_now == 60*60*1000
     assert impulse_direction_from_values([2.0,2.1,2.2],[1.0,1.1,1.2],100.0) == "BUY"
     assert impulse_direction_from_values([-2.0,-2.1,-2.2],[-1.0,-1.1,-1.2],100.0) == "SELL"
+    assert impulse_macd_neutral_positions([0.0,2.0,3.0,0.0],[1.0,2.0,3.0,0.0]) == {
+        "md_zero":[0,3], "md_equals_signal":[1,2]}
+    assert impulse_direction_from_values([2.0,0.0,-2.0],[1.0,0.0,-1.0],100.0) == "SELL"
+    assert impulse_macd_transition_markers([2.0,0.0,-2.0],[1.0,0.0,-1.0]) == [(2,"SELL")]
     # A same-direction live pending entry must retain its original expiry.
     assert _has_live_pending_direction(
         {"ETH":{"direction":"BUY","expires_at":test_now+PENDING_15M_MS}},

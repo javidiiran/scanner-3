@@ -646,8 +646,9 @@ def build_report(report_number: int, btc_symbol: str, btc_data: dict[str, Any],
                   f"BTC: {btc_symbol} | {btc_status} | SQZMOM 15m latest histogram color: {btc_data.get('sqz15_color','N/A')}",
                   f"BTC Impulse MACD 30m: {btc_direction}",
                   f"RSI 1h: {btc_rsi:.2f}" if btc_rsi is not None else "RSI 1h: N/A"])
-    lines.append("BTC Technical Ratings (All) — 5m/15m/30m: " + "/".join(
-        str((btc_ratings or {}).get(tf) or "N/A") for tf in ("5m", "15m", "30m")))
+    lines.append("BTC Technical Ratings (All) — 5m/15m/30m/1h/4h/1d: " + "/".join(
+        str((btc_ratings or {}).get(tf) or "N/A")
+        for tf in ("5m", "15m", "30m", "1h", "4h", "1d")))
     if btc_rsi is not None and btc_rsi > 70:
         lines.append("🔴 𝗡𝗢 𝗕𝗨𝗬 — BTC RSI 1h is above 70 (informational warning)")
     elif btc_rsi is not None and btc_rsi < 30:
@@ -1457,6 +1458,39 @@ def fetch_technical_ratings(symbols: list[str], bundles: dict[str, dict[str, Any
     return result
 
 
+def fetch_btc_reporting_technical_ratings(
+    btc_symbol: str,
+    btc_bundle: dict[str, Any],
+    existing_ratings: dict[str, str],
+) -> dict[str, str]:
+    """Add BTC-only 1h/4h/1d All Technical Ratings for display; never used as a signal gate."""
+    ratings = dict(existing_ratings)
+    timeframe_specs = (
+        ("1h", btc_bundle.get("c1h"), INTERVAL_1H_MS),
+        ("4h", None, 4 * 60 * 60 * 1000),
+        ("1d", None, 24 * 60 * 60 * 1000),
+    )
+    for timeframe, candles, interval_ms in timeframe_specs:
+        try:
+            if candles is None:
+                candles = fetch_candles(btc_symbol, timeframe, interval_ms)
+            if len(candles) < 260:
+                ratings[timeframe] = "N/A"
+                LOG.warning("BTC %s Technical Ratings unavailable: only %d closed candles",
+                            timeframe, len(candles))
+                continue
+            if candle_is_stale(candles[-1], interval_ms):
+                ratings[timeframe] = "N/A"
+                LOG.warning("BTC %s Technical Ratings unavailable: latest closed candle is stale",
+                            timeframe)
+                continue
+            ratings[timeframe] = calculate_technical_rating(candles)
+        except Exception as exc:
+            ratings[timeframe] = "N/A"
+            LOG.warning("BTC %s Technical Ratings report value unavailable: %s", timeframe, exc)
+    return ratings
+
+
 def _ratings_conflict(direction: str, ratings: dict[str, str]) -> list[str]:
     """Strict alignment gate: all 5m/15m/30m ratings must equal the signal direction."""
     expected = str(direction).upper()
@@ -1788,6 +1822,12 @@ def run() -> int:
         scanner_state["last_initial_sqzmom5_candle"] = last_initial
         save_state(state)
         return 0
+    # Higher-timeframe BTC Technical Ratings are report-only; the existing
+    # 5m/15m/30m signal gate remains unchanged.
+    btc_report_ratings = fetch_btc_reporting_technical_ratings(
+        btc_symbol, btc_data, ratings.get(btc_symbol, {})
+    )
+
     # BTC reporting-only higher timeframe MACD and RSI warning.
     btc_macd_by_tf = {"5m":btc_data.get("macd_5m_direction", "N/A"),
                       "30m":btc_macd_direction or "N/A"}
@@ -1805,7 +1845,7 @@ def run() -> int:
 
     report_date, report_number = _next_report_number(scanner_state)
     message = build_report(report_number, btc_symbol, btc_data, ordered,
-                           btc_data.get("rsi_1h"), ratings.get(btc_symbol, {}))
+                           btc_data.get("rsi_1h"), btc_report_ratings)
 
     # BTC charts first when BTC data is available; then one chart per non-BTC signal.
     # BTC remains informational/priority-only and cannot prevent other symbols from being scanned.
@@ -1938,7 +1978,8 @@ def _self_test() -> None:
         "macd_5m_direction":"BUY", "sqz15_color":"DARK_RED"},[],75,
         {"5m":"BUY","15m":"BUY","30m":"BUY"})
     assert "Scanner 7.96" in report and "𝗡𝗢 𝗕𝗨𝗬" in report and "No final BUY/SELL signals" in report
-    assert "30m/15m/5m" not in report and "Impulse MACD (1d/4h/1h/30m/5m)" in report and "Technical Ratings (All) — 5m/15m/30m" in report
+    assert "30m/15m/5m" not in report and "Impulse MACD (1d/4h/1h/30m/5m)" in report
+    assert "Technical Ratings (All) — 5m/15m/30m/1h/4h/1d" in report
     print("Scanner 7.96 self-tests: OK")
 
 

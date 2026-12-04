@@ -139,13 +139,8 @@ class TelegramScanControl:
         if not self.configured:
             LOG.warning("Telegram controls disabled: TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID missing")
             return
-        while not self.stop_event.is_set() and self.panel_message_id is None:
-            try:
-                self._show_panel()
-            except Exception as exc:
-                LOG.warning("Could not initialize Telegram scan-control panel; retrying: %s", exc)
-                self.stop_event.wait(10)
-
+        # No standalone control panel is sent at startup. START/STOP buttons
+        # are attached only to an actual signal report by scanner.py.
         while not self.stop_event.is_set():
             try:
                 updates = self._api("getUpdates", {

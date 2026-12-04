@@ -688,7 +688,7 @@ def stale_data_report(stale_symbols: list[str]) -> str:
 # ---------------------------------------------------------------------------
 def load_state() -> dict:
     if not STATE_PATH.exists():
-        return {"schema_version":795, STATE_KEY:{
+        return {"schema_version":796, STATE_KEY:{
             "last_stale_fingerprint":None, "signal_cooldowns_until":{},
             "pending_sqzmom15":{}, "pending_rsi_fatigue":{},
             "pending_final_impulse5":{}, "last_initial_sqzmom5_candle":{}, "report_date_tehran":None,
@@ -708,7 +708,7 @@ def load_state() -> dict:
     for key in ("signal_cooldowns_until","pending_sqzmom15","pending_rsi_fatigue","pending_final_impulse5","last_initial_sqzmom5_candle"):
         if not isinstance(data.get(key),dict):
             data[key]={}
-    state["schema_version"] = 795
+    state["schema_version"] = 796
     return state
 
 def save_state(state: dict) -> None:

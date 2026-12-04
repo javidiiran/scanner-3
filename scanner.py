@@ -512,48 +512,56 @@ def impulse_macd_series(candles: list[Candle]) -> tuple[list[float], list[float 
     return md, signal_line
 
 
+def impulse_macd_valid_positions(
+    md: list[float], signal: list[float | None]
+) -> list[tuple[int, str]]:
+    """Return indexed valid MD/Signal positions, skipping exact neutral bars.
+
+    MD == 0 is the only MD-zero neutral zone produced by LazyBear's formula.
+    Exact MD == Signal bars are also ignored. No epsilon/tolerance is applied.
+    """
+    valid: list[tuple[int, str]] = []
+    for index, (md_value, signal_value) in enumerate(zip(md, signal)):
+        if signal_value is None:
+            continue
+        try:
+            md_number = float(md_value)
+            signal_number = float(signal_value)
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if not math.isfinite(md_number) or not math.isfinite(signal_number):
+            continue
+        if md_number == 0.0 or md_number == signal_number:
+            continue
+        valid.append((index, "BUY" if md_number > signal_number else "SELL"))
+    return valid
+
+
+def impulse_macd_transition_markers(
+    md: list[float], signal: list[float | None]
+) -> list[tuple[int, str]]:
+    """Return every direction-change marker between consecutive valid bars."""
+    valid = impulse_macd_valid_positions(md, signal)
+    return [
+        (valid[i][0], valid[i][1])
+        for i in range(1, len(valid))
+        if valid[i - 1][1] != valid[i][1]
+    ]
+
+
 def impulse_direction_from_values(md: list[float], signal: list[float | None],
                                   reference_price: float) -> str | None:
-    """Confirm direction from the latest closed candle's MD/Signal positions.
+    """Return a direction only when the latest two valid bars change sides.
 
-    No fresh crossover is required. MD above Signal confirms BUY; Signal above
-    MD confirms SELL. Equality/near-equality, zero/invalid latest values, and
-    a pair of effectively horizontal lines over the last three points are neutral.
+    The reference_price argument is retained for call compatibility; it is not
+    used to invent a neutral tolerance. MD==0 and MD==Signal bars are skipped.
     """
-    lookback = 3
-    if len(md) < lookback or len(signal) < lookback:
+    valid = impulse_macd_valid_positions(md, signal)
+    if len(valid) < 2:
         return None
-    md_window = md[-lookback:]
-    signal_window = signal[-lookback:]
-    if any(value is None for value in signal_window):
-        return None
-    try:
-        md_values = [float(value) for value in md_window]
-        signal_values = [float(value) for value in signal_window]
-        price = abs(float(reference_price))
-    except (TypeError, ValueError, OverflowError):
-        return None
-    if not all(math.isfinite(value) for value in md_values + signal_values):
-        return None
-
-    epsilon = max(price * 1e-8, 1e-12)
-    md_now = md_values[-1]
-    signal_now = signal_values[-1]
-    if abs(md_now) <= epsilon or abs(signal_now) <= epsilon:
-        return None
-
-    # Reject a genuinely flat/frozen pair, but do not require either line to
-    # have crossed or changed sides during this lookback.
-    if (max(md_values) - min(md_values) <= epsilon
-            and max(signal_values) - min(signal_values) <= epsilon):
-        return None
-
-    difference = md_now - signal_now
-    if difference > epsilon:
-        return "BUY"
-    if difference < -epsilon:
-        return "SELL"
-    return None
+    previous_direction = valid[-2][1]
+    latest_direction = valid[-1][1]
+    return latest_direction if previous_direction != latest_direction else None
 
 
 def impulse_macd_direction(candles: list[Candle]) -> str | None:
@@ -1033,6 +1041,23 @@ def create_btc_chart_images(btc_symbol: str, output_dir: str) -> tuple[str, str]
     x30 = list(range(50))
     macd_ax.plot(x30, macd_values, color="#2962FF", linewidth=1.5, label="MD")
     macd_ax.plot(x30, macd_signal_values, color="#FF6D00", linewidth=1.5, label="Signal")
+    btc_offset = len(candles_30m_all) - 50
+    btc_markers = [
+        (index - btc_offset, direction)
+        for index, direction in impulse_macd_transition_markers(macd_all, macd_signal_all)
+        if btc_offset <= index < btc_offset + 50
+    ]
+    for marker_direction, marker, marker_color in (
+        ("BUY", "^", "#00C853"), ("SELL", "v", "#D50000")
+    ):
+        selected = [(index, macd_values[index]) for index, direction in btc_markers
+                    if direction == marker_direction]
+        if selected:
+            macd_ax.scatter(
+                [item[0] for item in selected], [item[1] for item in selected],
+                marker=marker, color=marker_color, s=75, zorder=5,
+                label=f"{marker_direction} direction change",
+            )
     macd_ax.axhline(0, color="#888888", linewidth=0.8, alpha=0.8)
     macd_ax.set_ylabel("Impulse MD")
     macd_ax.legend(loc="upper left", ncol=2, frameon=False)
@@ -1092,6 +1117,23 @@ def create_symbol_30m_chart(symbol: str, output_dir: str, filename: str) -> str:
     x = list(range(50))
     macd_ax.plot(x, md, color="#2962FF", linewidth=1.5, label="MD")
     macd_ax.plot(x, [float(v) for v in sig], color="#FF6D00", linewidth=1.5, label="Signal")
+    chart_offset = len(candles_all) - 50
+    chart_markers = [
+        (index - chart_offset, direction)
+        for index, direction in impulse_macd_transition_markers(md_all, sig_all)
+        if chart_offset <= index < chart_offset + 50
+    ]
+    for marker_direction, marker, marker_color in (
+        ("BUY", "^", "#00C853"), ("SELL", "v", "#D50000")
+    ):
+        selected = [(index, md[index]) for index, direction in chart_markers
+                    if direction == marker_direction]
+        if selected:
+            macd_ax.scatter(
+                [item[0] for item in selected], [item[1] for item in selected],
+                marker=marker, color=marker_color, s=75, zorder=5,
+                label=f"{marker_direction} direction change",
+            )
     macd_ax.axhline(0, color="#888888", linewidth=0.8, alpha=0.8)
     macd_ax.set_ylabel("Impulse MD")
     macd_ax.legend(loc="upper left", ncol=2, frameon=False)
@@ -1822,15 +1864,18 @@ def _self_test() -> None:
     assert _sqzmom_15m_confirms("DARK_GREEN", "SELL")
     assert _sqzmom_15m_confirms("LIGHT_RED", "SELL")
     assert not _sqzmom_15m_confirms("LIGHT_GREEN", "SELL")
-    # Position-based Impulse confirmation: no crossover in the 3-bar window is required.
-    assert impulse_direction_from_values([2.0, 2.2, 2.4], [1.0, 1.1, 1.2], 100.0) == "BUY"
-    assert impulse_direction_from_values([-2.0, -2.2, -2.4], [-1.0, -1.1, -1.2], 100.0) == "SELL"
+    # Impulse direction changes compare the last two valid bars; zero/equality bars are skipped.
+    assert impulse_direction_from_values([2.0, 2.2, -2.4], [1.0, 1.1, -1.2], 100.0) == "SELL"
+    assert impulse_direction_from_values([-2.0, -2.2, 2.4], [-1.0, -1.1, 1.2], 100.0) == "BUY"
+    assert impulse_direction_from_values([2.0, 2.2, 2.4], [1.0, 1.1, 1.2], 100.0) is None
+    assert impulse_direction_from_values([1.0, 0.0, 2.0, 3.0], [0.5, 0.1, 2.0, 4.0], 100.0) == "SELL"
+    assert impulse_direction_from_values([1.0, 0.0, 2.0], [0.5, 0.1, 1.0], 100.0) is None
     assert impulse_direction_from_values([1.0, 1.1, 1.2], [1.0, 1.1, 1.2], 100.0) is None
-    assert impulse_direction_from_values([1.0, 1.1, 0.0], [0.5, 0.6, 0.0], 100.0) is None
     assert impulse_direction_from_values([1.0, 1.1, 1.2], [0.0, 0.4, 0.0], 100.0) is None
-    assert impulse_direction_from_values([1.0, 1.0, 1.0], [0.5, 0.5, 0.5], 100.0) is None
-    assert impulse_direction_from_values([1.0000005, 1.0000005, 1.0000005],
-                                         [1.0, 1.0, 1.0], 100.0) is None
+    assert impulse_macd_transition_markers(
+        [1.0, 0.0, 2.0, -2.0, -3.0, 4.0],
+        [0.5, 0.1, 2.0, -1.0, -2.0, 3.0],
+    ) == [(3, "SELL"), (5, "BUY")]
     # LazyBear ZLEMA is EMA(src) + (EMA(src) - EMA(EMA(src))).
     zsource = [1.0, 2.0, 3.0, 4.0, 5.0]
     e1 = ema(zsource, 4)

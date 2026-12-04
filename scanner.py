@@ -1474,6 +1474,7 @@ def fetch_btc_reporting_technical_ratings(
         try:
             if candles is None:
                 candles = fetch_candles(btc_symbol, timeframe, interval_ms)
+                btc_bundle[f"c{timeframe}"] = candles
             if len(candles) < 260:
                 ratings[timeframe] = "N/A"
                 LOG.warning("BTC %s Technical Ratings unavailable: only %d closed candles",
@@ -1834,7 +1835,9 @@ def run() -> int:
     if btc_data.get("reason") == "ok":
         for tf, interval in (("1h",INTERVAL_1H_MS),("4h",4*60*60*1000),("1d",24*60*60*1000)):
             try:
-                c = btc_data["c1h"] if tf == "1h" else fetch_candles(btc_symbol, tf, interval)
+                c = btc_data.get("c1h") if tf == "1h" else btc_data.get(f"c{tf}")
+                if c is None:
+                    c = fetch_candles(btc_symbol, tf, interval)
                 btc_macd_by_tf[tf] = impulse_macd_direction(c) or "N/A"
             except Exception as exc:
                 LOG.warning("BTC %s MACD report value unavailable: %s", tf, exc)
@@ -1976,10 +1979,10 @@ def _self_test() -> None:
     report = build_report(12,"PF_XBTUSD",{"macd_30m_direction":"BUY","rsi_1h":75,
         "macd_1d_direction":"BUY","macd_4h_direction":"BUY","macd_1h_direction":"BUY",
         "macd_5m_direction":"BUY", "sqz15_color":"DARK_RED"},[],75,
-        {"5m":"BUY","15m":"BUY","30m":"BUY"})
+        {"5m":"BUY","15m":"BUY","30m":"BUY","1h":"BUY","4h":"BUY","1d":"BUY"})
     assert "Scanner 7.96" in report and "𝗡𝗢 𝗕𝗨𝗬" in report and "No final BUY/SELL signals" in report
     assert "30m/15m/5m" not in report and "Impulse MACD (1d/4h/1h/30m/5m)" in report
-    assert "Technical Ratings (All) — 5m/15m/30m/1h/4h/1d" in report
+    assert "Technical Ratings (All) — 5m/15m/30m/1h/4h/1d: BUY/BUY/BUY/BUY/BUY/BUY" in report
     print("Scanner 7.96 self-tests: OK")
 
 

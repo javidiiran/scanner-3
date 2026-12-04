@@ -559,7 +559,7 @@ def impulse_macd_neutral_positions(
             continue
         if md_number == 0.0:
             zero_positions.append(index)
-        if md_number == signal_number:
+        if md_number != 0.0 and md_number == signal_number:
             equal_positions.append(index)
     return {"md_zero": zero_positions, "md_equals_signal": equal_positions}
 

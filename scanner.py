@@ -1691,28 +1691,32 @@ def run() -> int:
         if isinstance(candidate, dict):
             final_candidates[symbol] = candidate
 
-    # 5) Final gate: ONLY BTC All Technical Ratings must agree directionally
-    #    on 5m/15m/30m. No per-symbol Technical Ratings are fetched or applied.
+    # 5) Final gate: BOTH BTC and each signal symbol's All Technical Ratings
+    #    must independently match the signal on all three closed timeframes.
     final_signals = _filter_signals_by_cooldown(list(final_candidates.values()), cooldowns)
-    ratings = fetch_technical_ratings([btc_symbol], bundles=bundles)
+    rating_symbols = [btc_symbol] + [item["symbol"] for item in final_signals]
+    ratings = fetch_technical_ratings(rating_symbols, bundles=bundles)
     btc_ratings = ratings.get(btc_symbol, {})
-    btc_consensus = _btc_ratings_consensus(btc_ratings)
-    if btc_consensus is None:
-        LOG.info("BTC Technical Ratings are not unanimously BUY/SELL on 5m/15m/30m; all reports suppressed. BTC ratings=%s",
-                 "/".join(str(btc_ratings.get(tf, "N/A")) for tf in ("5m", "15m", "30m")))
-        for item in final_signals:
-            pending_final.pop(item["symbol"], None)
-        final_signals = []
-    else:
-        btc_aligned: list[dict[str, Any]] = []
-        for item in final_signals:
-            if item["direction"] != btc_consensus:
-                LOG.info("Signal rejected by BTC 5m/15m/30m consensus: %s %s; BTC=%s",
-                         item["symbol"], item["direction"], btc_consensus)
-                pending_final.pop(item["symbol"], None)
-                continue
-            btc_aligned.append(item)
-        final_signals = btc_aligned
+    aligned_signals: list[dict[str, Any]] = []
+    for item in final_signals:
+        symbol = str(item["symbol"]).upper()
+        direction = str(item["direction"]).upper()
+        symbol_ratings = ratings.get(symbol, {})
+        btc_conflicts = _ratings_conflict(direction, btc_ratings)
+        symbol_conflicts = _ratings_conflict(direction, symbol_ratings)
+        if btc_conflicts or symbol_conflicts:
+            LOG.info(
+                "Signal rejected by BTC/symbol Technical Ratings alignment: %s %s; "
+                "BTC conflicts=%s BTC ratings=%s; symbol conflicts=%s symbol ratings=%s",
+                symbol, direction, btc_conflicts,
+                "/".join(str(btc_ratings.get(tf, "N/A")) for tf in ("5m", "15m", "30m")),
+                symbol_conflicts,
+                "/".join(str(symbol_ratings.get(tf, "N/A")) for tf in ("5m", "15m", "30m")),
+            )
+            pending_final.pop(symbol, None)
+            continue
+        aligned_signals.append(item)
+    final_signals = aligned_signals
 
     if not final_signals:
         LOG.info("No final signals after Technical Ratings direction filter; Telegram report suppressed. pending15=%d pending_rsi=%d pending_impulse5=%d errors=%d",

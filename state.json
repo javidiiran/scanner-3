@@ -2726,366 +2726,205 @@
   },
   "scanner796_independent_pending_baskets_v1": {
     "last_stale_fingerprint": null,
-    "signal_cooldowns_until": {
-      "PF_KAITOUSD": 1796497302653,
-      "PF_QQQXUSD": 1796497782233,
-      "PF_SNDKUSD": 1796498143777,
-      "PF_PLTRUSD": 1796498863255
-    },
+    "signal_cooldowns_until": {},
     "pending_sqzmom15": {
-      "PF_BOMEUSD": {
-        "direction": "SELL",
-        "created_at": 1796494280081,
-        "expires_at": 1796496080081,
-        "initial_5m_candle_time": 1796493900000,
-        "sqzmom5_pattern": [
-          "LIGHT_GREEN",
-          "LIGHT_GREEN",
-          "DARK_GREEN"
-        ],
-        "sqzmom5_color": "DARK_GREEN"
-      },
-      "PF_CHZUSD": {
-        "direction": "SELL",
-        "created_at": 1796494280081,
-        "expires_at": 1796496080081,
-        "initial_5m_candle_time": 1796493900000,
-        "sqzmom5_pattern": [
-          "LIGHT_GREEN",
-          "LIGHT_GREEN",
-          "DARK_GREEN"
-        ],
-        "sqzmom5_color": "DARK_GREEN"
-      },
-      "PF_COMPUSD": {
-        "direction": "SELL",
-        "created_at": 1796494280081,
-        "expires_at": 1796496080081,
-        "initial_5m_candle_time": 1796493900000,
+      "PF_XCUUSD": {
+        "direction": "BUY",
+        "created_at": 1796515186080,
+        "expires_at": 1796516986080,
+        "initial_5m_candle_time": 1796514900000,
         "sqzmom5_pattern": [
           "DARK_GREEN",
-          "LIGHT_GREEN",
-          "DARK_GREEN"
+          "LIGHT_RED",
+          "LIGHT_GREEN"
         ],
-        "sqzmom5_color": "DARK_GREEN"
+        "sqzmom5_color": "LIGHT_GREEN"
       },
-      "PF_ENSUSD": {
-        "direction": "SELL",
-        "created_at": 1796494280081,
-        "expires_at": 1796496080081,
-        "initial_5m_candle_time": 1796493900000,
+      "PF_CAKEUSD": {
+        "direction": "BUY",
+        "created_at": 1796515306077,
+        "expires_at": 1796517106077,
+        "initial_5m_candle_time": 1796514900000,
         "sqzmom5_pattern": [
-          "LIGHT_GREEN",
-          "LIGHT_GREEN",
-          "DARK_GREEN"
+          "LIGHT_RED",
+          "LIGHT_RED",
+          "DARK_RED"
         ],
-        "sqzmom5_color": "DARK_GREEN"
+        "sqzmom5_color": "DARK_RED"
       },
-      "PF_LPTUSD": {
-        "direction": "SELL",
-        "created_at": 1796494280081,
-        "expires_at": 1796496080081,
-        "initial_5m_candle_time": 1796493900000,
+      "PF_RIVERUSD": {
+        "direction": "BUY",
+        "created_at": 1796515306077,
+        "expires_at": 1796517106077,
+        "initial_5m_candle_time": 1796514900000,
         "sqzmom5_pattern": [
-          "LIGHT_GREEN",
-          "LIGHT_GREEN",
-          "DARK_GREEN"
+          "LIGHT_RED",
+          "LIGHT_RED",
+          "DARK_RED"
         ],
-        "sqzmom5_color": "DARK_GREEN"
+        "sqzmom5_color": "DARK_RED"
       },
-      "PF_MRVLUSD": {
-        "direction": "SELL",
-        "created_at": 1796494280081,
-        "expires_at": 1796496080081,
-        "initial_5m_candle_time": 1796493900000,
+      "PF_SAMSUNGUSD": {
+        "direction": "BUY",
+        "created_at": 1796515306077,
+        "expires_at": 1796517106077,
+        "initial_5m_candle_time": 1796514900000,
         "sqzmom5_pattern": [
-          "LIGHT_GREEN",
-          "LIGHT_GREEN",
-          "DARK_GREEN"
+          "LIGHT_RED",
+          "LIGHT_RED",
+          "DARK_RED"
         ],
-        "sqzmom5_color": "DARK_GREEN"
+        "sqzmom5_color": "DARK_RED"
       },
-      "PF_NBISUSD": {
-        "direction": "SELL",
-        "created_at": 1796494280081,
-        "expires_at": 1796496080081,
-        "initial_5m_candle_time": 1796493900000,
+      "PF_AMZNXUSD": {
+        "direction": "BUY",
+        "created_at": 1796515546082,
+        "expires_at": 1796517346082,
+        "initial_5m_candle_time": 1796515200000,
         "sqzmom5_pattern": [
-          "LIGHT_GREEN",
-          "LIGHT_GREEN",
-          "DARK_GREEN"
+          "LIGHT_RED",
+          "LIGHT_RED",
+          "DARK_RED"
         ],
-        "sqzmom5_color": "DARK_GREEN"
-      },
-      "PF_PENDLEUSD": {
-        "direction": "SELL",
-        "created_at": 1796494280081,
-        "expires_at": 1796496080081,
-        "initial_5m_candle_time": 1796493900000,
-        "sqzmom5_pattern": [
-          "LIGHT_GREEN",
-          "LIGHT_GREEN",
-          "DARK_GREEN"
-        ],
-        "sqzmom5_color": "DARK_GREEN"
-      },
-      "PF_SKHYUSD": {
-        "direction": "SELL",
-        "created_at": 1796494280081,
-        "expires_at": 1796496080081,
-        "initial_5m_candle_time": 1796493900000,
-        "sqzmom5_pattern": [
-          "LIGHT_GREEN",
-          "LIGHT_GREEN",
-          "DARK_GREEN"
-        ],
-        "sqzmom5_color": "DARK_GREEN"
-      },
-      "PF_SPYXUSD": {
-        "direction": "SELL",
-        "created_at": 1796494280081,
-        "expires_at": 1796496080081,
-        "initial_5m_candle_time": 1796493900000,
-        "sqzmom5_pattern": [
-          "LIGHT_GREEN",
-          "LIGHT_GREEN",
-          "DARK_GREEN"
-        ],
-        "sqzmom5_color": "DARK_GREEN"
-      },
-      "PF_SUSHIUSD": {
-        "direction": "SELL",
-        "created_at": 1796494280081,
-        "expires_at": 1796496080081,
-        "initial_5m_candle_time": 1796493900000,
-        "sqzmom5_pattern": [
-          "LIGHT_GREEN",
-          "LIGHT_GREEN",
-          "DARK_GREEN"
-        ],
-        "sqzmom5_color": "DARK_GREEN"
-      },
-      "PF_TRXUSD": {
-        "direction": "SELL",
-        "created_at": 1796494280081,
-        "expires_at": 1796496080081,
-        "initial_5m_candle_time": 1796493900000,
-        "sqzmom5_pattern": [
-          "DARK_GREEN",
-          "LIGHT_GREEN",
-          "DARK_GREEN"
-        ],
-        "sqzmom5_color": "DARK_GREEN"
-      },
-      "PF_US100USD": {
-        "direction": "SELL",
-        "created_at": 1796494280081,
-        "expires_at": 1796496080081,
-        "initial_5m_candle_time": 1796493900000,
-        "sqzmom5_pattern": [
-          "LIGHT_GREEN",
-          "LIGHT_GREEN",
-          "DARK_GREEN"
-        ],
-        "sqzmom5_color": "DARK_GREEN"
-      },
-      "PF_XTZUSD": {
-        "direction": "SELL",
-        "created_at": 1796494280081,
-        "expires_at": 1796496080081,
-        "initial_5m_candle_time": 1796493900000,
-        "sqzmom5_pattern": [
-          "LIGHT_GREEN",
-          "LIGHT_GREEN",
-          "DARK_GREEN"
-        ],
-        "sqzmom5_color": "DARK_GREEN"
-      },
-      "FF_ETHUSD_270625": {
-        "direction": "SELL",
-        "created_at": 1796494520081,
-        "expires_at": 1796496320081,
-        "initial_5m_candle_time": 1796494200000,
-        "sqzmom5_pattern": [
-          "LIGHT_GREEN",
-          "LIGHT_GREEN",
-          "DARK_GREEN"
-        ],
-        "sqzmom5_color": "DARK_GREEN"
-      },
-      "FF_ETHUSD_261225": {
-        "direction": "SELL",
-        "created_at": 1796494520081,
-        "expires_at": 1796496320081,
-        "initial_5m_candle_time": 1796494200000,
-        "sqzmom5_pattern": [
-          "LIGHT_GREEN",
-          "LIGHT_GREEN",
-          "DARK_GREEN"
-        ],
-        "sqzmom5_color": "DARK_GREEN"
-      },
-      "PF_AXSUSD": {
-        "direction": "SELL",
-        "created_at": 1796494520081,
-        "expires_at": 1796496320081,
-        "initial_5m_candle_time": 1796494200000,
-        "sqzmom5_pattern": [
-          "LIGHT_GREEN",
-          "LIGHT_GREEN",
-          "DARK_GREEN"
-        ],
-        "sqzmom5_color": "DARK_GREEN"
-      },
-      "PF_CFXUSD": {
-        "direction": "SELL",
-        "created_at": 1796494520081,
-        "expires_at": 1796496320081,
-        "initial_5m_candle_time": 1796494200000,
-        "sqzmom5_pattern": [
-          "LIGHT_GREEN",
-          "LIGHT_GREEN",
-          "DARK_GREEN"
-        ],
-        "sqzmom5_color": "DARK_GREEN"
-      },
-      "PF_CRCLXUSD": {
-        "direction": "SELL",
-        "created_at": 1796494520081,
-        "expires_at": 1796496320081,
-        "initial_5m_candle_time": 1796494200000,
-        "sqzmom5_pattern": [
-          "LIGHT_GREEN",
-          "LIGHT_GREEN",
-          "DARK_GREEN"
-        ],
-        "sqzmom5_color": "DARK_GREEN"
-      },
-      "PF_CVXUSD": {
-        "direction": "SELL",
-        "created_at": 1796494520081,
-        "expires_at": 1796496320081,
-        "initial_5m_candle_time": 1796494200000,
-        "sqzmom5_pattern": [
-          "LIGHT_GREEN",
-          "LIGHT_GREEN",
-          "DARK_GREEN"
-        ],
-        "sqzmom5_color": "DARK_GREEN"
+        "sqzmom5_color": "DARK_RED"
       },
       "PF_EIGENUSD": {
-        "direction": "SELL",
-        "created_at": 1796494520081,
-        "expires_at": 1796496320081,
-        "initial_5m_candle_time": 1796494200000,
+        "direction": "BUY",
+        "created_at": 1796515546082,
+        "expires_at": 1796517346082,
+        "initial_5m_candle_time": 1796515200000,
         "sqzmom5_pattern": [
-          "LIGHT_GREEN",
-          "LIGHT_GREEN",
-          "DARK_GREEN"
+          "LIGHT_RED",
+          "LIGHT_RED",
+          "DARK_RED"
         ],
-        "sqzmom5_color": "DARK_GREEN"
+        "sqzmom5_color": "DARK_RED"
       },
-      "PF_FLOKIUSD": {
-        "direction": "SELL",
-        "created_at": 1796494520081,
-        "expires_at": 1796496320081,
-        "initial_5m_candle_time": 1796494200000,
+      "PF_GOOGLXUSD": {
+        "direction": "BUY",
+        "created_at": 1796515546082,
+        "expires_at": 1796517346082,
+        "initial_5m_candle_time": 1796515200000,
         "sqzmom5_pattern": [
-          "LIGHT_GREEN",
-          "LIGHT_GREEN",
-          "DARK_GREEN"
+          "LIGHT_RED",
+          "LIGHT_RED",
+          "DARK_RED"
         ],
-        "sqzmom5_color": "DARK_GREEN"
+        "sqzmom5_color": "DARK_RED"
       },
-      "PF_MOODENGUSD": {
-        "direction": "SELL",
-        "created_at": 1796494520081,
-        "expires_at": 1796496320081,
-        "initial_5m_candle_time": 1796494200000,
+      "PF_HOODXUSD": {
+        "direction": "BUY",
+        "created_at": 1796515546082,
+        "expires_at": 1796517346082,
+        "initial_5m_candle_time": 1796515200000,
         "sqzmom5_pattern": [
-          "LIGHT_GREEN",
-          "LIGHT_GREEN",
-          "DARK_GREEN"
+          "LIGHT_RED",
+          "LIGHT_RED",
+          "DARK_RED"
         ],
-        "sqzmom5_color": "DARK_GREEN"
+        "sqzmom5_color": "DARK_RED"
       },
-      "PF_MORPHOUSD": {
-        "direction": "SELL",
-        "created_at": 1796494520081,
-        "expires_at": 1796496320081,
-        "initial_5m_candle_time": 1796494200000,
+      "PF_SKHYUSD": {
+        "direction": "BUY",
+        "created_at": 1796515546082,
+        "expires_at": 1796517346082,
+        "initial_5m_candle_time": 1796515200000,
         "sqzmom5_pattern": [
-          "LIGHT_GREEN",
-          "LIGHT_GREEN",
-          "DARK_GREEN"
+          "LIGHT_RED",
+          "LIGHT_RED",
+          "DARK_RED"
         ],
-        "sqzmom5_color": "DARK_GREEN"
+        "sqzmom5_color": "DARK_RED"
       },
-      "PF_NEIROUSD": {
-        "direction": "SELL",
-        "created_at": 1796494520081,
-        "expires_at": 1796496320081,
-        "initial_5m_candle_time": 1796494200000,
+      "PF_WUSD": {
+        "direction": "BUY",
+        "created_at": 1796515546082,
+        "expires_at": 1796517346082,
+        "initial_5m_candle_time": 1796515200000,
         "sqzmom5_pattern": [
-          "LIGHT_GREEN",
-          "LIGHT_GREEN",
-          "DARK_GREEN"
+          "LIGHT_RED",
+          "LIGHT_RED",
+          "DARK_RED"
         ],
-        "sqzmom5_color": "DARK_GREEN"
+        "sqzmom5_color": "DARK_RED"
       },
-      "PF_QQQXUSD": {
-        "direction": "SELL",
-        "created_at": 1796494520081,
-        "expires_at": 1796496320081,
-        "initial_5m_candle_time": 1796494200000,
+      "PF_ZENUSD": {
+        "direction": "BUY",
+        "created_at": 1796515786082,
+        "expires_at": 1796517586082,
+        "initial_5m_candle_time": 1796515500000,
         "sqzmom5_pattern": [
-          "LIGHT_GREEN",
-          "LIGHT_GREEN",
-          "DARK_GREEN"
+          "LIGHT_RED",
+          "LIGHT_RED",
+          "DARK_RED"
         ],
-        "sqzmom5_color": "DARK_GREEN"
+        "sqzmom5_color": "DARK_RED"
       },
-      "PF_TLMUSD": {
-        "direction": "SELL",
-        "created_at": 1796494520081,
-        "expires_at": 1796496320081,
-        "initial_5m_candle_time": 1796494200000,
+      "PF_MEWUSD": {
+        "direction": "BUY",
+        "created_at": 1796515906078,
+        "expires_at": 1796517706078,
+        "initial_5m_candle_time": 1796515500000,
         "sqzmom5_pattern": [
-          "LIGHT_GREEN",
-          "LIGHT_GREEN",
-          "DARK_GREEN"
+          "LIGHT_RED",
+          "LIGHT_RED",
+          "DARK_RED"
         ],
-        "sqzmom5_color": "DARK_GREEN"
+        "sqzmom5_color": "DARK_RED"
       },
-      "PF_TRBUSD": {
-        "direction": "SELL",
-        "created_at": 1796494520081,
-        "expires_at": 1796496320081,
-        "initial_5m_candle_time": 1796494200000,
+      "PF_CATIUSD": {
+        "direction": "BUY",
+        "created_at": 1796516146081,
+        "expires_at": 1796517946081,
+        "initial_5m_candle_time": 1796515800000,
         "sqzmom5_pattern": [
-          "LIGHT_GREEN",
-          "LIGHT_GREEN",
-          "DARK_GREEN"
+          "LIGHT_RED",
+          "LIGHT_RED",
+          "DARK_RED"
         ],
-        "sqzmom5_color": "DARK_GREEN"
+        "sqzmom5_color": "DARK_RED"
       },
-      "PF_XMRUSD": {
-        "direction": "SELL",
-        "created_at": 1796494520081,
-        "expires_at": 1796496320081,
-        "initial_5m_candle_time": 1796494200000,
+      "PF_INTCUSD": {
+        "direction": "BUY",
+        "created_at": 1796516146081,
+        "expires_at": 1796517946081,
+        "initial_5m_candle_time": 1796515800000,
         "sqzmom5_pattern": [
-          "LIGHT_GREEN",
-          "LIGHT_GREEN",
-          "DARK_GREEN"
+          "LIGHT_RED",
+          "LIGHT_RED",
+          "DARK_RED"
         ],
-        "sqzmom5_color": "DARK_GREEN"
+        "sqzmom5_color": "DARK_RED"
       },
-      "PF_ALICEUSD": {
+      "FF_XBTUSD_261206": {
         "direction": "SELL",
-        "created_at": 1796494880080,
-        "expires_at": 1796496680080,
-        "initial_5m_candle_time": 1796494500000,
+        "created_at": 1796516746079,
+        "expires_at": 1796518546079,
+        "initial_5m_candle_time": 1796516400000,
+        "sqzmom5_pattern": [
+          "DARK_RED",
+          "DARK_RED",
+          "LIGHT_RED"
+        ],
+        "sqzmom5_color": "LIGHT_RED"
+      },
+      "FF_ETHUSD_270625": {
+        "direction": "BUY",
+        "created_at": 1796516746079,
+        "expires_at": 1796518546079,
+        "initial_5m_candle_time": 1796516400000,
+        "sqzmom5_pattern": [
+          "LIGHT_RED",
+          "LIGHT_RED",
+          "DARK_RED"
+        ],
+        "sqzmom5_color": "DARK_RED"
+      },
+      "FF_XBTUSD_270326": {
+        "direction": "SELL",
+        "created_at": 1796516746079,
+        "expires_at": 1796518546079,
+        "initial_5m_candle_time": 1796516400000,
         "sqzmom5_pattern": [
           "LIGHT_GREEN",
           "LIGHT_GREEN",
@@ -3095,9 +2934,9 @@
       },
       "PF_BICOUSD": {
         "direction": "SELL",
-        "created_at": 1796494880080,
-        "expires_at": 1796496680080,
-        "initial_5m_candle_time": 1796494500000,
+        "created_at": 1796516746079,
+        "expires_at": 1796518546079,
+        "initial_5m_candle_time": 1796516400000,
         "sqzmom5_pattern": [
           "LIGHT_GREEN",
           "LIGHT_GREEN",
@@ -3105,107 +2944,11 @@
         ],
         "sqzmom5_color": "DARK_GREEN"
       },
-      "PF_CROUSD": {
-        "direction": "SELL",
-        "created_at": 1796494880080,
-        "expires_at": 1796496680080,
-        "initial_5m_candle_time": 1796494500000,
-        "sqzmom5_pattern": [
-          "LIGHT_GREEN",
-          "LIGHT_GREEN",
-          "DARK_GREEN"
-        ],
-        "sqzmom5_color": "DARK_GREEN"
-      },
-      "PF_COOKIEUSD": {
-        "direction": "SELL",
-        "created_at": 1796494880080,
-        "expires_at": 1796496680080,
-        "initial_5m_candle_time": 1796494500000,
-        "sqzmom5_pattern": [
-          "LIGHT_GREEN",
-          "LIGHT_GREEN",
-          "DARK_GREEN"
-        ],
-        "sqzmom5_color": "DARK_GREEN"
-      },
-      "PF_GOATUSD": {
-        "direction": "SELL",
-        "created_at": 1796494880080,
-        "expires_at": 1796496680080,
-        "initial_5m_candle_time": 1796494500000,
-        "sqzmom5_pattern": [
-          "LIGHT_GREEN",
-          "LIGHT_GREEN",
-          "DARK_GREEN"
-        ],
-        "sqzmom5_color": "DARK_GREEN"
-      },
-      "PF_HOODXUSD": {
-        "direction": "SELL",
-        "created_at": 1796494880080,
-        "expires_at": 1796496680080,
-        "initial_5m_candle_time": 1796494500000,
-        "sqzmom5_pattern": [
-          "LIGHT_GREEN",
-          "LIGHT_GREEN",
-          "DARK_GREEN"
-        ],
-        "sqzmom5_color": "DARK_GREEN"
-      },
-      "PF_ORDIUSD": {
-        "direction": "SELL",
-        "created_at": 1796494880080,
-        "expires_at": 1796496680080,
-        "initial_5m_candle_time": 1796494500000,
-        "sqzmom5_pattern": [
-          "LIGHT_GREEN",
-          "LIGHT_GREEN",
-          "DARK_GREEN"
-        ],
-        "sqzmom5_color": "DARK_GREEN"
-      },
-      "PF_ROSEUSD": {
-        "direction": "SELL",
-        "created_at": 1796494880080,
-        "expires_at": 1796496680080,
-        "initial_5m_candle_time": 1796494500000,
-        "sqzmom5_pattern": [
-          "LIGHT_GREEN",
-          "LIGHT_GREEN",
-          "DARK_GREEN"
-        ],
-        "sqzmom5_color": "DARK_GREEN"
-      },
-      "PF_SNDKUSD": {
-        "direction": "SELL",
-        "created_at": 1796494880080,
-        "expires_at": 1796496680080,
-        "initial_5m_candle_time": 1796494500000,
-        "sqzmom5_pattern": [
-          "LIGHT_GREEN",
-          "LIGHT_GREEN",
-          "DARK_GREEN"
-        ],
-        "sqzmom5_color": "DARK_GREEN"
-      },
-      "PF_SPKUSD": {
-        "direction": "SELL",
-        "created_at": 1796494880080,
-        "expires_at": 1796496680080,
-        "initial_5m_candle_time": 1796494500000,
-        "sqzmom5_pattern": [
-          "LIGHT_GREEN",
-          "LIGHT_GREEN",
-          "DARK_GREEN"
-        ],
-        "sqzmom5_color": "DARK_GREEN"
-      },
-      "PF_USDTUSD": {
+      "PF_BIOUSD": {
         "direction": "BUY",
-        "created_at": 1796494880080,
-        "expires_at": 1796496680080,
-        "initial_5m_candle_time": 1796494500000,
+        "created_at": 1796516746079,
+        "expires_at": 1796518546079,
+        "initial_5m_candle_time": 1796516400000,
         "sqzmom5_pattern": [
           "LIGHT_RED",
           "LIGHT_RED",
@@ -3213,11 +2956,11 @@
         ],
         "sqzmom5_color": "DARK_RED"
       },
-      "PF_RSRUSD": {
+      "PF_PEPEUSD": {
         "direction": "SELL",
-        "created_at": 1796495120081,
-        "expires_at": 1796496920081,
-        "initial_5m_candle_time": 1796494800000,
+        "created_at": 1796516746079,
+        "expires_at": 1796518546079,
+        "initial_5m_candle_time": 1796516400000,
         "sqzmom5_pattern": [
           "LIGHT_GREEN",
           "LIGHT_GREEN",
@@ -3225,35 +2968,11 @@
         ],
         "sqzmom5_color": "DARK_GREEN"
       },
-      "PF_STRKUSD": {
-        "direction": "BUY",
-        "created_at": 1796495120081,
-        "expires_at": 1796496920081,
-        "initial_5m_candle_time": 1796494800000,
-        "sqzmom5_pattern": [
-          "LIGHT_RED",
-          "LIGHT_RED",
-          "DARK_RED"
-        ],
-        "sqzmom5_color": "DARK_RED"
-      },
-      "PF_MANAUSD": {
+      "PF_SAGAUSD": {
         "direction": "SELL",
-        "created_at": 1796495480081,
-        "expires_at": 1796497280081,
-        "initial_5m_candle_time": 1796495100000,
-        "sqzmom5_pattern": [
-          "LIGHT_GREEN",
-          "LIGHT_GREEN",
-          "DARK_GREEN"
-        ],
-        "sqzmom5_color": "DARK_GREEN"
-      },
-      "PF_PLTRUSD": {
-        "direction": "SELL",
-        "created_at": 1796495480081,
-        "expires_at": 1796497280081,
-        "initial_5m_candle_time": 1796495100000,
+        "created_at": 1796516746079,
+        "expires_at": 1796518546079,
+        "initial_5m_candle_time": 1796516400000,
         "sqzmom5_pattern": [
           "DARK_GREEN",
           "LIGHT_GREEN",
@@ -3261,420 +2980,459 @@
         ],
         "sqzmom5_color": "DARK_GREEN"
       },
-      "PF_POPCATUSD": {
+      "PF_USDCUSD": {
         "direction": "SELL",
-        "created_at": 1796495480081,
-        "expires_at": 1796497280081,
-        "initial_5m_candle_time": 1796495100000,
+        "created_at": 1796516746079,
+        "expires_at": 1796518546079,
+        "initial_5m_candle_time": 1796516400000,
         "sqzmom5_pattern": [
-          "LIGHT_GREEN",
-          "LIGHT_GREEN",
-          "DARK_GREEN"
+          "DARK_RED",
+          "DARK_RED",
+          "LIGHT_RED"
         ],
-        "sqzmom5_color": "DARK_GREEN"
+        "sqzmom5_color": "LIGHT_RED"
       },
-      "PF_BRENTOILUSD": {
-        "direction": "SELL",
-        "created_at": 1796495720082,
-        "expires_at": 1796497520082,
-        "initial_5m_candle_time": 1796495400000,
-        "sqzmom5_pattern": [
-          "LIGHT_GREEN",
-          "LIGHT_GREEN",
-          "DARK_GREEN"
-        ],
-        "sqzmom5_color": "DARK_GREEN"
-      },
-      "PF_DEXEUSD": {
-        "direction": "SELL",
-        "created_at": 1796495720082,
-        "expires_at": 1796497520082,
-        "initial_5m_candle_time": 1796495400000,
-        "sqzmom5_pattern": [
-          "LIGHT_GREEN",
-          "LIGHT_GREEN",
-          "DARK_GREEN"
-        ],
-        "sqzmom5_color": "DARK_GREEN"
-      },
-      "PF_GPSUSD": {
-        "direction": "SELL",
-        "created_at": 1796495720082,
-        "expires_at": 1796497520082,
-        "initial_5m_candle_time": 1796495400000,
-        "sqzmom5_pattern": [
-          "LIGHT_GREEN",
-          "LIGHT_GREEN",
-          "DARK_GREEN"
-        ],
-        "sqzmom5_color": "DARK_GREEN"
-      },
-      "PF_XCUUSD": {
-        "direction": "SELL",
-        "created_at": 1796495720082,
-        "expires_at": 1796497520082,
-        "initial_5m_candle_time": 1796495400000,
+      "PF_WLFIUSD": {
+        "direction": "BUY",
+        "created_at": 1796516746079,
+        "expires_at": 1796518546079,
+        "initial_5m_candle_time": 1796516400000,
         "sqzmom5_pattern": [
           "LIGHT_RED",
+          "LIGHT_RED",
+          "DARK_RED"
+        ],
+        "sqzmom5_color": "DARK_RED"
+      },
+      "PF_XLMUSD": {
+        "direction": "SELL",
+        "created_at": 1796516746079,
+        "expires_at": 1796518546079,
+        "initial_5m_candle_time": 1796516400000,
+        "sqzmom5_pattern": [
+          "LIGHT_GREEN",
           "LIGHT_GREEN",
           "DARK_GREEN"
         ],
         "sqzmom5_color": "DARK_GREEN"
+      },
+      "PF_XTZUSD": {
+        "direction": "SELL",
+        "created_at": 1796516746079,
+        "expires_at": 1796518546079,
+        "initial_5m_candle_time": 1796516400000,
+        "sqzmom5_pattern": [
+          "DARK_RED",
+          "DARK_RED",
+          "LIGHT_RED"
+        ],
+        "sqzmom5_color": "LIGHT_RED"
       }
     },
-    "pending_rsi_fatigue": {},
+    "pending_rsi_fatigue": {
+      "PF_HBARUSD": {
+        "direction": "BUY",
+        "created_at": 1796515906078,
+        "expires_at": 1796519506078,
+        "initial_5m_candle_time": 1796515500000
+      },
+      "PF_STRKUSD": {
+        "direction": "BUY",
+        "created_at": 1796516146081,
+        "expires_at": 1796519746081,
+        "initial_5m_candle_time": 1796515800000
+      }
+    },
     "pending_final_impulse5": {
-      "PF_PEPEUSD": {
-        "direction": "BUY",
-        "created_at": 1796493320078,
-        "expires_at": 1796496920078,
-        "ready": false,
-        "candidate": {
-          "symbol": "PF_PEPEUSD",
-          "direction": "BUY",
-          "adx_5m": 39.4107,
-          "adx_15m": 20.108,
-          "macd_30m_direction": "BUY",
-          "exhaustion_blocked": false,
-          "rsi_1h": 51.01178723748905,
-          "change1h": 6.277408402885842,
-          "change24h": -5.4,
-          "candle_time": 1796493000000
-        }
-      },
-      "PF_DASHUSD": {
-        "direction": "BUY",
-        "created_at": 1796493680079,
-        "expires_at": 1796497280079,
-        "ready": false,
-        "candidate": {
-          "symbol": "PF_DASHUSD",
-          "direction": "BUY",
-          "adx_5m": 41.0002,
-          "adx_15m": 33.4638,
-          "macd_30m_direction": "BUY",
-          "exhaustion_blocked": false,
-          "rsi_1h": 47.06973008164035,
-          "change1h": 3.3835969106289054,
-          "change24h": -8.16,
-          "candle_time": 1796493300000
-        }
-      },
-      "PF_POLUSD": {
-        "direction": "BUY",
-        "created_at": 1796493680079,
-        "expires_at": 1796497280079,
-        "ready": false,
-        "candidate": {
-          "symbol": "PF_POLUSD",
-          "direction": "BUY",
-          "adx_5m": 41.9123,
-          "adx_15m": 31.5995,
-          "macd_30m_direction": "BUY",
-          "exhaustion_blocked": false,
-          "rsi_1h": 44.238067307283636,
-          "change1h": 2.5526811718348474,
-          "change24h": -8.1,
-          "candle_time": 1796493300000
-        }
-      },
-      "PF_PONSUSD": {
-        "direction": "BUY",
-        "created_at": 1796493680079,
-        "expires_at": 1796497280079,
-        "ready": false,
-        "candidate": {
-          "symbol": "PF_PONSUSD",
-          "direction": "BUY",
-          "adx_5m": 47.2791,
-          "adx_15m": 31.5034,
-          "macd_30m_direction": "BUY",
-          "exhaustion_blocked": false,
-          "rsi_1h": 49.898368046581695,
-          "change1h": 6.573957016434884,
-          "change24h": -10.6,
-          "candle_time": 1796493300000
-        }
-      },
-      "PF_TRXUSD": {
-        "direction": "BUY",
-        "created_at": 1796493920079,
-        "expires_at": 1796497520079,
-        "ready": false,
-        "candidate": {
-          "symbol": "PF_TRXUSD",
-          "direction": "BUY",
-          "adx_5m": 38.6898,
-          "adx_15m": 34.3373,
-          "macd_30m_direction": "BUY",
-          "exhaustion_blocked": false,
-          "rsi_1h": 32.897162223933194,
-          "change1h": 0.3595435360325139,
-          "change24h": -6.98,
-          "candle_time": 1796493600000
-        }
-      },
-      "PF_KAITOUSD": {
-        "direction": "BUY",
-        "created_at": 1796493920079,
-        "expires_at": 1796497520079,
-        "ready": false,
-        "candidate": {
-          "symbol": "PF_KAITOUSD",
-          "direction": "BUY",
-          "adx_5m": 44.3928,
-          "adx_15m": 30.6496,
-          "macd_30m_direction": "BUY",
-          "exhaustion_blocked": false,
-          "rsi_1h": 42.56477240447154,
-          "change1h": 3.3094812164579768,
-          "change24h": -17.37,
-          "candle_time": 1796493600000
-        }
-      },
-      "PF_QQQXUSD": {
-        "direction": "BUY",
-        "created_at": 1796494280081,
-        "expires_at": 1796497880081,
-        "ready": false,
-        "candidate": {
-          "symbol": "PF_QQQXUSD",
-          "direction": "BUY",
-          "adx_5m": 41.8477,
-          "adx_15m": 28.266,
-          "macd_30m_direction": "BUY",
-          "exhaustion_blocked": false,
-          "rsi_1h": 50.970385838856146,
-          "change1h": 0.6011097410604238,
-          "change24h": 0.02,
-          "candle_time": 1796493900000
-        }
-      },
       "PF_XCUUSD": {
-        "direction": "SELL",
-        "created_at": 1796494520081,
-        "expires_at": 1796498120081,
+        "direction": "BUY",
+        "created_at": 1796513986077,
+        "expires_at": 1796517586077,
         "ready": false,
         "candidate": {
           "symbol": "PF_XCUUSD",
+          "direction": "BUY",
+          "adx_5m": 38.6761,
+          "adx_15m": 24.1592,
+          "macd_30m_direction": "BUY",
+          "exhaustion_blocked": false,
+          "rsi_1h": 50.17637956611312,
+          "change1h": 0.4491282667892449,
+          "change24h": 0.44,
+          "candle_time": 1796513700000
+        }
+      },
+      "PF_XPLUSD": {
+        "direction": "BUY",
+        "created_at": 1796515186080,
+        "expires_at": 1796518786080,
+        "ready": false,
+        "candidate": {
+          "symbol": "PF_XPLUSD",
+          "direction": "BUY",
+          "adx_5m": 24.9669,
+          "adx_15m": 26.4214,
+          "macd_30m_direction": "BUY",
+          "exhaustion_blocked": false,
+          "rsi_1h": 30.682057222931007,
+          "change1h": -1.8021625951141318,
+          "change24h": -16.17,
+          "candle_time": 1796515200000
+        }
+      },
+      "PF_WTIOILUSD": {
+        "direction": "BUY",
+        "created_at": 1796515546082,
+        "expires_at": 1796519146082,
+        "ready": false,
+        "candidate": {
+          "symbol": "PF_WTIOILUSD",
+          "direction": "BUY",
+          "adx_5m": 39.6499,
+          "adx_15m": 20.6569,
+          "macd_30m_direction": "BUY",
+          "exhaustion_blocked": false,
+          "rsi_1h": 49.1331546894545,
+          "change1h": -0.10227409457345127,
+          "change24h": 0.24,
+          "candle_time": 1796515500000
+        }
+      },
+      "PF_XTZUSD": {
+        "direction": "BUY",
+        "created_at": 1796515546082,
+        "expires_at": 1796519146082,
+        "ready": false,
+        "candidate": {
+          "symbol": "PF_XTZUSD",
+          "direction": "BUY",
+          "adx_5m": 63.2,
+          "adx_15m": 25.4049,
+          "macd_30m_direction": "BUY",
+          "exhaustion_blocked": false,
+          "rsi_1h": 44.96715810242989,
+          "change1h": 0.0,
+          "change24h": -0.6,
+          "candle_time": 1796515500000
+        }
+      },
+      "PF_TURBOUSD": {
+        "direction": "BUY",
+        "created_at": 1796515786082,
+        "expires_at": 1796519386082,
+        "ready": false,
+        "candidate": {
+          "symbol": "PF_TURBOUSD",
+          "direction": "BUY",
+          "adx_5m": 34.9528,
+          "adx_15m": 26.3643,
+          "macd_30m_direction": "BUY",
+          "exhaustion_blocked": false,
+          "rsi_1h": 47.21986806967895,
+          "change1h": 0.47794916358896433,
+          "change24h": 5.23,
+          "candle_time": 1796515800000
+        }
+      },
+      "PF_FARTCOINUSD": {
+        "direction": "BUY",
+        "created_at": 1796516146081,
+        "expires_at": 1796519746081,
+        "ready": false,
+        "candidate": {
+          "symbol": "PF_FARTCOINUSD",
+          "direction": "BUY",
+          "adx_5m": 23.6855,
+          "adx_15m": 22.8081,
+          "macd_30m_direction": "BUY",
+          "exhaustion_blocked": false,
+          "rsi_1h": 45.82061841325047,
+          "change1h": 1.81818181818183,
+          "change24h": -3.64,
+          "candle_time": 1796514300000
+        }
+      },
+      "PF_FLOWUSD": {
+        "direction": "BUY",
+        "created_at": 1796516146081,
+        "expires_at": 1796519746081,
+        "ready": false,
+        "candidate": {
+          "symbol": "PF_FLOWUSD",
+          "direction": "BUY",
+          "adx_5m": 20.6512,
+          "adx_15m": 23.4323,
+          "macd_30m_direction": "BUY",
+          "exhaustion_blocked": false,
+          "rsi_1h": 43.801676648806655,
+          "change1h": -0.18501387604070718,
+          "change24h": -5.6,
+          "candle_time": 1796515800000
+        }
+      },
+      "PF_MOGUSD": {
+        "direction": "BUY",
+        "created_at": 1796516146081,
+        "expires_at": 1796519746081,
+        "ready": false,
+        "candidate": {
+          "symbol": "PF_MOGUSD",
+          "direction": "BUY",
+          "adx_5m": 96.2676,
+          "adx_15m": 54.5692,
+          "macd_30m_direction": "BUY",
+          "exhaustion_blocked": false,
+          "rsi_1h": 42.7932095424397,
+          "change1h": 0.6576934842459581,
+          "change24h": -1.36,
+          "candle_time": 1796515800000
+        }
+      },
+      "PF_ANTXUSD": {
+        "direction": "SELL",
+        "created_at": 1796516746079,
+        "expires_at": 1796520346079,
+        "ready": false,
+        "candidate": {
+          "symbol": "PF_ANTXUSD",
           "direction": "SELL",
-          "adx_5m": 41.1305,
-          "adx_15m": 37.6816,
+          "adx_5m": 21.2901,
+          "adx_15m": 22.1385,
           "macd_30m_direction": "SELL",
           "exhaustion_blocked": false,
-          "rsi_1h": 49.461559294496794,
-          "change1h": -0.01062210105159389,
-          "change24h": -0.1,
-          "candle_time": 1796492700000
+          "rsi_1h": 62.75057793050371,
+          "change1h": 0.18714909544601532,
+          "change24h": 3.37,
+          "candle_time": 1796516400000
+        }
+      },
+      "PF_OPNUSD": {
+        "direction": "BUY",
+        "created_at": 1796516746079,
+        "expires_at": 1796520346079,
+        "ready": false,
+        "candidate": {
+          "symbol": "PF_OPNUSD",
+          "direction": "BUY",
+          "adx_5m": 51.3504,
+          "adx_15m": 30.2617,
+          "macd_30m_direction": "BUY",
+          "exhaustion_blocked": false,
+          "rsi_1h": 43.6831818094983,
+          "change1h": 0.0,
+          "change24h": 2.76,
+          "candle_time": 1796516400000
         }
       }
     },
     "last_initial_sqzmom5_candle": {
-      "FF_ETHUSD_261225": 1796495400000,
-      "FF_ETHUSD_270326": 1796495400000,
-      "FF_ETHUSD_270625": 1796495400000,
-      "FF_SOLUSD_270326": 1796495400000,
-      "FF_SOLUSD_261225": 1796495400000,
-      "FF_XBTUSD_261225": 1796495400000,
-      "FF_XBTUSD_270625": 1796495400000,
-      "FF_XBTUSD_270326": 1796495400000,
-      "PF_AAPLXUSD": 1796495400000,
-      "PF_AAVEUSD": 1796495400000,
-      "PF_ADAUSD": 1796495400000,
-      "PF_ALGOUSD": 1796495400000,
-      "PF_ALICEUSD": 1796495400000,
-      "PF_AMZNXUSD": 1796495400000,
-      "PF_AMDUSD": 1796495400000,
-      "PF_ANTXUSD": 1796495400000,
-      "PF_APEUSD": 1796495400000,
-      "PF_APTUSD": 1796495400000,
-      "PF_ARBUSD": 1796495400000,
-      "PF_ASTERUSD": 1796495400000,
-      "PF_ATOMUSD": 1796495400000,
-      "PF_ARCUSD": 1796495400000,
-      "PF_BATUSD": 1796495400000,
-      "PF_AXSUSD": 1796495400000,
-      "PF_BIOUSD": 1796495400000,
-      "PF_BCHUSD": 1796495400000,
-      "PF_BICOUSD": 1796495400000,
-      "PF_AVAXUSD": 1796495400000,
-      "PF_BNBUSD": 1796495400000,
-      "PF_BOMEUSD": 1796495400000,
-      "PF_BRENTOILUSD": 1796495400000,
-      "PF_BONKUSD": 1796495400000,
-      "PF_BRETTUSD": 1796495400000,
-      "PF_CAKEUSD": 1796495400000,
-      "PF_CATIUSD": 1796495400000,
-      "PF_CFGUSD": 1796495400000,
-      "PF_C98USD": 1796495400000,
-      "PF_CFXUSD": 1796495400000,
-      "PF_CHFUSD": 1796495400000,
-      "PF_CHILLGUYUSD": 1796495400000,
-      "PF_COINXUSD": 1796495400000,
-      "PF_CHZUSD": 1796495400000,
-      "PF_COMPUSD": 1796495400000,
-      "PF_COOKIEUSD": 1796495400000,
-      "PF_CRCLXUSD": 1796495400000,
-      "PF_CROUSD": 1796495400000,
-      "PF_CSPRUSD": 1796495400000,
-      "PF_CRVUSD": 1796495400000,
-      "PF_CTSIUSD": 1796495400000,
-      "PF_CVXUSD": 1796495400000,
-      "PF_DASHUSD": 1796495400000,
-      "PF_DEXEUSD": 1796495400000,
-      "PF_DOGEUSD": 1796495400000,
-      "PF_DOTUSD": 1796495400000,
-      "PF_DYDXUSD": 1796495400000,
-      "PF_EIGENUSD": 1796495400000,
-      "PF_EGLDUSD": 1796495400000,
-      "PF_ENSUSD": 1796495400000,
-      "PF_ENAUSD": 1796495400000,
-      "PF_ETCUSD": 1796495400000,
-      "PF_ETHFIUSD": 1796495400000,
-      "PF_EURUSD": 1796495400000,
-      "PF_ETHUSD": 1796495400000,
-      "PF_EWYUSD": 1796495400000,
-      "PF_EWZUSD": 1796495400000,
-      "PF_FETUSD": 1796495400000,
-      "PF_FARTCOINUSD": 1796495400000,
-      "PF_FILUSD": 1796495400000,
-      "PF_FLOKIUSD": 1796495400000,
-      "PF_FLOWUSD": 1796495400000,
-      "PF_GALAUSD": 1796495400000,
-      "PF_GBPUSD": 1796495400000,
-      "PF_GLDXUSD": 1796495400000,
-      "PF_GOATUSD": 1796495400000,
-      "PF_GOOGLXUSD": 1796495400000,
-      "PF_GPSUSD": 1796495400000,
-      "PF_GRASSUSD": 1796495400000,
-      "PF_GRTUSD": 1796495400000,
-      "PF_HBARUSD": 1796495400000,
-      "PF_HOODXUSD": 1796495400000,
-      "PF_ICPUSD": 1796495400000,
-      "PF_IMXUSD": 1796495400000,
-      "PF_INJUSD": 1796495400000,
-      "PF_IOTXUSD": 1796495400000,
-      "PF_INTCUSD": 1796495400000,
-      "PF_JASMYUSD": 1796495400000,
-      "PF_HYPEUSD": 1796495400000,
-      "PF_JTOUSD": 1796495400000,
-      "PF_JUPUSD": 1796495400000,
-      "PF_KAIAUSD": 1796495400000,
-      "PF_KAITOUSD": 1796495400000,
-      "PF_LINKUSD": 1796495400000,
-      "PF_LPTUSD": 1796495400000,
-      "PF_KASUSD": 1796495400000,
-      "PF_LUNA2USD": 1796495400000,
-      "PF_LTCUSD": 1796495400000,
-      "PF_MANAUSD": 1796495400000,
-      "PF_MELANIAUSD": 1796495400000,
-      "PF_LDOUSD": 1796495400000,
-      "PF_METAXUSD": 1796495400000,
-      "PF_MEWUSD": 1796495400000,
-      "PF_MNTUSD": 1796495400000,
-      "PF_MOGUSD": 1796495400000,
-      "PF_MOONSHOTXUSD": 1796495400000,
-      "PF_MOODENGUSD": 1796495400000,
-      "PF_MORPHOUSD": 1796495400000,
-      "PF_MOVRUSD": 1796495400000,
-      "PF_MRVLUSD": 1796495400000,
-      "PF_MSTRXUSD": 1796495400000,
-      "PF_MONUSD": 1796495400000,
-      "PF_MUBARAKUSD": 1796495400000,
-      "PF_MUUSD": 1796495400000,
-      "PF_NATGASUSD": 1796495400000,
-      "PF_NBISUSD": 1796495400000,
-      "PF_NIGHTUSD": 1796495400000,
-      "PF_NEIROUSD": 1796495400000,
-      "PF_NVDAXUSD": 1796495400000,
-      "PF_NOTUSD": 1796495400000,
-      "PF_NEARUSD": 1796495400000,
-      "PF_ONDOUSD": 1796495400000,
-      "PF_OPENAIXUSD": 1796495400000,
-      "PF_OPENUSD": 1796495400000,
-      "PF_OPNUSD": 1796495400000,
-      "PF_ORDIUSD": 1796495400000,
-      "PF_OURAXUSD": 1796495400000,
-      "PF_PENDLEUSD": 1796495400000,
-      "PF_PAXGUSD": 1796495400000,
-      "PF_OPUSD": 1796495400000,
-      "PF_PENGUUSD": 1796495400000,
-      "PF_PLTRUSD": 1796495400000,
-      "PF_POLUSD": 1796495400000,
-      "PF_PEPEUSD": 1796495400000,
-      "PF_PONSUSD": 1796495400000,
-      "PF_PORTALUSD": 1796495400000,
-      "PF_POPCATUSD": 1796495400000,
-      "PF_PUMPUSD": 1796495400000,
-      "PF_PYTHUSD": 1796495400000,
-      "PF_QQQXUSD": 1796495400000,
-      "PF_RAYUSD": 1796495400000,
-      "PF_QTUMUSD": 1796495400000,
-      "PF_RENDERUSD": 1796495400000,
-      "PF_QNTUSD": 1796495400000,
-      "PF_ROSEUSD": 1796495400000,
-      "PF_RSRUSD": 1796495400000,
-      "PF_RIVERUSD": 1796495400000,
-      "PF_SAGAUSD": 1796495400000,
-      "PF_RUNEUSD": 1796495400000,
-      "PF_SAMSUNGUSD": 1796495400000,
-      "PF_SANDUSD": 1796495400000,
-      "PF_SEIUSD": 1796495400000,
-      "PF_SHIBUSD": 1796495400000,
-      "PF_SKHYUSD": 1796495400000,
-      "PF_SNXUSD": 1796495400000,
-      "PF_SOLUSD": 1796495400000,
-      "PF_SNDKUSD": 1796495400000,
-      "PF_SOONUSD": 1796495400000,
-      "PF_SOXLUSD": 1796495400000,
-      "PF_SOXSUSD": 1796495400000,
-      "PF_SPCXXUSD": 1796495400000,
-      "PF_SPKUSD": 1796495400000,
-      "PF_SPXUSD": 1796495400000,
-      "PF_SPYXUSD": 1796495400000,
-      "PF_STRKUSD": 1796495400000,
-      "PF_STXUSD": 1796495400000,
-      "PF_SUIUSD": 1796495400000,
-      "PF_SUPERUSD": 1796495400000,
-      "PF_SUSHIUSD": 1796495400000,
-      "PF_SYRUPUSD": 1796495400000,
-      "PF_SYNUSD": 1796495400000,
-      "PF_TIAUSD": 1796495400000,
-      "PF_TLMUSD": 1796495400000,
-      "PF_TRBUSD": 1796495400000,
-      "PF_TRUMPUSD": 1796495400000,
-      "PF_TAOUSD": 1796495400000,
-      "PF_TRXUSD": 1796495400000,
-      "PF_TSLAXUSD": 1796495400000,
-      "PF_TURBOUSD": 1796495400000,
-      "PF_US100USD": 1796495400000,
-      "PF_UNIUSD": 1796495400000,
-      "PF_USDTUSD": 1796495400000,
-      "PF_USDCUSD": 1796495400000,
-      "PF_WIFUSD": 1796495400000,
-      "PF_VIRTUALUSD": 1796495400000,
-      "PF_WLDUSD": 1796495400000,
-      "PF_WTIOILUSD": 1796495400000,
-      "PF_WLFIUSD": 1796495400000,
-      "PF_WUSD": 1796495400000,
-      "PF_XAGUSD": 1796495400000,
-      "PF_XAUTUSD": 1796495400000,
-      "PF_XAUUSD": 1796495400000,
-      "PF_XBTUSD": 1796495400000,
-      "PF_XLMUSD": 1796495400000,
-      "PF_XMRUSD": 1796495400000,
-      "PF_XPLUSD": 1796495400000,
-      "PF_XRPUSD": 1796495400000,
-      "PF_XCUUSD": 1796495400000,
-      "PF_XTZUSD": 1796495400000,
-      "PF_YFIUSD": 1796495400000,
-      "PF_ZECUSD": 1796495400000,
-      "PF_ZENUSD": 1796495400000,
-      "PF_ZIGUSD": 1796495400000,
-      "PF_ZROUSD": 1796495400000,
-      "PF_ZKUSD": 1796495400000
+      "FF_ETHUSD_261225": 1796516400000,
+      "FF_ETHUSD_270326": 1796516400000,
+      "FF_ETHUSD_270625": 1796516400000,
+      "FF_SOLUSD_270326": 1796516400000,
+      "FF_SOLUSD_261225": 1796516400000,
+      "FF_XBTUSD_261225": 1796516400000,
+      "FF_XBTUSD_270625": 1796516400000,
+      "FF_XBTUSD_270326": 1796516400000,
+      "PF_AAPLXUSD": 1796516400000,
+      "PF_AAVEUSD": 1796516400000,
+      "PF_ADAUSD": 1796516400000,
+      "PF_ALGOUSD": 1796516400000,
+      "PF_ALICEUSD": 1796516400000,
+      "PF_AMZNXUSD": 1796516400000,
+      "PF_AMDUSD": 1796516400000,
+      "PF_ANTXUSD": 1796516400000,
+      "PF_APEUSD": 1796516400000,
+      "PF_APTUSD": 1796516400000,
+      "PF_ARBUSD": 1796516400000,
+      "PF_ASTERUSD": 1796516400000,
+      "PF_ATOMUSD": 1796516400000,
+      "PF_ARCUSD": 1796516400000,
+      "PF_BATUSD": 1796516400000,
+      "PF_AXSUSD": 1796516400000,
+      "PF_BIOUSD": 1796516400000,
+      "PF_BCHUSD": 1796516400000,
+      "PF_BICOUSD": 1796516400000,
+      "PF_AVAXUSD": 1796516400000,
+      "PF_BNBUSD": 1796516400000,
+      "PF_BOMEUSD": 1796516400000,
+      "PF_BRENTOILUSD": 1796516400000,
+      "PF_BONKUSD": 1796516400000,
+      "PF_BRETTUSD": 1796516400000,
+      "PF_CAKEUSD": 1796516400000,
+      "PF_CATIUSD": 1796516400000,
+      "PF_CFGUSD": 1796516400000,
+      "PF_C98USD": 1796516400000,
+      "PF_CFXUSD": 1796516400000,
+      "PF_CHFUSD": 1796516400000,
+      "PF_CHILLGUYUSD": 1796516400000,
+      "PF_COINXUSD": 1796516400000,
+      "PF_CHZUSD": 1796516400000,
+      "PF_COMPUSD": 1796516400000,
+      "PF_COOKIEUSD": 1796516400000,
+      "PF_CRCLXUSD": 1796516400000,
+      "PF_CROUSD": 1796516400000,
+      "PF_CSPRUSD": 1796516400000,
+      "PF_CRVUSD": 1796516400000,
+      "PF_CTSIUSD": 1796516400000,
+      "PF_CVXUSD": 1796516400000,
+      "PF_DASHUSD": 1796516400000,
+      "PF_DEXEUSD": 1796516400000,
+      "PF_DOGEUSD": 1796516400000,
+      "PF_DOTUSD": 1796516400000,
+      "PF_DYDXUSD": 1796516400000,
+      "PF_EIGENUSD": 1796516400000,
+      "PF_EGLDUSD": 1796516400000,
+      "PF_ENSUSD": 1796516400000,
+      "PF_ENAUSD": 1796516400000,
+      "PF_ETCUSD": 1796516400000,
+      "PF_ETHFIUSD": 1796516400000,
+      "PF_EURUSD": 1796516400000,
+      "PF_ETHUSD": 1796516400000,
+      "PF_EWYUSD": 1796516400000,
+      "PF_EWZUSD": 1796516400000,
+      "PF_FETUSD": 1796516400000,
+      "PF_FARTCOINUSD": 1796516400000,
+      "PF_FILUSD": 1796516400000,
+      "PF_FLOKIUSD": 1796516400000,
+      "PF_FLOWUSD": 1796516400000,
+      "PF_GALAUSD": 1796516400000,
+      "PF_GBPUSD": 1796516400000,
+      "PF_GLDXUSD": 1796516400000,
+      "PF_GOATUSD": 1796516400000,
+      "PF_GOOGLXUSD": 1796516400000,
+      "PF_GPSUSD": 1796516400000,
+      "PF_GRASSUSD": 1796516400000,
+      "PF_GRTUSD": 1796516400000,
+      "PF_HBARUSD": 1796516400000,
+      "PF_HOODXUSD": 1796516400000,
+      "PF_ICPUSD": 1796516400000,
+      "PF_IMXUSD": 1796516400000,
+      "PF_INJUSD": 1796516400000,
+      "PF_IOTXUSD": 1796516400000,
+      "PF_INTCUSD": 1796516400000,
+      "PF_JASMYUSD": 1796516400000,
+      "PF_HYPEUSD": 1796516400000,
+      "PF_JTOUSD": 1796516400000,
+      "PF_JUPUSD": 1796516400000,
+      "PF_KAIAUSD": 1796516400000,
+      "PF_KAITOUSD": 1796516400000,
+      "PF_LINKUSD": 1796516400000,
+      "PF_LPTUSD": 1796516400000,
+      "PF_KASUSD": 1796516400000,
+      "PF_LUNA2USD": 1796516400000,
+      "PF_LTCUSD": 1796516400000,
+      "PF_MANAUSD": 1796516400000,
+      "PF_MELANIAUSD": 1796516400000,
+      "PF_LDOUSD": 1796516400000,
+      "PF_METAXUSD": 1796516400000,
+      "PF_MEWUSD": 1796516400000,
+      "PF_MNTUSD": 1796516400000,
+      "PF_MOGUSD": 1796516400000,
+      "PF_MOONSHOTXUSD": 1796516400000,
+      "PF_MOODENGUSD": 1796516400000,
+      "PF_MORPHOUSD": 1796516400000,
+      "PF_MOVRUSD": 1796516400000,
+      "PF_MRVLUSD": 1796516400000,
+      "PF_MSTRXUSD": 1796516400000,
+      "PF_MONUSD": 1796516400000,
+      "PF_MUBARAKUSD": 1796516400000,
+      "PF_MUUSD": 1796516400000,
+      "PF_NATGASUSD": 1796516400000,
+      "PF_NBISUSD": 1796516400000,
+      "PF_NIGHTUSD": 1796516400000,
+      "PF_NEIROUSD": 1796516400000,
+      "PF_NVDAXUSD": 1796516400000,
+      "PF_NOTUSD": 1796516400000,
+      "PF_NEARUSD": 1796516400000,
+      "PF_ONDOUSD": 1796516400000,
+      "PF_OPENAIXUSD": 1796516400000,
+      "PF_OPENUSD": 1796516400000,
+      "PF_OPNUSD": 1796516400000,
+      "PF_ORDIUSD": 1796516400000,
+      "PF_OURAXUSD": 1796516400000,
+      "PF_PENDLEUSD": 1796516400000,
+      "PF_PAXGUSD": 1796516400000,
+      "PF_OPUSD": 1796516400000,
+      "PF_PENGUUSD": 1796516400000,
+      "PF_PLTRUSD": 1796516400000,
+      "PF_POLUSD": 1796516400000,
+      "PF_PEPEUSD": 1796516400000,
+      "PF_PONSUSD": 1796516400000,
+      "PF_PORTALUSD": 1796516400000,
+      "PF_POPCATUSD": 1796516400000,
+      "PF_PUMPUSD": 1796516400000,
+      "PF_PYTHUSD": 1796516400000,
+      "PF_QQQXUSD": 1796516400000,
+      "PF_RAYUSD": 1796516400000,
+      "PF_QTUMUSD": 1796516400000,
+      "PF_RENDERUSD": 1796516400000,
+      "PF_QNTUSD": 1796516400000,
+      "PF_ROSEUSD": 1796516400000,
+      "PF_RSRUSD": 1796516400000,
+      "PF_RIVERUSD": 1796516400000,
+      "PF_SAGAUSD": 1796516400000,
+      "PF_RUNEUSD": 1796516400000,
+      "PF_SAMSUNGUSD": 1796516400000,
+      "PF_SANDUSD": 1796516400000,
+      "PF_SEIUSD": 1796516400000,
+      "PF_SHIBUSD": 1796516400000,
+      "PF_SKHYUSD": 1796516400000,
+      "PF_SNXUSD": 1796516400000,
+      "PF_SOLUSD": 1796516400000,
+      "PF_SNDKUSD": 1796516400000,
+      "PF_SOONUSD": 1796516400000,
+      "PF_SOXLUSD": 1796516400000,
+      "PF_SOXSUSD": 1796516400000,
+      "PF_SPCXXUSD": 1796516400000,
+      "PF_SPKUSD": 1796516400000,
+      "PF_SPXUSD": 1796516400000,
+      "PF_SPYXUSD": 1796516400000,
+      "PF_STRKUSD": 1796516400000,
+      "PF_STXUSD": 1796516400000,
+      "PF_SUIUSD": 1796516400000,
+      "PF_SUPERUSD": 1796516400000,
+      "PF_SUSHIUSD": 1796516400000,
+      "PF_SYRUPUSD": 1796516400000,
+      "PF_SYNUSD": 1796516400000,
+      "PF_TIAUSD": 1796516400000,
+      "PF_TLMUSD": 1796516400000,
+      "PF_TRBUSD": 1796516400000,
+      "PF_TRUMPUSD": 1796516400000,
+      "PF_TAOUSD": 1796516400000,
+      "PF_TRXUSD": 1796516400000,
+      "PF_TSLAXUSD": 1796516400000,
+      "PF_TURBOUSD": 1796516400000,
+      "PF_US100USD": 1796516400000,
+      "PF_UNIUSD": 1796516400000,
+      "PF_USDTUSD": 1796516400000,
+      "PF_USDCUSD": 1796516400000,
+      "PF_WIFUSD": 1796516400000,
+      "PF_VIRTUALUSD": 1796516400000,
+      "PF_WLDUSD": 1796516400000,
+      "PF_WTIOILUSD": 1796516400000,
+      "PF_WLFIUSD": 1796516400000,
+      "PF_WUSD": 1796516400000,
+      "PF_XAGUSD": 1796516400000,
+      "PF_XAUTUSD": 1796516400000,
+      "PF_XAUUSD": 1796516400000,
+      "PF_XBTUSD": 1796516400000,
+      "PF_XLMUSD": 1796516400000,
+      "PF_XMRUSD": 1796516400000,
+      "PF_XPLUSD": 1796516400000,
+      "PF_XRPUSD": 1796516400000,
+      "PF_XCUUSD": 1796516400000,
+      "PF_XTZUSD": 1796516400000,
+      "PF_YFIUSD": 1796516400000,
+      "PF_ZECUSD": 1796516400000,
+      "PF_ZENUSD": 1796516400000,
+      "PF_ZIGUSD": 1796516400000,
+      "PF_ZROUSD": 1796516400000,
+      "PF_ZKUSD": 1796516400000,
+      "FF_XBTUSD_261206": 1796516400000,
+      "FF_ETHUSD_261206": 1796516400000
     },
-    "report_date_tehran": "2026-12-05",
-    "report_counter_tehran": 69
+    "report_date_tehran": "2026-12-06",
+    "report_counter_tehran": 1
   }
 }

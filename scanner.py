@@ -7,6 +7,7 @@ and 5m timing/trigger (55), with a 70/100 minimum. Technical Rating is a
 small supporting bonus, never a mandatory gate. Engine 2 then uses 1m for
 final timing. BTC and XAUT remain permanently monitored. Report numbering
 uses Asia/Tehran.
+"""
 
 from __future__ import annotations
 

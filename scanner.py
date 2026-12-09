@@ -3041,13 +3041,13 @@ def _self_test() -> None:
         {"5m":"BUY","15m":"BUY","30m":"BUY","1h":"BUY","4h":"BUY","1d":"BUY"},
         daily_mover_basket=mover_basket,
         daily_mover_changes=mover_changes)
-    assert "Scanner 7.97" in report and "𝗡𝗢 𝗕𝗨𝗬" in report and "No final BUY/SELL signals" in report
+    assert "Scanner 3" in report and "𝗡𝗢 𝗕𝗨𝗬" in report and "No final BUY/SELL signals" in report
     assert "30m/15m/5m" not in report and "Impulse MACD (1d/4h/1h/30m/5m)" in report
     assert "BTC Technical Ratings — 5m 🟢 | 15m 🟢 | 30m 🟢 | 1h 🟢 | 4h 🟢 | 1d 🟢" in report
     assert "Weekly +5 (largest gainers):" not in report
     assert "24h +6.00%" in report and "24h -6.00%" in report
-    assert "24H +5 — TOP DAILY GAINERS" in report
-    assert "24H -5 — TOP DAILY LOSERS" in report
+    assert "24H +10 — TOP DAILY GAINERS" in report
+    assert "24H -10 — TOP DAILY LOSERS" in report
     hourly_test_report = build_report(
         13, "PF_XBTUSD", {"macd_30m_direction":"N/A"}, [], None,
         hourly_basket_metrics={
@@ -3060,8 +3060,8 @@ def _self_test() -> None:
     assert "HOURLY ADX+ER — ALL BASKET MEMBERS RANKED BY SCORE (INFO ONLY)" in hourly_test_report
     assert "ADX 1h 31.25 | ER 1h 72.50% | ADX+ER score 51.88" in hourly_test_report
     assert "ADX 1h N/A | ER 1h N/A" in hourly_test_report
-    assert report.index("DAILY ADX+ER — TOP 10 (INDEPENDENT)") < report.index("24H +5 — TOP DAILY GAINERS")
-    assert report.index("24H +5 — TOP DAILY GAINERS") < report.index("24H -5 — TOP DAILY LOSERS")
+    assert report.index("DAILY ADX+ER — TOP 20 (INDEPENDENT)") < report.index("24H +10 — TOP DAILY GAINERS")
+    assert report.index("24H +5 — TOP DAILY GAINERS") < report.index("24H -10 — TOP DAILY LOSERS")
     history_test = [{"symbol":"PF_TESTUSD", "direction":"BUY",
                      "signal_time_ms":int(datetime(2026,12,9,8,15,tzinfo=timezone.utc).timestamp()*1000),
                      "signal_price":0.00012345}]

@@ -393,17 +393,12 @@ def _hourly_start_quality(candles,direction,order_block_15m=False):
     points+=10 if rising_er else 5 if er is not None and er>=.20 else 0
     points+=15 if vr>=1.5 else 10 if vr>=1.15 else 0
     points+=10 if close_ok else 0; points+=10 if expansion else 0; points+=10 if bos else 0
-    smc={"bos":bos,"choch":False,"liquidity_sweep":False,"fvg":False,
-         "order_block":bool(order_block_15m),"score":0}
-    if direction=="BUY":
-        smc["liquidity_sweep"]=last.low<min(x.low for x in prior) and last.close>min(x.low for x in prior)
-        smc["fvg"]=last.low>candles[-3].high
-        smc["choch"]=last.close>max(x.high for x in candles[-8:-1])
-    else:
-        smc["liquidity_sweep"]=last.high>max(x.high for x in prior) and last.close<max(x.high for x in prior)
-        smc["fvg"]=last.high<candles[-3].low
-        smc["choch"]=last.close<min(x.low for x in candles[-8:-1])
-    smc["score"]=min(10,2*sum(bool(smc[k]) for k in ("bos","choch","liquidity_sweep","fvg","order_block")))
+    # SMC is sourced only from the exact Scanner 7.97 LuxAlgo Internal/Swing
+    # Order Block builder used by the mandatory 15m start gate. Do not invent
+    # parallel BOS/CHOCH/sweep/FVG approximations here.
+    smc={"order_block_15m":bool(order_block_15m),
+         "algorithm":"scanner.py::_smc_build_all_boxes (Scanner 7.97)",
+         "score":2 if order_block_15m else 0}
     points+=smc["score"]
     out.update({"score":round(min(100,points),1),"adx":round(an,2) if an is not None else None,
         "er":round(float(er),3) if er is not None else None,"phase":s.analyze_hourly_market_phase(candles),

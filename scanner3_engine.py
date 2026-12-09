@@ -594,6 +594,21 @@ def run_scanner3(manual_report=False):
     message=message.replace("WEEKLY +10","DAILY +10").replace("WEEKLY -10","DAILY -10")
     message+="\n\n🧭 موتور ۱: شکار عمومی دوطرفه | موتور ۲: شکار جرقه ورود پول روزانه و ادامه روند چندروزه"
     message+=f"\nسبد حرکت روزانه: {len(movers)}/20 | سبد ADX+ER روزانه: {len(trend)}/20 | جرقه روزانه: {len(daily_impulse)}/20"
+    daily_hunter_items=[x for x in ordered if x.get("engine")=="ENGINE_2_TREND_HUNTER"]
+    if daily_hunter_items:
+        message+="\n\n📈 کیفیت روند بزرگ‌تر از یک‌ساعت و نقطه ورود"
+        for item in daily_hunter_items:
+            q=item.get("daily_impulse") or {}
+            message+=(
+                f"\n{item['symbol']} {item['direction']} | نوع: {item.get('signal_type')} "
+                f"| امتیاز جرقه روزانه: {item.get('daily_impulse_score',0):.0f}/100 "
+                f"| ADX/ER روزانه: {item.get('adx_1d')} / {item.get('er_1d')} "
+                f"| تغییر ۲۴ساعت: {q.get('change_1d')}% "
+                f"| حجم نسبت به میانگین ۲۰روزه: {q.get('volume_ratio')}x "
+                f"| شکست ساختار: {'بله' if q.get('structure_break') else 'خیر'} "
+                f"| امتیاز ورود ۱۵m/۵m: {item.get('entry_score')} "
+                f"| قیمت ورود: {item.get('signal_price')}"
+            )
     if manual_report:
         message+="\n\n📊 آمار چرخه و مراحل رد فیلترها\n"
         summary_keys=("symbols_scanned","data_errors","engine1_candidates","engine2_candidates","engine1_signals","engine2_signals")
@@ -608,6 +623,10 @@ def run_scanner3(manual_report=False):
             "entry_score_below_70":"امتیاز ورود کمتر از ۷۰",
             "entry_5m_overextended":"ورود بیش‌ازحد کشیده در ۵ دقیقه",
             "daily_data":"داده روزانه ناکافی/قدیمی",
+            "daily_trend_quality":"کیفیت روند یا جرقه ورود پول روزانه کافی نیست",
+            "daily_direction_conflict":"تعارض جهت جرقه و روند روزانه",
+            "four_hour_data":"داده چهارساعته ناکافی/قدیمی",
+            "four_hour_opposed":"ساختار چهارساعته مخالف روند روزانه",
             "daily_hourly_direction":"ناهم‌جهتی روزانه و ساعتی",
             "hourly_strength":"قدرت ADX/ER ساعتی ناکافی",
             "hourly_history":"تاریخچه ساعتی ناکافی",

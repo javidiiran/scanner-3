@@ -720,7 +720,7 @@ def run_scanner3(manual_report=False):
         discovery_metrics=st.get("scanner3_daily_discovery_metrics",{}),
         discovery_changes=changes)
     message=message.replace("Scanner 7.97","Scanner 3")
-    message=message.replace("WEEKLY +10","DAILY +10").replace("WEEKLY -10","DAILY -10")
+    message=message.replace("WEEKLY +10","DAILY +21").replace("WEEKLY -10","DAILY -21")
     message+="\n\n🧭 مسیر ۱: سبد عمومی ۴۲ + سبد ADX+ER ۲۰ با منطق مشترک | مسیر ۲: کشف Spot+Futures و همان منطق سیگنال"
     if manual_report:
         message+=f"\nسبد عمومی: {len(movers)}/42 | سبد ADX+ER: {len(trend)}/20 | سبد کشف حرکت بزرگ Spot+Futures: {len(engine2_symbols)}/30"

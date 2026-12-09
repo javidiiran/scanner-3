@@ -118,13 +118,11 @@ def build_baskets(instruments,tickers,btc):
     strength_rank=sorted(((k,v["daily_score"]) for k,v in strength.items()),key=lambda x:(-x[1],x[0]))[:TOP_STRENGTH]
     mover=[x[0] for x in gainers+losers]
     trend=[x[0] for x in strength_rank]
-    impulse_buys=sorted(((k,v) for k,v in daily_setups.items() if v["direction"]=="BUY"),
-                        key=lambda x:(-x[1]["score"],x[0]))[:10]
-    impulse_sells=sorted(((k,v) for k,v in daily_setups.items() if v["direction"]=="SELL"),
-                         key=lambda x:(-x[1]["score"],x[0]))[:10]
-    impulse=[x[0] for x in impulse_buys+impulse_sells]
-    LOG.info("Scanner3 baskets built: daily movers %d/20, ADX+ER %d/20, daily impulse %d/20",
-             len(mover),len(trend),len(impulse))
+    # Daily impulse discovery is a market-wide futures scan, not a capped basket.
+    # Every qualified futures asset is eligible even when absent from the other baskets.
+    impulse=sorted(daily_setups, key=lambda sym:(-daily_setups[sym]["score"],sym))
+    LOG.info("Scanner3 universe: futures=%d, daily movers=%d/20, ADX+ER=%d/20, qualified daily impulses=%d",
+             len(candidates),len(mover),len(trend),len(impulse))
     return mover,trend,daily_change,strength,impulse
 
 def _daily_impulse_quality(candles):
@@ -460,12 +458,12 @@ def run_scanner3(manual_report=False):
     except Exception: btc="PF_XBTUSD"
     hour=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:00Z")
     if (st.get("scanner3_basket_hour_utc")!=hour or not st.get("scanner3_baskets_ready")
-            or st.get("scanner3_daily_impulse_version") != 1):
+            or st.get("scanner3_daily_impulse_version") != 2):
         movers,trend,changes,metrics,daily_impulse=build_baskets(instruments,tickers,btc)
         st.update({"scanner3_basket_hour_utc":hour,"scanner3_daily_mover_basket":movers,
             "scanner3_strength_basket":trend,"scanner3_daily_changes":changes,
             "scanner3_strength_metrics":metrics,"scanner3_daily_impulse_basket":daily_impulse,
-            "scanner3_daily_impulse_version":1,
+            "scanner3_daily_impulse_version":2,
             "scanner3_baskets_ready":len(movers)==20 and len(trend)==20})
     movers=list(st.get("scanner3_daily_mover_basket",[]))
     trend=list(st.get("scanner3_strength_basket",[]))

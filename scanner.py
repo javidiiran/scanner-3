@@ -3064,9 +3064,20 @@ def _self_test() -> None:
     )
     assert "HOURLY ADX+ER" not in hourly_test_report
     assert "ADX 1h" not in hourly_test_report and "ER 1h" not in hourly_test_report
+    assert "HOURLY TREND & STRENGTH — ALL SCANNED SYMBOLS" not in hourly_test_report
     assert "DAILY ADX+ER — TOP 20 (INDEPENDENT)" in hourly_test_report
     assert report.index("DAILY ADX+ER — TOP 20 (INDEPENDENT)") < report.index("24H +10 — TOP DAILY GAINERS")
     assert report.index("24H +10 — TOP DAILY GAINERS") < report.index("24H -10 — TOP DAILY LOSERS")
+    no_empty_lists_report = build_report(
+        14, "PF_XBTUSD", {"macd_30m_direction":"N/A"}, [], None,
+        weekly_basket=["PF_TEST1USD"], weekly_changes={"PF_TEST1USD":4.2},
+        basket_hourly_phases={"PF_TEST1USD":{"regime":"روند صعودی","phase":"ابتدای روند",
+            "trend_score":72,"range_score":18}},
+    )
+    assert "PF_TEST1USD" in no_empty_lists_report
+    assert "بازار روند صعودی / ابتدای روند | Trend 72.00/100 | Range 18.00/100" in no_empty_lists_report
+    assert "24H +10 — TOP DAILY GAINERS" not in no_empty_lists_report
+    assert "24H -10 — TOP DAILY LOSERS" not in no_empty_lists_report
     history_test = [{"symbol":"PF_TESTUSD", "direction":"BUY",
                      "signal_time_ms":int(datetime(2026,12,9,8,15,tzinfo=timezone.utc).timestamp()*1000),
                      "signal_price":0.00012345}]
@@ -3094,6 +3105,7 @@ def _self_test() -> None:
     assert "Technical Ratings (5m→1d)" in report_text and "1d: ⚪" in report_text
     assert "Impulse MACD (5m→1d)" in report_text and "4h: 🔴" in report_text
     assert "وضعیت حرکتی همین ارز (1H): جهت روند صعودی | مرحله: ابتدای روند" in report_text
+    assert "PF_TESTUSD | BUY" in report_text and "بازار روند صعودی / ابتدای روند" in report_text
     assert "تقاطع نزولی نزدیک سقف" in report_text
     manual_style_text = build_report(1, "PF_XBTUSD", {"reason":"unavailable"}, [report_signal_test], None,
                                      include_signal_technical_details=False)
@@ -3109,6 +3121,9 @@ def _self_test() -> None:
         entry_candles.append(Candle(i * 900000, close - 0.01, close + 0.08,
                                     close - 0.08, close, 100.0))
     entry_result, entry_reason = scanner3._entry_confirmation(entry_candles, "BUY", "15m")
+    assert scanner3._hourly_phase_blocks_signal({"regime":"رنج","phase":"بازار خنثی"})
+    assert scanner3._hourly_phase_blocks_signal({"regime":"روند صعودی","phase":"انتهای روند / احتمال فرسودگی"})
+    assert not scanner3._hourly_phase_blocks_signal({"regime":"روند صعودی","phase":"ابتدای روند"})
     assert entry_reason is None and entry_result["rating"] == "N/A"
     assert 0 <= entry_result["score"] <= 45
     print("Scanner 3 self-tests: OK")

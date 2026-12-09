@@ -257,29 +257,35 @@ def trade_outcome(candles5, signal_index, direction, atr_value=None):
         mfe = (entry-min(x.low for x in future))/risk
         mae = (entry-max(x.high for x in future))/risk
     realized_r = ((exit_price-entry)/risk) * sign
-    # Independent directional test: compare entry with the close exactly 24h later.
-    # The 24h endpoint is the close of the 5m bar starting 23h55m after entry.
-    directional_index = signal_index + HORIZON_BARS
-    if directional_index >= len(candles5) or candles5[directional_index].time != candles5[signal_index+1].time + 24*60*60*1000 - TF_MS["5m"]:
+    # Directional test: did price touch +5% in the signal direction at ANY
+    # point during the 24h window after entry (not merely close there)?
+    if len(future) != HORIZON_BARS:
         return None
-    price_24h = candles5[directional_index].close
-    directional_return_pct = ((price_24h / entry) - 1.0) * sign * 100.0
-    directional_aligned = "HIT_5PCT" if directional_return_pct >= 5.0 else ("OPPOSITE_5PCT" if directional_return_pct <= -5.0 else "BELOW_5PCT")
+    favorable_extreme = max(x.high for x in future) if direction == "BUY" else min(x.low for x in future)
+    adverse_extreme = min(x.low for x in future) if direction == "BUY" else max(x.high for x in future)
+    favorable_return_pct = ((favorable_extreme / entry) - 1.0) * sign * 100.0
+    adverse_return_pct = ((adverse_extreme / entry) - 1.0) * sign * 100.0
+    hit_5pct = favorable_return_pct >= 5.0
+    opposite_5pct = adverse_return_pct <= -5.0
     return {"outcome": result, "realized_r": round(realized_r, 4),
             "mfe_r": round(mfe, 4), "mae_r": round(mae, 4),
             "entry_price": entry, "exit_price": exit_price, "exit_time_ms": exit_time,
-            "price_24h": price_24h, "directional_24h_return_pct": round(directional_return_pct, 4),
-            "directional_24h_result": directional_aligned}
+            "directional_24h_favorable_move_pct": round(favorable_return_pct, 4),
+            "directional_24h_adverse_move_pct": round(adverse_return_pct, 4),
+            "directional_24h_hit_5pct": hit_5pct,
+            "directional_24h_opposite_5pct": opposite_5pct}
 
 
 def directional_stats(rows):
-    eligible = [x for x in rows if x.get("directional_24h_result") in ("HIT_5PCT", "OPPOSITE_5PCT", "BELOW_5PCT")]
-    hit = sum(x["directional_24h_result"] == "HIT_5PCT" for x in eligible)
-    opposite = sum(x["directional_24h_result"] == "OPPOSITE_5PCT" for x in eligible)
-    below = sum(x["directional_24h_result"] == "BELOW_5PCT" for x in eligible)
+    eligible = [x for x in rows if "directional_24h_hit_5pct" in x]
+    hit = sum(x["directional_24h_hit_5pct"] for x in eligible)
+    opposite = sum(x["directional_24h_opposite_5pct"] for x in eligible)
+    both = sum(x["directional_24h_hit_5pct"] and x["directional_24h_opposite_5pct"] for x in eligible)
+    neither = sum(not x["directional_24h_hit_5pct"] and not x["directional_24h_opposite_5pct"] for x in eligible)
     return {"signals": len(eligible), "hit_min_5pct": hit, "opposite_min_5pct": opposite,
-            "below_5pct": below, "success_rate": round(hit / len(eligible), 4) if eligible else None,
-            "avg_directional_return_pct": round(sum(x["directional_24h_return_pct"] for x in eligible) / len(eligible), 4) if eligible else None}
+            "both_directions_hit_5pct": both, "neither_direction_hit_5pct": neither,
+            "success_rate": round(hit / len(eligible), 4) if eligible else None,
+            "avg_favorable_move_pct": round(sum(x["directional_24h_favorable_move_pct"] for x in eligible) / len(eligible), 4) if eligible else None}
 
 
 def stats(rows):
@@ -489,6 +495,7 @@ def run(days=30, output="scanner3_backtest.json"):
         "- Source: Kraken Futures public trade candles (not Spot).",
         "- Test universe: WLF/WLFI, STRK, ENA, LDO, WIF, ZRO.",
         "- Entry: next 5m open; stop 1 ATR; target 1.5 ATR; 24h maximum hold.",
+        "- Directional success: within the next 24h, any 5m candle high/low touches at least +5% from entry in the signal direction; endpoint close is not used.",
         "- Same-candle stop/target collision is counted as a loss. Fees/slippage excluded.",
         "- Basket ranking is not reconstructed; this is a fixed-symbol signal-engine replay.",
         "",
@@ -501,11 +508,11 @@ def run(days=30, output="scanner3_backtest.json"):
         x=report[key]
         md.append(f"| {label} | {x['signals']} | {x['resolved']} | {x['wins']} | {x['losses']} | {x['timeouts']} | {x['win_rate']} | {x['avg_r']} |")
     md += ["","## 24-hour directional move (minimum 5%)","",
-        "| Engine | Signals | Hit >=5% | Opposite <=-5% | Below threshold | Success rate | Avg signed return |",
-        "|---|---:|---:|---:|---:|---:|---:|"]
+        "| Engine | Signals | Touched +5% | Touched -5% opposite | Both | Neither | Success rate | Avg favorable move |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|"]
     for key,label in (("engine_1","Engine 1"),("engine_2","Engine 2"),("combined","Combined")):
         x=report["directional_24h"][key]
-        md.append(f"| {label} | {x['signals']} | {x['hit_min_5pct']} | {x['opposite_min_5pct']} | {x['below_5pct']} | {x['success_rate']} | {x['avg_directional_return_pct']}% |")
+        md.append(f"| {label} | {x['signals']} | {x['hit_min_5pct']} | {x['opposite_min_5pct']} | {x['both_directions_hit_5pct']} | {x['neither_direction_hit_5pct']} | {x['success_rate']} | {x['avg_favorable_move_pct']}% |")
     md += ["","## SMC contribution","",
         "| Group | Signals | Resolved | Wins | Losses | Win rate | Avg R |",
         "|---|---:|---:|---:|---:|---:|---:|"]
@@ -522,6 +529,7 @@ def run(days=30, output="scanner3_backtest.json"):
     md += ["","## Data coverage / caveats","",
         f"- Missing/unavailable: {json.dumps(missing)}",
         "- No future candle is used to generate a signal. Outcomes use only candles after the next-bar entry.",
+        "- 24h directional test uses the maximum favorable/adverse intraday extremes across the full 288-bar window; both directions may be touched in the same window.",
         "- This is a fixed-symbol replay, not an all-market basket-selection replay.",
         "- Results are historical diagnostics, not a guarantee of future performance."]
     outpath.with_suffix(".md").write_text("\n".join(md)+"\n",encoding="utf-8")

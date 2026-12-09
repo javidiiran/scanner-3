@@ -7,23 +7,7 @@ and 5m timing/trigger (55), with a 70/100 minimum. Technical Rating is a
 small supporting bonus, never a mandatory gate. Engine 2 then uses 1m for
 final timing. BTC and XAUT remain permanently monitored. Report numbering
 uses Asia/Tehran.
-"""Scanner 3 — independent Kraken Futures scanner.
 
-A closed 5m SQZMOM event enters an independent 30m pending basket for the
-same symbol's closed 15m SQZMOM color confirmation. After confirmation, the
-symbol's ADX 5m/15m, 1h LazyBear Impulse MACD position, and 15m exhaustion
-filters are evaluated. 1h RSI above 70 for BUY or below 30 for SELL
-rejects the candidate immediately; RSI never creates a waiting basket.
-A final independent 60m basket waits for the closed 15m Impulse MACD direction
-to match; earlier filters are not repeated during this final wait.
-After both Impulse timeframes confirm, each signal symbol's own All Technical
-Ratings on 5m/15m/30m must match its direction within a 30-minute wait. Once
-aligned, the latest closed 1m Impulse-MACD histogram bar color confirms direction. Non-manual
-signal reports include per-symbol Technical Ratings and Impulse MACD from 5m to 1d.
-BTC and XAUT are permanent
-independent signal symbols; BTC direction never gates or prioritizes other
-symbols. Report numbering uses Asia/Tehran.
-"""
 from __future__ import annotations
 
 import json

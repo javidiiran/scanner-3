@@ -8,8 +8,8 @@ from typing import Any
 import scanner as s
 
 LOG=logging.getLogger("scanner3.engine")
-TOP_GAINERS=10
-TOP_LOSERS=10
+TOP_GAINERS=21
+TOP_LOSERS=21
 TOP_STRENGTH=20
 BASKET_REFRESH_MS=60*60*1000
 DAILY_MS=24*60*60*1000
@@ -74,55 +74,73 @@ def _intraday_24h_impulse_quality(daily,h1,change_24h):
         return base
 
 
-def build_baskets(instruments,tickers,btc):
-    candidates=_preferred_instruments(instruments,tickers,btc)
-    daily_change={}
-    strength={}
-    daily_setups={}
+def build_baskets(instruments,tickers,btc,spot_instruments=None,spot_tickers=None):
+    """Build the two original Futures baskets and a cross-market Spot+Futures large-move basket."""
+    futures_candidates=_preferred_instruments(instruments,tickers,btc)
+    spot_instruments=spot_instruments or []
+    spot_tickers=spot_tickers or {}
+    all_tickers={**tickers,**spot_tickers}
+    discovery_candidates=sorted(set(futures_candidates)|{
+        str(row.get("symbol")) for row in spot_instruments if row.get("symbol")
+    })
+    daily_change={}; strength={}; daily_setups={}
+
     def one(sym):
-        candles=s.fetch_candles(sym,"1d",DAILY_MS)
-        if len(candles)<35 or s.candle_is_stale(candles[-1],DAILY_MS):
+        daily=s.fetch_candles(sym,"1d",DAILY_MS)
+        if len(daily)<35 or s.candle_is_stale(daily[-1],DAILY_MS):
             return sym,None,None,None
-        ch=s.ticker_change_24h(tickers.get(sym))
-        adxs=s.adx_values(candles,s.DAILY_STRENGTH_LENGTH)
+        change=s.ticker_change_24h(all_tickers.get(sym))
+        if change is None and daily[-2].close>0:
+            change=(float(daily[-1].close)/float(daily[-2].close)-1.0)*100.0
+        adxs=s.adx_values(daily,s.DAILY_STRENGTH_LENGTH)
         adx=adxs[-1] if adxs else None
-        er=s._daily_efficiency_ratio(candles,s.DAILY_STRENGTH_LENGTH)
-        if ch is None or adx is None or er is None: return sym,ch,None,None
-        metrics={"adx_1d":float(adx),"er_1d":float(er),
-             "daily_score":s._daily_strength_score(float(adx),float(er))}
-        setup=_daily_impulse_quality(candles)
-        # Catch a large flow event before the daily candle closes: use rolling 24h
-        # ticker change and the last 24 closed 1h volumes versus the prior 20 daily bars.
-        if abs(float(ch))>=2.0 or setup.get("score",0)>=50:
+        er=s._daily_efficiency_ratio(daily,s.DAILY_STRENGTH_LENGTH)
+        metrics={}
+        if adx is not None and er is not None:
+            metrics={"adx_1d":float(adx),"er_1d":float(er),
+                     "daily_score":s._daily_strength_score(float(adx),float(er))}
+        setup=_daily_impulse_quality(daily)
+        # Re-evaluate the rolling 24h participation before the daily candle closes.
+        if change is not None and (abs(float(change))>=1.0 or setup.get("score",0)>=35):
             try:
                 h1=s.fetch_candles(sym,"1h",60*60*1000)
-                setup=_intraday_24h_impulse_quality(candles,h1,ch)
+                setup=_intraday_24h_impulse_quality(daily,h1,change)
             except Exception as exc:
                 LOG.debug("Rolling 24h impulse unavailable for %s: %s",sym,exc)
-        metrics.update({"daily_impulse_score":setup["score"],
-                        "daily_impulse_direction":setup["direction"],
-                        "daily_impulse":setup})
-        return sym,float(ch),metrics,setup
+        if setup and setup.get("direction") in ("BUY","SELL"):
+            metrics.update({"daily_impulse_score":setup.get("score"),
+                "daily_impulse_direction":setup.get("direction"),"daily_impulse":setup,
+                "market":"spot" if sym.startswith("SPOT:") else "futures"})
+        return sym,float(change) if change is not None else None,metrics,setup
+
     with ThreadPoolExecutor(max_workers=s.WORKERS) as pool:
-        futures=[pool.submit(one,x) for x in candidates]
-        for f in as_completed(futures):
+        futures=[pool.submit(one,sym) for sym in discovery_candidates]
+        for future in as_completed(futures):
             try:
-                sym,ch,met,setup=f.result()
-                if ch is not None: daily_change[sym]=ch
-                if met: strength[sym]=met
-                if setup and setup.get("score",0)>=65 and setup.get("direction") in ("BUY","SELL"):
+                sym,change,metrics,setup=future.result()
+                if change is not None: daily_change[sym]=change
+                if metrics and not sym.startswith("SPOT:"): strength[sym]=metrics
+                # Early participation is enough to enter discovery; the common signal core
+                # applies the strict 1h/15m/5m/1m entry logic afterwards.
+                if setup and setup.get("score",0)>=55 and setup.get("direction") in ("BUY","SELL"):
                     daily_setups[sym]=setup
-            except Exception as exc: LOG.warning("Daily basket candidate failed: %s",exc)
-    gainers=sorted(((k,v) for k,v in daily_change.items() if v>0),key=lambda x:(-x[1],x[0]))[:TOP_GAINERS]
-    losers=sorted(((k,v) for k,v in daily_change.items() if v<0),key=lambda x:(x[1],x[0]))[:TOP_LOSERS]
-    strength_rank=sorted(((k,v["daily_score"]) for k,v in strength.items()),key=lambda x:(-x[1],x[0]))[:TOP_STRENGTH]
-    mover=[x[0] for x in gainers+losers]
-    trend=[x[0] for x in strength_rank]
-    # Daily impulse discovery is a market-wide futures scan, not a capped basket.
-    # Every qualified futures asset is eligible even when absent from the other baskets.
-    impulse=sorted(daily_setups, key=lambda sym:(-daily_setups[sym]["score"],sym))
-    LOG.info("Scanner3 universe: futures=%d, daily movers=%d/20, ADX+ER=%d/20, qualified daily impulses=%d",
-             len(candidates),len(mover),len(trend),len(impulse))
+            except Exception as exc:
+                LOG.warning("Daily discovery candidate failed: %s",exc)
+
+    gainers=sorted(((sym,value) for sym,value in daily_change.items()
+                    if not sym.startswith("SPOT:") and value>0),
+                   key=lambda item:(-item[1],item[0]))[:TOP_GAINERS]
+    losers=sorted(((sym,value) for sym,value in daily_change.items()
+                   if not sym.startswith("SPOT:") and value<0),
+                  key=lambda item:(item[1],item[0]))[:TOP_LOSERS]
+    strength_rank=sorted(((sym,data["daily_score"]) for sym,data in strength.items()),
+                         key=lambda item:(-item[1],item[0]))[:TOP_STRENGTH]
+    mover=[item[0] for item in gainers+losers]
+    trend=[item[0] for item in strength_rank]
+    # Keep both spot and futures symbols distinct; do not silently substitute one market for another.
+    impulse=sorted(daily_setups,key=lambda sym:(-float(daily_setups[sym].get("score",0)),sym))[:30]
+    LOG.info("Scanner3 baskets UTC-hour: futures=%d, general=%d/42, ADX+ER=%d/20, Spot+Futures discovery=%d/30",
+             len(futures_candidates),len(mover),len(trend),len(impulse))
     return mover,trend,daily_change,strength,impulse
 
 def _daily_impulse_quality(candles):
@@ -228,11 +246,8 @@ def _entry_confirmation(candles, direction, timeframe):
     lows = [float(c.low) for c in candles]
     volumes = [max(0.0, float(c.volume)) for c in candles]
     ema20 = s.ema(closes, 20)
-    ema12 = s.ema(closes, 12)
-    ema26 = s.ema(closes, 26)
-    macd = [float(a)-float(b) if a is not None and b is not None else None
-            for a,b in zip(ema12,ema26)]
-    macd_signal = s.ema([float(x) if x is not None else 0.0 for x in macd], 9)
+    # Use the same LazyBear Impulse MACD implementation as the 1h start gate.
+    macd, macd_signal = s.impulse_macd_series(candles)
     rsi = s.rsi_values(closes, 14)
     adx_values = s.adx_values(candles, 14)
     atr_values = s.atr_values(candles, 14)
@@ -489,36 +504,12 @@ def _check_pending_one_minute(template):
 
 
 
-def _engine_two(symbol,bundle,daily_metrics,asof_ms=None):
-    """ADX+ER basket: same core, restricted to each asset's multi-day direction."""
+def _engine_two(symbol,bundle,daily_metrics=None,asof_ms=None):
+    """Large-move discovery basket: same two-way signal core as the general baskets."""
     if bundle.get("reason")!="ok":return None,"bad_data",None
-    daily=s.fetch_candles(symbol,"1d",DAILY_MS)
-    if len(daily)<45 or s.candle_is_stale(daily[-1],DAILY_MS,now_ms=asof_ms):return None,"daily_data",None
-    direction=_direction(daily); closes=[float(x.close) for x in daily]; e20=s.ema(closes,20); e50=s.ema(closes,50)
-    if direction not in ("BUY","SELL") and e20[-1] is not None and e50[-1] is not None and e20[-1]!=e50[-1]:
-        direction="BUY" if e20[-1]>e50[-1] else "SELL"
-    if direction not in ("BUY","SELL"):return None,"daily_trend_direction",None
-    adx=s.adx_values(daily,14); er=s._daily_efficiency_ratio(daily,14)
-    ctx={"1d_direction":direction,"adx_1d":round(float(adx[-1]),2) if adx and adx[-1] is not None else None,
-        "er_1d":round(float(er),3) if er is not None else None,"daily_score":(daily_metrics or {}).get("daily_score")}
-    return _shared_signal_core(symbol,bundle,"ENGINE_2_ADX_ER",direction,ctx,True,asof_ms)
-
-
-def _engine_three(symbol,bundle,asof_ms=None):
-    """All eligible futures; 4h/1d context with the identical shared 1h/entry core."""
-    if bundle.get("reason")!="ok":return None,"bad_data",None
-    h4=s.fetch_candles(symbol,"4h",4*60*60*1000); daily=s.fetch_candles(symbol,"1d",DAILY_MS)
-    if len(h4)<60 or s.candle_is_stale(h4[-1],4*60*60*1000,now_ms=asof_ms):return None,"four_hour_data",None
-    if len(daily)<45 or s.candle_is_stale(daily[-1],DAILY_MS,now_ms=asof_ms):return None,"daily_data",None
-    d4=_direction(h4); d1=_direction(daily); a4=s.adx_values(h4,14); a1=s.adx_values(daily,14)
-    er4=s._timeframe_efficiency_ratio(h4,14); er1=s._daily_efficiency_ratio(daily,14)
-    ctx={"4h_direction":d4 or "N/A","1d_direction":d1 or "N/A",
-        "adx_4h":round(float(a4[-1]),2) if a4 and a4[-1] is not None else None,
-        "er_4h":round(float(er4),3) if er4 is not None else None,
-        "adx_1d":round(float(a1[-1]),2) if a1 and a1[-1] is not None else None,
-        "er_1d":round(float(er1),3) if er1 is not None else None}
-    return _shared_signal_core(symbol,bundle,"ENGINE_3_MULTI_HORIZON",higher_context=ctx,asof_ms=asof_ms)
-
+    higher_context=dict(daily_metrics or {})
+    return _shared_signal_core(symbol,bundle,"ENGINE_2_LARGE_MOVE_DISCOVERY",
+        higher_context=higher_context,asof_ms=asof_ms)
 
 def run_scanner3(manual_report=False):
     state=s.load_state()

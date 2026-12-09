@@ -85,9 +85,6 @@ def _entry_confirmation(candles, direction):
     """Closed-bar classic MACD + native Overall Technical Rating + RSI alignment."""
     if len(candles)<260:
         return None, "technical_rating_history"
-    if s.candle_is_stale(candles[-1], 5*60*1000 if candles[-1].time > 0 else 0):
-        # The caller validates timeframe-specific freshness; this is only defensive.
-        pass
     closes=[float(c.close) for c in candles]
     rating=s.calculate_technical_rating(candles)
     rsi=s.rsi_values(closes,14)

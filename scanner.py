@@ -972,6 +972,12 @@ def build_report(report_number: int, btc_symbol: str, btc_data: dict[str, Any],
         lines.append(f"{icon} {item['symbol']} | {item['direction']} | {item.get('engine', 'ENGINE')} | "
                      f"{item.get('signal_type', 'signal')} | score {fmt_num(item.get('score'))}/100 | "
                      f"Daily ADX+ER: {fmt_num(item.get('daily_score'))} | "
+                     f"15m TR/MACD/RSI: {((item.get('entry_checks') or {}).get('15m') or {}).get('rating','N/A')}/"
+                     f"{'OK' if ((item.get('entry_checks') or {}).get('15m') or {}).get('macd_ok') else 'NO'}/"
+                     f"{fmt_num(((item.get('entry_checks') or {}).get('15m') or {}).get('rsi'))} | "
+                     f"5m TR/MACD/RSI: {((item.get('entry_checks') or {}).get('5m') or {}).get('rating','N/A')}/"
+                     f"{'OK' if ((item.get('entry_checks') or {}).get('5m') or {}).get('macd_ok') else 'NO'}/"
+                     f"{fmt_num(((item.get('entry_checks') or {}).get('5m') or {}).get('rsi'))} | "
                      f"24h: {fmt_pct(item.get('change24h'))} | 1h: {fmt_pct(item.get('change1h'))}")
         if include_signal_technical_details:
             rating_values = item.get("report_technical_ratings", {})

@@ -1,0 +1,59 @@
+name: Scanner 3 Historical Backtest
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "backtest_scanner3.py"
+      - "scanner3_engine.py"
+      - ".github/workflows/scanner3-backtest.yml"
+  workflow_dispatch:
+    inputs:
+      days:
+        description: "Matured historical evaluation days"
+        required: true
+        default: "30"
+
+permissions:
+  contents: read
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      PYTHONUNBUFFERED: "1"
+      BACKTEST_DAYS: ${{ github.event.inputs.days || '30' }}
+    steps:
+      - name: Checkout Scanner 3 main
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Compile backtester and scanner
+        run: python -m py_compile scanner.py scanner3_engine.py backtest_scanner3.py
+
+      - name: Test replay and SMC logic
+        run: python -u backtest_scanner3.py --self-test
+
+      - name: Replay 30 matured days on Kraken Futures
+        run: python -u backtest_scanner3.py --days "$BACKTEST_DAYS" --output scanner3_backtest.json
+
+      - name: Upload detailed backtest results
+        uses: actions/upload-artifact@v4
+        with:
+          name: scanner3-backtest-${{ github.run_id }}
+          path: |
+            scanner3_backtest.json
+            scanner3_backtest.csv
+            scanner3_backtest.md
+          if-no-files-found: error
+          retention-days: 30

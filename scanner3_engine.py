@@ -418,80 +418,37 @@ def _check_pending_one_minute(template):
         LOG.warning("Pending 1m confirmation failed for %s: %s",template.get("symbol"),exc); return None
 
 
+
 def _engine_two(symbol,bundle,daily_metrics,asof_ms=None):
-    """Daily impulse/continuation hunter; 1h is context, never the sole trend horizon."""
-    if bundle.get("reason")!="ok": return None,"bad_data",None
+    """ADX+ER basket: same core, restricted to each asset's multi-day direction."""
+    if bundle.get("reason")!="ok":return None,"bad_data",None
     daily=s.fetch_candles(symbol,"1d",DAILY_MS)
-    if len(daily)<45 or s.candle_is_stale(daily[-1],DAILY_MS,now_ms=asof_ms):
-        return None,"daily_data",None
-    setup=(daily_metrics or {}).get("daily_impulse") or _daily_impulse_quality(daily)
-    daily_dir=setup.get("direction")
-    adx_series=s.adx_values(daily,14)
-    adx1d=adx_series[-1] if adx_series and adx_series[-1] is not None else None
-    er1d=s._daily_efficiency_ratio(daily,14)
-    daily_score=float((daily_metrics or {}).get("daily_score") or
-                     (s._daily_strength_score(adx1d,er1d) if adx1d is not None and er1d is not None else 0.0))
-    impulse_score=float(setup.get("score") or 0.0)
-    # Either an unusually strong one-day participation event (ALLO-like),
-    # or an established multi-day ADX+ER trend can activate this engine.
-    impulse_active=daily_dir in ("BUY","SELL") and impulse_score>=65
-    trend_dir=_direction(daily)
-    continuation_active=(trend_dir in ("BUY","SELL") and adx1d is not None and adx1d>=20
-                         and er1d is not None and er1d>=0.35 and daily_score>=45)
-    if impulse_active:
-        direction=daily_dir
-        setup_type="daily_inflow_outflow_impulse"
-    elif continuation_active:
-        direction=trend_dir
-        setup_type="multi_day_trend_continuation"
-    else:
-        return None,"daily_trend_quality",None
-    if continuation_active and direction!=daily_dir and impulse_active:
-        return None,"daily_direction_conflict",None
+    if len(daily)<45 or s.candle_is_stale(daily[-1],DAILY_MS,now_ms=asof_ms):return None,"daily_data",None
+    direction=_direction(daily); closes=[float(x.close) for x in daily]; e20=s.ema(closes,20); e50=s.ema(closes,50)
+    if direction not in ("BUY","SELL") and e20[-1] is not None and e50[-1] is not None and e20[-1]!=e50[-1]:
+        direction="BUY" if e20[-1]>e50[-1] else "SELL"
+    if direction not in ("BUY","SELL"):return None,"daily_trend_direction",None
+    adx=s.adx_values(daily,14); er=s._daily_efficiency_ratio(daily,14)
+    ctx={"1d_direction":direction,"adx_1d":round(float(adx[-1]),2) if adx and adx[-1] is not None else None,
+        "er_1d":round(float(er),3) if er is not None else None,"daily_score":(daily_metrics or {}).get("daily_score")}
+    return _shared_signal_core(symbol,bundle,"ENGINE_2_ADX_ER",direction,ctx,True,asof_ms)
 
-    # 4h confirms the larger structure; 1h may be in a pullback and is not a mandatory direction gate.
-    h4=s.fetch_candles(symbol,"4h",4*60*60*1000)
-    if len(h4)<60 or s.candle_is_stale(h4[-1],4*60*60*1000,now_ms=asof_ms):
-        return None,"four_hour_data",None
-    h4_dir=_direction(h4)
-    h4_closes=[float(x.close) for x in h4]
-    h4_ema=s.ema(h4_closes,20)
-    h4_aligned=bool(h4_ema[-1] is not None and
-        ((h4_closes[-1]>h4_ema[-1] and h4_ema[-1]>h4_ema[-4]) if direction=="BUY"
-         else (h4_closes[-1]<h4_ema[-1] and h4_ema[-1]<h4_ema[-4])))
-    if h4_dir not in (None,direction) and not h4_aligned:
-        return None,"four_hour_opposed",None
 
-    entry_ok,entry_checks,entry_reason,entry_score=_entry_gate(bundle,direction)
-    if not entry_ok: return None,"entry_"+entry_reason,None
-    h1=bundle["c1h"]
-    hourly_phase=s.analyze_hourly_market_phase(h1)
-    if _hourly_phase_blocks_signal(hourly_phase):
-        return None,"hourly_range_or_exhaustion",None
-    a1=s.adx_values(h1); adx1h=a1[-1] if a1 and a1[-1] is not None else None
-    er1h=s._timeframe_efficiency_ratio(h1,14)
-    h1_dir=_direction(h1)
-    template={"symbol":symbol,"direction":direction,"engine":"ENGINE_2_TREND_HUNTER",
-        "signal_type":setup_type,"score":round(entry_score,1),
-        "daily_direction":direction,"daily_trend_score":round(daily_score,1),
-        "daily_impulse_score":round(impulse_score,1),"daily_impulse":setup,
-        "adx_1d":round(float(adx1d),2) if adx1d is not None else None,
-        "er_1d":round(float(er1d),3) if er1d is not None else None,
-        "adx_1h":round(float(adx1h),2) if adx1h is not None else None,
-        "er_1h":round(float(er1h),3) if er1h is not None else None,
-        "4h_direction":h4_dir or "N/A","4h_aligned":h4_aligned,
-        "1h_direction":h1_dir or "N/A","entry_checks":entry_checks,
-        "entry_score":entry_score,"change1h":s.change_1h(bundle["c15"]),
-        "change24h":setup.get("change_1d"),"change7d":None}
-    c1=s.fetch_candles(symbol,"1m",ONE_MIN_MS)
-    if len(c1)<45 or s.candle_is_stale(c1[-1],ONE_MIN_MS,now_ms=asof_ms) or _direction(c1)!=direction:
-        return None,"one_minute_pending",template
-    template["entry_checks"]["1m"]={"confirmed":True,"impulse_macd_direction":direction}
-    template["entry_checks"]["daily"]={"confirmed":True,"setup_type":setup_type,
-        "daily_impulse_score":round(impulse_score,1),"daily_trend_score":round(daily_score,1)}
-    template["signal_price"]=float(c1[-1].close)
-    template["confirmed_at"]=int(c1[-1].time)+ONE_MIN_MS
-    return template,None,None
+def _engine_three(symbol,bundle,asof_ms=None):
+    """All eligible futures; 4h/1d context with the identical shared 1h/entry core."""
+    if bundle.get("reason")!="ok":return None,"bad_data",None
+    h4=s.fetch_candles(symbol,"4h",4*60*60*1000); daily=s.fetch_candles(symbol,"1d",DAILY_MS)
+    if len(h4)<60 or s.candle_is_stale(h4[-1],4*60*60*1000,now_ms=asof_ms):return None,"four_hour_data",None
+    if len(daily)<45 or s.candle_is_stale(daily[-1],DAILY_MS,now_ms=asof_ms):return None,"daily_data",None
+    d4=_direction(h4); d1=_direction(daily); a4=s.adx_values(h4,14); a1=s.adx_values(daily,14)
+    er4=s._timeframe_efficiency_ratio(h4,14); er1=s._daily_efficiency_ratio(daily,14)
+    ctx={"4h_direction":d4 or "N/A","1d_direction":d1 or "N/A",
+        "adx_4h":round(float(a4[-1]),2) if a4 and a4[-1] is not None else None,
+        "er_4h":round(float(er4),3) if er4 is not None else None,
+        "adx_1d":round(float(a1[-1]),2) if a1 and a1[-1] is not None else None,
+        "er_1d":round(float(er1),3) if er1 is not None else None}
+    return _shared_signal_core(symbol,bundle,"ENGINE_3_MULTI_HORIZON",higher_context=ctx,asof_ms=asof_ms)
+
 
 def run_scanner3(manual_report=False):
     state=s.load_state()
@@ -515,7 +472,10 @@ def run_scanner3(manual_report=False):
     movers=list(st.get("scanner3_daily_mover_basket",[]))
     trend=list(st.get("scanner3_strength_basket",[]))
     daily_impulse=list(st.get("scanner3_daily_impulse_basket",[]))
-    symbols=sorted(set(movers)|set(trend)|set(daily_impulse)|{btc,s.XAUT_SYMBOL})
+    universe=_preferred_instruments(instruments,tickers,btc)
+    engine1_symbols=sorted(set(movers)|set(trend)|{btc,s.XAUT_SYMBOL})
+    engine3_symbols=sorted(set(universe)|{btc,s.XAUT_SYMBOL})
+    symbols=sorted(set(engine1_symbols)|set(engine3_symbols))
     bundles={}
     with ThreadPoolExecutor(max_workers=s.WORKERS) as pool:
         futures={pool.submit(s.fetch_symbol_bundle,x):x for x in symbols}
@@ -537,9 +497,9 @@ def run_scanner3(manual_report=False):
     final=[]; reasons={}
     pending=st.setdefault("scanner3_engine1_pending_1m",{})
     pending2=st.setdefault("scanner3_engine2_pending_1m",{})
+    pending3=st.setdefault("scanner3_engine3_pending_1m",{})
     pending_confirmed=[]
-    # Both engines' qualified setups bypass earlier filters on later cycles: only 1m MACD is rechecked.
-    for engine_index,queue in enumerate((pending,pending2),1):
+    for engine_index,queue in enumerate((pending,pending2,pending3),1):
         for pending_key,template in list(queue.items()):
             candidate=_check_pending_one_minute(template)
             if candidate and candidate.get("_discard_pending"):
@@ -556,9 +516,10 @@ def run_scanner3(manual_report=False):
         queue.pop(pending_key,None)
     pending_symbols={str(item.get("symbol")) for item in pending.values()}
     pending2_symbols={str(item.get("symbol")) for item in pending2.values()}
+    pending3_symbols={str(item.get("symbol")) for item in pending3.values()}
     for sym in symbols:
         bundle=bundles.get(sym,{})
-        if sym not in pending_symbols:
+        if sym in engine1_symbols and sym not in pending_symbols:
             candidate,reason,pending_template=_engine_one(sym,bundle)
             if reason=="one_minute_pending" and pending_template:
                 pending_key=f'{sym}:{pending_template["direction"]}'
@@ -569,7 +530,7 @@ def run_scanner3(manual_report=False):
                 candidate["change24h"]=s.ticker_change_24h(tickers.get(sym))
                 candidate["change7d"]=None
                 final.append(candidate)
-        if (sym in trend or sym in daily_impulse) and sym not in pending2_symbols:
+        if sym in trend and sym not in pending2_symbols:
             candidate2,reason2,pending_template2=_engine_two(sym,bundle,st.get("scanner3_strength_metrics",{}).get(sym,{}))
             if reason2=="one_minute_pending" and pending_template2:
                 pending_key=f'{sym}:{pending_template2["direction"]}'
@@ -580,6 +541,14 @@ def run_scanner3(manual_report=False):
                 candidate2["change24h"]=s.ticker_change_24h(tickers.get(sym))
                 candidate2["change7d"]=None
                 final.append(candidate2)
+        if sym in engine3_symbols and sym not in pending3_symbols:
+            candidate3,reason3,pending_template3=_engine_three(sym,bundle,asof_ms=now)
+            if reason3=="one_minute_pending" and pending_template3:
+                pending3[f'{sym}:{pending_template3["direction"]}']=pending_template3
+            elif reason3: reasons["engine3_"+reason3]=reasons.get("engine3_"+reason3,0)+1
+            if candidate3:
+                candidate3["change24h"]=s.ticker_change_24h(tickers.get(sym)); candidate3["change7d"]=None
+                final.append(candidate3)
     # Deduplicate only within the same engine, symbol, direction and closed-candle timestamp.
     unique={}
     for item in final:
@@ -604,11 +573,13 @@ def run_scanner3(manual_report=False):
     history=history[-500:]
     st["daily_signal_history"]=history
     counts={"symbols_scanned":len(symbols),"data_errors":sum(1 for x in bundles.values() if x.get("reason")!="ok"),
-        "engine1_pending_1m":len(pending),"engine2_pending_1m":len(pending2),
+        "engine1_pending_1m":len(pending),"engine2_pending_1m":len(pending2),"engine3_pending_1m":len(pending3),
         "engine1_signals":sum(1 for x in emitted if x["engine"]=="ENGINE_1_GENERAL"),
-        "engine2_signals":sum(1 for x in emitted if x["engine"]=="ENGINE_2_TREND_HUNTER"),
+        "engine2_signals":sum(1 for x in emitted if x["engine"]=="ENGINE_2_ADX_ER"),
+        "engine3_signals":sum(1 for x in emitted if x["engine"]=="ENGINE_3_MULTI_HORIZON"),
         "engine1_candidates":sum(1 for x in final if x["engine"]=="ENGINE_1_GENERAL"),
-        "engine2_candidates":sum(1 for x in final if x["engine"]=="ENGINE_2_TREND_HUNTER"),
+        "engine2_candidates":sum(1 for x in final if x["engine"]=="ENGINE_2_ADX_ER"),
+        "engine3_candidates":sum(1 for x in final if x["engine"]=="ENGINE_3_MULTI_HORIZON"),
         **reasons}
     st["last_cycle_filter_rejections"]=counts; st["last_cycle_filter_rejections_at_ms"]=now
     s.save_state(state)
@@ -644,10 +615,10 @@ def run_scanner3(manual_report=False):
         basket_hourly_phases=basket_hourly_phases)
     message=message.replace("Scanner 7.97","Scanner 3")
     message=message.replace("WEEKLY +10","DAILY +10").replace("WEEKLY -10","DAILY -10")
-    message+="\n\n🧭 موتور ۱: شکار عمومی دوطرفه | موتور ۲: شکار جرقه ورود پول روزانه و ادامه روند چندروزه"
+    message+="\n\n🧭 موتور ۱: عمومی دوطرفه | موتور ۲: سبد ADX+ER هم‌جهت | موتور ۳: همه فیوچرز با زمینه 4h/1d"
     if manual_report:
         message+=f"\nسبد حرکت روزانه: {len(movers)}/20 | سبد ADX+ER روزانه: {len(trend)}/20 | جرقه روزانه: {len(daily_impulse)}"
-    daily_hunter_items=[x for x in ordered if x.get("engine")=="ENGINE_2_TREND_HUNTER"]
+    daily_hunter_items=[x for x in ordered if x.get("engine")=="ENGINE_2_ADX_ER"]
     if daily_hunter_items:
         message+="\n\n📈 کیفیت روند بزرگ‌تر از یک‌ساعت و نقطه ورود"
         for item in daily_hunter_items:
@@ -664,7 +635,7 @@ def run_scanner3(manual_report=False):
             )
     if manual_report:
         message+="\n\n📊 آمار چرخه و مراحل رد فیلترها\n"
-        summary_keys=("symbols_scanned","data_errors","engine1_candidates","engine2_candidates","engine1_signals","engine2_signals")
+        summary_keys=("symbols_scanned","data_errors","engine1_candidates","engine2_candidates","engine3_candidates","engine1_signals","engine2_signals","engine3_signals")
         message+=f"\nسبد حرکت روزانه: {len(movers)}/20 | سبد ADX+ER روزانه: {len(trend)}/20 | جرقه روزانه: {len(daily_impulse)}"
         message+="\n".join(f"{k}: {counts.get(k,0)}" for k in summary_keys)
         stage_labels={
@@ -674,7 +645,7 @@ def run_scanner3(manual_report=False):
             "entry_15m_indicator_warmup":"آماده‌نبودن اندیکاتور ۱۵ دقیقه",
             "entry_5m_entry_history":"تاریخچه ورود ۵ دقیقه",
             "entry_5m_indicator_warmup":"آماده‌نبودن اندیکاتور ۵ دقیقه",
-            "entry_score_below_70":"امتیاز ورود کمتر از ۷۰",
+            "entry_score_below_55":"امتیاز ورود کمتر از ۵۵",
             "entry_5m_overextended":"ورود بیش‌ازحد کشیده در ۵ دقیقه",
             "daily_data":"داده روزانه ناکافی/قدیمی",
             "daily_trend_quality":"کیفیت روند یا جرقه ورود پول روزانه کافی نیست",
@@ -691,9 +662,9 @@ def run_scanner3(manual_report=False):
         }
         rejected=[]
         for key,value in sorted(counts.items()):
-            if key.startswith("engine1_") or key.startswith("engine2_"):
+            if key.startswith("engine1_") or key.startswith("engine2_") or key.startswith("engine3_"):
                 engine,stage=key.split("_",1)
-                engine_label="موتور ۱" if engine=="engine1" else "موتور ۲"
+                engine_label={"engine1":"موتور ۱","engine2":"موتور ۲","engine3":"موتور ۳"}.get(engine,engine)
                 rejected.append(f"{engine_label} | {stage_labels.get(stage,stage.replace('_',' '))}: {value}")
         message+="\n\nمراحل رد فیلترها (تعداد نماد):\n"+("\n".join(rejected) if rejected else "در این چرخه موردی رد نشده است.")
         prices={}

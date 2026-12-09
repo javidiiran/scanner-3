@@ -81,69 +81,130 @@ def _volume_expansion(candles):
     return avg>0 and candles[-1].volume>=1.15*avg
 
 
-def _entry_confirmation(candles, direction):
-    """Closed-bar classic MACD + native Overall Technical Rating + RSI alignment."""
-    if len(candles)<260:
-        return None, "technical_rating_history"
-    closes=[float(c.close) for c in candles]
-    rating=s.calculate_technical_rating(candles)
-    rsi=s.rsi_values(closes,14)
-    fast=s.ema(closes,12)
-    slow=s.ema(closes,26)
-    macd=[(float(a)-float(b)) if a is not None and b is not None else None
-          for a,b in zip(fast,slow)]
-    signal=s.ema([float(x) if x is not None else 0.0 for x in macd],9)
-    valid=[i for i in range(len(candles)) if macd[i] is not None and signal[i] is not None and rsi[i] is not None]
-    if len(valid)<2:
-        return None,"indicator_warmup"
-    i,j=valid[-1],valid[-2]
-    hist_now=float(macd[i])-float(signal[i])
-    hist_prev=float(macd[j])-float(signal[j])
-    rsi_now=float(rsi[i]); rsi_prev=float(rsi[j])
-    if direction=="BUY":
-        macd_ok=macd[i]>signal[i] and hist_now>hist_prev
-        rsi_ok=50.0<rsi_now<72.0 and rsi_now>=rsi_prev
+def _directional_bias(candles, length=14):
+    """Return +1/-1/0 from the latest closed-bar directional movement."""
+    if len(candles) < length + 2:
+        return 0
+    plus = minus = tr_sum = 0.0
+    for i in range(len(candles) - length, len(candles)):
+        cur, prev = candles[i], candles[i - 1]
+        up = cur.high - prev.high
+        down = prev.low - cur.low
+        plus += up if up > down and up > 0 else 0.0
+        minus += down if down > up and down > 0 else 0.0
+        tr_sum += max(cur.high-cur.low, abs(cur.high-prev.close), abs(cur.low-prev.close))
+    if tr_sum <= 0 or abs(plus-minus) < 1e-12:
+        return 0
+    return 1 if plus > minus else -1
+
+
+def _entry_confirmation(candles, direction, timeframe):
+    """Score a closed-candle entry setup; rating is supporting evidence, never a veto."""
+    if len(candles) < 60:
+        return None, "entry_history"
+    closes = [float(c.close) for c in candles]
+    highs = [float(c.high) for c in candles]
+    lows = [float(c.low) for c in candles]
+    volumes = [max(0.0, float(c.volume)) for c in candles]
+    ema20 = s.ema(closes, 20)
+    ema12 = s.ema(closes, 12)
+    ema26 = s.ema(closes, 26)
+    macd = [float(a)-float(b) if a is not None and b is not None else None
+            for a,b in zip(ema12,ema26)]
+    macd_signal = s.ema([float(x) if x is not None else 0.0 for x in macd], 9)
+    rsi = s.rsi_values(closes, 14)
+    adx_values = s.adx_values(candles, 14)
+    atr_values = s.atr_values(candles, 14)
+    i = len(candles)-1
+    if any(series[i] is None for series in (ema20, macd, macd_signal, rsi, atr_values)):
+        return None, "indicator_warmup"
+    if i < 2 or any(x is None for x in (macd[i-1], macd_signal[i-1], rsi[i-1], ema20[i-3])):
+        return None, "indicator_warmup"
+
+    close = closes[i]
+    ema_now, ema_prior = float(ema20[i]), float(ema20[i-3])
+    ema_aligned = close > ema_now and ema_now > ema_prior if direction == "BUY" else close < ema_now and ema_now < ema_prior
+    ema_partial = close > ema_now or ema_now > ema_prior if direction == "BUY" else close < ema_now or ema_now < ema_prior
+    hist_now = float(macd[i])-float(macd_signal[i])
+    hist_prev = float(macd[i-1])-float(macd_signal[i-1])
+    hist_improving = hist_now > hist_prev if direction == "BUY" else hist_now < hist_prev
+    hist_aligned = hist_now > 0 if direction == "BUY" else hist_now < 0
+
+    # 15m is the directional/context layer: 20 EMA structure, MACD momentum,
+    # ADX + directional movement, and a small non-mandatory rating bonus.
+    # 5m is the trigger layer: MACD acceleration, RSI regime, participation,
+    # candle close quality, and distance from value (EMA20/ATR).
+    rating = s.calculate_technical_rating(candles) if len(candles) >= 260 else "N/A"
+    rating_points = 5 if rating == direction else 0
+    rsi_now, rsi_prev = float(rsi[i]), float(rsi[i-1])
+    adx_now = float(adx_values[i]) if adx_values and adx_values[i] is not None else 0.0
+    dmi_bias = _directional_bias(candles, 14)
+    expected_bias = 1 if direction == "BUY" else -1
+    if timeframe == "15m":
+        ema_points = 20 if ema_aligned else 12 if ema_partial else 0
+        macd_points = 10 if hist_aligned and hist_improving else 7 if hist_improving else 4 if hist_aligned else 0
+        adx_points = 10 if adx_now >= 20 and dmi_bias == expected_bias else 7 if adx_now >= 16 and dmi_bias == expected_bias else 0
+        score = ema_points + macd_points + adx_points + rating_points
+        details = {"ema20_points":ema_points, "macd_points":macd_points,
+                   "adx_dmi_points":adx_points, "rating_points":rating_points}
     else:
-        macd_ok=macd[i]<signal[i] and hist_now<hist_prev
-        rsi_ok=28.0<rsi_now<50.0 and rsi_now<=rsi_prev
-    rating_ok=rating==direction
-    if not rating_ok: return {"rating":rating,"macd_ok":macd_ok,"rsi":round(rsi_now,2),"rsi_ok":rsi_ok},"technical_rating"
-    if not macd_ok: return {"rating":rating,"macd_ok":False,"rsi":round(rsi_now,2),"rsi_ok":rsi_ok},"macd"
-    if not rsi_ok: return {"rating":rating,"macd_ok":True,"rsi":round(rsi_now,2),"rsi_ok":False},"rsi"
-    return {"rating":rating,"macd_ok":True,"rsi":round(rsi_now,2),"rsi_ok":True,
-            "macd_histogram":round(hist_now,8)},None
+        macd_points = 20 if hist_aligned and hist_improving else 12 if hist_improving else 5 if hist_aligned else 0
+        if direction == "BUY":
+            rsi_points = 10 if 50 <= rsi_now <= 78 and rsi_now >= rsi_prev else 7 if 45 <= rsi_now < 50 and rsi_now > rsi_prev else 3 if rsi_now > 78 and rsi_now >= rsi_prev else 0
+        else:
+            rsi_points = 10 if 22 <= rsi_now <= 50 and rsi_now <= rsi_prev else 7 if 50 < rsi_now <= 55 and rsi_now < rsi_prev else 3 if rsi_now < 22 and rsi_now <= rsi_prev else 0
+        avg_volume = sum(volumes[-21:-1])/20.0 if len(volumes) >= 21 else 0.0
+        volume_ok = avg_volume > 0 and volumes[-1] >= 1.15*avg_volume
+        structure_ok = _market_structure(candles, direction)
+        participation_points = 10 if volume_ok and structure_ok else 7 if volume_ok or structure_ok else 0
+        candle_range = max(0.0, highs[-1]-lows[-1])
+        close_location = (close-lows[-1])/candle_range if candle_range > 0 else 0.5
+        candle_points = (5 if close_location >= 0.75 else 3 if close_location >= 0.60 else 0) if direction == "BUY" else (5 if close_location <= 0.25 else 3 if close_location <= 0.40 else 0)
+        atr_now = float(atr_values[i])
+        extension = abs(close-ema_now)/atr_now if atr_now > 0 else 99.0
+        extension_points = 10 if extension <= 0.75 else 8 if extension <= 1.0 else 5 if extension <= 1.25 else 2 if extension <= 1.5 else 0
+        score = macd_points + rsi_points + participation_points + candle_points + extension_points
+        details = {"macd_points":macd_points, "rsi_points":rsi_points,
+                   "participation_points":participation_points, "candle_points":candle_points,
+                   "extension_points":extension_points, "extension_atr":round(extension,2),
+                   "volume_expansion":volume_ok, "structure_break":structure_ok}
+        if extension > 1.5:
+            return {"score":score, "rating":rating, "rsi":round(rsi_now,2),
+                    "macd_histogram":round(hist_now,8), **details}, "overextended"
+
+    details.update({"score":round(score,1), "rating":rating,
+                    "macd_histogram":round(hist_now,8), "rsi":round(rsi_now,2),
+                    "adx":round(adx_now,2)})
+    return details, None
 
 
 def _entry_gate(bundle, direction):
-    checks={}
-    for tf,key in (("15m","c15"),("5m","c5")):
-        result,reason=_entry_confirmation(bundle.get(key,[]),direction)
-        checks[tf]=result or {"reason":reason}
+    checks = {}
+    total = 0.0
+    for tf,key,maximum in (("15m","c15",45),("5m","c5",55)):
+        result,reason = _entry_confirmation(bundle.get(key,[]),direction,tf)
+        checks[tf] = result or {"reason":reason}
         if reason:
-            return False,checks,f"{tf}_{reason}"
-    return True,checks,None
+            return False,checks,f"{tf}_{reason}",total
+        total += float(result["score"])
+    if total < 70:
+        return False,checks,"score_below_70",total
+    return True,checks,None,round(total,1)
 
 def _engine_one(symbol,bundle):
     """General engine: both directions, early breakout/continuation/reversal candidates."""
     if bundle.get("reason")!="ok": return None,"bad_data"
     c5,c15=bundle["c5"],bundle["c15"]
-    d5,d15=_direction(c5),_direction(c15)
-    if d5 not in ("BUY","SELL") or d5!=d15: return None,"multi_tf_direction"
-    entry_ok,entry_checks,entry_reason=_entry_gate(bundle,d5)
+    d15=_direction(c15)
+    if d15 not in ("BUY","SELL"): return None,"15m_direction"
+    entry_ok,entry_checks,entry_reason,entry_score=_entry_gate(bundle,d15)
     if not entry_ok: return None,"entry_"+entry_reason
     a5=s.adx_values(c5); a15=s.adx_values(c15)
     adx5=a5[-1] if a5 else None; adx15=a15[-1] if a15 else None
-    if adx5 is None or adx15 is None or adx5<18 or adx15<16: return None,"adx"
     er=s._timeframe_efficiency_ratio(c5,14)
-    structure=_market_structure(c5,d5)
-    volume=_volume_expansion(c5)
-    # Direction agreement plus a breakout, volume expansion, or improving efficiency
-    # avoids requiring all conditions and allows valid early continuation setups.
-    if not (structure or volume or (er is not None and er>=0.35)): return None,"setup_quality"
-    score=min(100.0,35+min(float(adx5),40)*0.7+min(float(adx15),40)*0.35+
-              (15 if structure else 0)+(10 if volume else 0)+(10 if er is not None and er>=0.35 else 0))
+    score=entry_score
     return {"symbol":symbol,"direction":d5,"engine":"ENGINE_1_GENERAL",
-        "signal_type":"general_breakout_or_continuation","score":round(score,1),
+        "signal_type":"general_breakout_or_continuation","score":round(score,1),"entry_score":entry_score,
         "adx_5m":round(float(adx5),2),"adx_15m":round(float(adx15),2),
         "er_5m":round(float(er),3) if er is not None else None,
         "entry_checks":entry_checks,
@@ -169,18 +230,18 @@ def _engine_two(symbol,bundle,daily_metrics):
     if not prior_ranges or sum(recent_ranges)/len(recent_ranges)>sum(prior_ranges)/len(prior_ranges)*1.25:
         return None,"no_rest_compression"
     c5=bundle["c5"]
-    if _direction(c5)!=daily_dir: return None,"five_minute_entry"
-    entry_ok,entry_checks,entry_reason=_entry_gate(bundle,daily_dir)
+    entry_ok,entry_checks,entry_reason,entry_score=_entry_gate(bundle,daily_dir)
     if not entry_ok: return None,"entry_"+entry_reason
     c1=s.fetch_candles(symbol,"1m",ONE_MIN_MS)
     if len(c1)<45 or s.candle_is_stale(c1[-1],ONE_MIN_MS) or _direction(c1)!=daily_dir:
         return None,"one_minute_timing"
-    score=min(100.0,45+min(float(adx1),45)*0.6+float(er1)*20+
-              (10 if _market_structure(h1,daily_dir) else 0))
+    # Entry quality is the 100-point 15m/5m formula; daily/hourly trend
+    # alignment and the fresh-wave checks above remain independent hard context gates.
+    score=entry_score
     return {"symbol":symbol,"direction":daily_dir,"engine":"ENGINE_2_TREND_HUNTER",
         "signal_type":"daily_aligned_multi_day_trend_start","score":round(score,1),
         "daily_direction":daily_dir,"adx_1h":round(float(adx1),2),
-        "er_1h":round(float(er1),3),"entry_checks":entry_checks,"signal_price":float(c1[-1].close),
+        "er_1h":round(float(er1),3),"entry_checks":entry_checks,"entry_score":entry_score,"signal_price":float(c1[-1].close),
         "change1h":s.change_1h(bundle["c15"]),"confirmed_at":int(c1[-1].time)+ONE_MIN_MS},None
 
 def run_scanner3(manual_report=False):

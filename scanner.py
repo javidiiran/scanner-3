@@ -1451,6 +1451,24 @@ def send_telegram(message: str, basket_symbols: list[str] | None = None) -> bool
                 "text": chunk,
                 "disable_web_page_preview": True,
             }
+            # Telegram renders text_url entities in link blue without changing
+            # the report's plain-text formatting. Apply only to Scanner 3
+            # final-signal symbol names, not basket rows or other scanners.
+            if "Scanner 3" in chunk and "━━ FINAL SIGNALS ━━" in chunk:
+                entities = []
+                for match in re.finditer(r"(?m)^[🟢🔴] ([A-Z0-9_]+) \| (?:BUY|SELL) \|", chunk):
+                    symbol = match.group(1)
+                    prefix = chunk[:match.start(1)]
+                    offset = len(prefix.encode("utf-16-le")) // 2
+                    length = len(symbol.encode("utf-16-le")) // 2
+                    entities.append({
+                        "type": "text_link",
+                        "offset": offset,
+                        "length": length,
+                        "url": f"https://futures.kraken.com/trade/{symbol}",
+                    })
+                if entities:
+                    payload["entities"] = entities
             response = SESSION.post(url, json=payload, timeout=25)
             response.raise_for_status()
             result = response.json()

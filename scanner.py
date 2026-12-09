@@ -1054,8 +1054,8 @@ def build_report(report_number: int, btc_symbol: str, btc_data: dict[str, Any],
         entry = item.get("entry_checks") or {}
         e15 = entry.get("15m") or {}
         e5 = entry.get("5m") or {}
-        lines.append(f"{icon} {item['symbol']} | {item['direction']} | {item.get('engine', 'ENGINE')} | "
-                     f"{item.get('signal_type', 'signal')} | Entry score {fmt_num(item.get('entry_score', item.get('score')))}/100"
+        lines.append(f"{icon} {item['symbol']} | {item['direction']} | موتور: {item.get('signal_engine_type', 'نامشخص')} "
+                     f"| سبد: {item.get('signal_basket_type', 'نامشخص')} | امتیاز ورود: {fmt_num(item.get('entry_score', item.get('score')))}/100"
                      f"{market_info(item['symbol'], item.get('report_hourly_phase'))} | "
                      f"Daily ADX+ER: {fmt_num(item.get('daily_score'))} | "
                      f"24h: {fmt_pct(item.get('change24h'))} | 1h: {fmt_pct(item.get('change1h'))}")

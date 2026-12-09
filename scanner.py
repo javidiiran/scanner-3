@@ -161,7 +161,78 @@ def _timestamp_ms(value: Any) -> int:
     return stamp * 1000 if stamp < 100_000_000_000 else stamp
 
 
+SPOT_BASE_URL = "https://api.kraken.com/0"
+SPOT_ASSET_PAIRS_URL = f"{SPOT_BASE_URL}/public/AssetPairs"
+SPOT_TICKER_URL = f"{SPOT_BASE_URL}/public/Ticker"
+SPOT_OHLC_URL = f"{SPOT_BASE_URL}/public/OHLC"
+SPOT_INTERVALS = {"1m":1,"5m":5,"15m":15,"30m":30,"1h":60,"4h":240,"1d":1440}
+
+def get_spot_instruments() -> list[dict]:
+    """Return tradable USD/USDT/USDC spot pairs, namespaced to avoid Futures collisions."""
+    payload = request_json(SPOT_ASSET_PAIRS_URL)
+    result = payload.get("result", {})
+    rows = []
+    for key, item in result.items():
+        wsname = str(item.get("wsname") or "")
+        altname = str(item.get("altname") or key)
+        quote = str(item.get("quote") or "").upper()
+        if not wsname or not altname or ".d" in altname.lower():
+            continue
+        if not (quote.endswith("USD") or quote.endswith("USDT") or quote.endswith("USDC")):
+            continue
+        if item.get("status") not in (None, "online"):
+            continue
+        rows.append({"symbol":f"SPOT:{altname}","pair":wsname,"altname":altname,
+                     "asset_pair_key":key,"base":item.get("base"),"quote":quote,
+                     "status":item.get("status","online")})
+    return rows
+
+def get_spot_tickers(instruments: list[dict]) -> dict[str, dict]:
+    """Fetch spot ticker snapshots and normalize their 24h change for shared ranking."""
+    payload = request_json(SPOT_TICKER_URL)
+    raw = payload.get("result", {})
+    out = {}
+    for item in instruments:
+        key = str(item.get("asset_pair_key") or "")
+        row = raw.get(key)
+        if not row:
+            alt = str(item.get("altname") or "")
+            row = next((v for k,v in raw.items() if k == alt), None)
+        if not row:
+            continue
+        try:
+            last = float(row.get("c",[0])[0])
+            opened = float(row.get("o") or 0)
+            change = (last/opened-1.0)*100.0 if opened>0 else None
+        except (TypeError,ValueError,ZeroDivisionError,IndexError):
+            change = None
+        out[item["symbol"]] = {"change24h":change,"last":last if "last" in locals() else None,
+                               "volume24h":float(row.get("v",[0,0])[1] or 0),
+                               "market":"spot","pair":item.get("pair")}
+    return out
+
 def fetch_candles(symbol: str, timeframe: str, interval_ms: int) -> list[Candle]:
+    if str(symbol).upper().startswith("SPOT:"):
+        pair = str(symbol).split(":",1)[1]
+        interval = SPOT_INTERVALS.get(timeframe)
+        if interval is None:
+            raise ValueError(f"Unsupported Kraken Spot timeframe: {timeframe}")
+        payload = request_json(SPOT_OHLC_URL, params={"pair":pair,"interval":interval})
+        result = payload.get("result", {})
+        rows = next((v for k,v in result.items() if k != "last" and isinstance(v,list)), [])
+        unique = {}
+        now_ms = int(time.time()*1000)
+        for row in rows:
+            try:
+                candle = Candle(time=int(float(row[0]))*1000,open=float(row[1]),
+                    high=float(row[2]),low=float(row[3]),close=float(row[4]),volume=float(row[6]))
+                if candle.high < max(candle.open,candle.close,candle.low) or candle.low > min(candle.open,candle.close,candle.high):
+                    continue
+                if candle.time+interval_ms <= now_ms:
+                    unique[candle.time]=candle
+            except (TypeError,ValueError,IndexError,OverflowError):
+                continue
+        return [unique[k] for k in sorted(unique)]
     url = f"{CHARTS_URL}/trade/{symbol}/{timeframe}"
     payload = request_json(url, params={"count": CANDLE_LIMIT})
     now_ms = int(time.time() * 1000)

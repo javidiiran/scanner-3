@@ -193,13 +193,13 @@ def _entry_gate(bundle, direction):
     return True,checks,None,round(total,1)
 
 def _engine_one(symbol,bundle):
-    """General engine: 1h regime/strength gate -> 15m/5m setup -> 1m final timing."""
-    if bundle.get("reason")!="ok": return None,"bad_data"
+    """General engine: 1h regime/strength gate -> 15m/5m setup -> persistent 1m timing."""
+    if bundle.get("reason")!="ok": return None,"bad_data",None
     c5,c15,c1h=bundle["c5"],bundle["c15"],bundle["c1h"]
     d15=_direction(c15)
-    if d15 not in ("BUY","SELL"): return None,"15m_direction"
+    if d15 not in ("BUY","SELL"): return None,"15m_direction",None
 
-    # The 1h phase analysis is now a hard context gate, not report-only.
+    # The 1h phase analysis is a hard context gate, not report-only.
     phase=s.analyze_hourly_market_phase(c1h)
     expected_regime="روند صعودی" if d15=="BUY" else "روند نزولی"
     try: trend_score=float(phase.get("trend_score"))
@@ -207,32 +207,51 @@ def _engine_one(symbol,bundle):
     if (phase.get("regime")!=expected_regime or trend_score<60
             or float(phase.get("range_score") or 0)>=65
             or phase.get("phase")=="انتهای روند / احتمال فرسودگی"):
-        return None,"hourly_trend_gate"
+        return None,"hourly_trend_gate",None
 
     entry_ok,entry_checks,entry_reason,entry_score=_entry_gate(bundle,d15)
-    if not entry_ok: return None,"entry_"+entry_reason
-
-    # Final entry timing: latest closed 1m Impulse MACD must agree with the setup.
-    c1=s.fetch_candles(symbol,"1m",ONE_MIN_MS)
-    if len(c1)<45 or s.candle_is_stale(c1[-1],ONE_MIN_MS) or _direction(c1)!=d15:
-        return None,"one_minute_timing"
+    if not entry_ok: return None,"entry_"+entry_reason,None
 
     a5=s.adx_values(c5); a15=s.adx_values(c15)
     adx5=a5[-1] if a5 else None; adx15=a15[-1] if a15 else None
     er=s._timeframe_efficiency_ratio(c5,14)
-    entry_checks["1m"]={"confirmed":True,"impulse_macd_direction":d15}
-    entry_checks["1h"]={"confirmed":True,"regime":phase.get("regime"),
-        "phase":phase.get("phase"),"trend_score":trend_score,
-        "range_score":phase.get("range_score")}
-    score=entry_score
-    return {"symbol":symbol,"direction":d15,"engine":"ENGINE_1_GENERAL",
-        "signal_type":"hourly_aligned_breakout_or_continuation","score":round(score,1),"entry_score":entry_score,
-        "adx_5m":round(float(adx5),2) if adx5 is not None else None,
+    template={"symbol":symbol,"direction":d15,"engine":"ENGINE_1_GENERAL",
+        "signal_type":"hourly_aligned_breakout_or_continuation","score":round(entry_score,1),
+        "entry_score":entry_score,"adx_5m":round(float(adx5),2) if adx5 is not None else None,
         "adx_15m":round(float(adx15),2) if adx15 is not None else None,
         "er_5m":round(float(er),3) if er is not None else None,
         "entry_checks":entry_checks,"hourly_phase":phase,
-        "change1h":s.change_1h(c15),"change24h":None,
-        "signal_price":float(c1[-1].close),"confirmed_at":int(c1[-1].time)+ONE_MIN_MS},None
+        "change1h":s.change_1h(c15),"change24h":None,"change7d":None}
+    c1=s.fetch_candles(symbol,"1m",ONE_MIN_MS)
+    if len(c1)<45 or s.candle_is_stale(c1[-1],ONE_MIN_MS) or _direction(c1)!=d15:
+        return None,"one_minute_pending",template
+
+    template["entry_checks"]["1m"]={"confirmed":True,"impulse_macd_direction":d15}
+    template["entry_checks"]["1h"]={"confirmed":True,"regime":phase.get("regime"),
+        "phase":phase.get("phase"),"trend_score":trend_score,
+        "range_score":phase.get("range_score")}
+    template["signal_price"]=float(c1[-1].close)
+    template["confirmed_at"]=int(c1[-1].time)+ONE_MIN_MS
+    return template,None,None
+
+
+def _check_pending_one_minute(template):
+    """Recheck only the latest closed 1m Impulse MACD for an already-qualified setup."""
+    try:
+        candles=s.fetch_candles(template["symbol"],"1m",ONE_MIN_MS)
+        if (len(candles)<45 or s.candle_is_stale(candles[-1],ONE_MIN_MS)
+                or _direction(candles)!=template["direction"]):
+            return None
+        item=dict(template)
+        item["entry_checks"]=dict(template.get("entry_checks") or {})
+        item["entry_checks"]["1m"]={"confirmed":True,
+            "impulse_macd_direction":template["direction"],"confirmed_from_pending":True}
+        item["signal_price"]=float(candles[-1].close)
+        item["confirmed_at"]=int(candles[-1].time)+ONE_MIN_MS
+        return item
+    except Exception as exc:
+        LOG.warning("Pending 1m confirmation check failed for %s: %s",template.get("symbol"),exc)
+        return None
 
 def _engine_two(symbol,bundle,daily_metrics,asof_ms=None):
     """Trend hunter: daily dominant direction -> fresh 1h wave -> 5m/1m entry."""
@@ -305,14 +324,32 @@ def run_scanner3(manual_report=False):
             phase={"regime":"داده ناکافی","phase":"نامشخص","trend_score":None,"range_score":None,"macd_event":"N/A"}
         basket_hourly_phases[sym]=phase
     final=[]; reasons={}
-    for sym in symbols:
-        bundle=bundles.get(sym,{})
-        candidate,reason=_engine_one(sym,bundle)
-        if reason: reasons["engine1_"+reason]=reasons.get("engine1_"+reason,0)+1
+    pending=st.setdefault("scanner3_engine1_pending_1m",{})
+    pending_confirmed=[]
+    # Pending setups bypass every earlier filter on later cycles: only 1m MACD is rechecked.
+    for pending_key,template in list(pending.items()):
+        candidate=_check_pending_one_minute(template)
         if candidate:
-            candidate["change24h"]=s.ticker_change_24h(tickers.get(sym))
+            candidate["change24h"]=s.ticker_change_24h(tickers.get(candidate["symbol"]))
             candidate["change7d"]=None
             final.append(candidate)
+            pending_confirmed.append(pending_key)
+    for pending_key in pending_confirmed:
+        pending.pop(pending_key,None)
+    pending_symbols={str(item.get("symbol")) for item in pending.values()}
+    for sym in symbols:
+        bundle=bundles.get(sym,{})
+        if sym not in pending_symbols:
+            candidate,reason,pending_template=_engine_one(sym,bundle)
+            if reason=="one_minute_pending" and pending_template:
+                pending_key=f'{sym}:{pending_template["direction"]}'
+                pending[pending_key]=pending_template
+            elif reason:
+                reasons["engine1_"+reason]=reasons.get("engine1_"+reason,0)+1
+            if candidate:
+                candidate["change24h"]=s.ticker_change_24h(tickers.get(sym))
+                candidate["change7d"]=None
+                final.append(candidate)
         if sym in trend:
             candidate2,reason2=_engine_two(sym,bundle,st.get("scanner3_strength_metrics",{}).get(sym,{}))
             if reason2: reasons["engine2_"+reason2]=reasons.get("engine2_"+reason2,0)+1
@@ -344,6 +381,7 @@ def run_scanner3(manual_report=False):
     history=history[-500:]
     st["daily_signal_history"]=history
     counts={"symbols_scanned":len(symbols),"data_errors":sum(1 for x in bundles.values() if x.get("reason")!="ok"),
+        "engine1_pending_1m":len(pending),
         "engine1_signals":sum(1 for x in emitted if x["engine"]=="ENGINE_1_GENERAL"),
         "engine2_signals":sum(1 for x in emitted if x["engine"]=="ENGINE_2_TREND_HUNTER"),
         "engine1_candidates":sum(1 for x in final if x["engine"]=="ENGINE_1_GENERAL"),
@@ -403,7 +441,7 @@ def run_scanner3(manual_report=False):
             "hourly_strength":"قدرت ADX/ER ساعتی ناکافی",
             "hourly_history":"تاریخچه ساعتی ناکافی",
             "no_rest_compression":"نبود فشردگی/استراحت پیش از موج",
-            "one_minute_timing":"تأیید نشدن زمان‌بندی یک‌دقیقه",
+            "one_minute_pending":"در انتظار تأیید مکدی یک‌دقیقه (در چرخه‌های بعدی بازبینی می‌شود)",
         }
         rejected=[]
         for key,value in sorted(counts.items()):

@@ -969,10 +969,10 @@ def build_report(report_number: int, btc_symbol: str, btc_data: dict[str, Any],
         lines.append("No final BUY/SELL signals in this scan.")
     for item in signals:
         icon = "🟢" if item["direction"] == "BUY" else "🔴"
-        lines.append(f"{icon} {item['symbol']} | {item['direction']} | "
-                     f"Daily ADX+ER cumulative: {fmt_num(item.get('daily_score'))} | "
-                     f"Hourly ADX+ER cumulative: {fmt_num(item.get('hourly_score'))} | "
-                     f"24h: {fmt_pct(item.get('change24h'))} | 1h: {fmt_pct(item.get('change1h'))} | 7d: {fmt_pct(item.get('change7d'))}")
+        lines.append(f"{icon} {item['symbol']} | {item['direction']} | {item.get('engine', 'ENGINE')} | "
+                     f"{item.get('signal_type', 'signal')} | score {fmt_num(item.get('score'))}/100 | "
+                     f"Daily ADX+ER: {fmt_num(item.get('daily_score'))} | "
+                     f"24h: {fmt_pct(item.get('change24h'))} | 1h: {fmt_pct(item.get('change1h'))}")
         if include_signal_technical_details:
             rating_values = item.get("report_technical_ratings", {})
             macd_values = item.get("report_impulse_macd", {})

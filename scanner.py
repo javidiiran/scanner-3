@@ -1060,10 +1060,10 @@ def build_report(report_number: int, btc_symbol: str, btc_data: dict[str, Any],
                      f"Daily ADX+ER: {fmt_num(item.get('daily_score'))} | "
                      f"24h: {fmt_pct(item.get('change24h'))} | 1h: {fmt_pct(item.get('change1h'))}")
         if entry:
-            lines.append("   Entry 15m (max 45): %s/45 | EMA %s | MACD %s | ADX/DI %s | TR %s (+%s)" % (
+            lines.append("   Entry 15m (max 45): %s/45 | EMA %s | Impulse MACD %s | ADX/DI %s | TR %s (+%s)" % (
                 fmt_num(e15.get("score")), e15.get("ema20_points", 0), e15.get("macd_points", 0),
                 e15.get("adx_dmi_points", 0), e15.get("rating", "N/A"), e15.get("rating_points", 0)))
-            lines.append("   Entry 5m (max 55): %s/55 | MACD %s | RSI %s (%s) | Volume/structure %s | Candle %s | EMA distance %s ATR" % (
+            lines.append("   Entry 5m (max 55): %s/55 | Impulse MACD %s | RSI %s (%s) | Volume/structure %s | Candle %s | EMA distance %s ATR" % (
                 fmt_num(e5.get("score")), e5.get("macd_points", 0), fmt_num(e5.get("rsi")),
                 e5.get("rsi_points", 0), e5.get("participation_points", 0), e5.get("candle_points", 0),
                 fmt_num(e5.get("extension_atr"))))
@@ -1155,7 +1155,7 @@ def build_report(report_number: int, btc_symbol: str, btc_data: dict[str, Any],
         "DAILY -21 — LARGEST LOSERS",
         fmt_weekly_list(negative),
         "",
-        "DAILY ADX+ER — TOP 20 (INDEPENDENT)",
+        "DAILY ADX+ER — TOP 20 (SAME GENERAL SIGNAL CORE)",
         "\n".join(strength_lines) if strength_lines else "N/A",
         "",
         "BTC status charts first; XAUT monitored permanently; each signal has its own 1h Impulse MACD chart.",

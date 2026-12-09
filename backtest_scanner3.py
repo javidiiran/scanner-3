@@ -344,8 +344,7 @@ def run(days=30, output="scanner3_backtest.json"):
             original_fetch = s.fetch_candles
             def replay_fetch(requested_symbol, timeframe, interval_ms):
                 key = "1d" if interval_ms == TF_MS["1d"] else "1m"
-                arr = series.get(key, [])
-                return [x for x in arr if x.time + interval_ms <= asof][-MAX_HISTORY:]
+                return closed(key)
             s.fetch_candles = replay_fetch
             try:
                 candidate1, _ = engine._engine_one(symbol, bundle)

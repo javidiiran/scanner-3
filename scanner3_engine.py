@@ -506,12 +506,13 @@ def run_scanner3(manual_report=False):
     pending2=st.setdefault("scanner3_engine2_pending_1m",{})
     pending_confirmed=[]
     # Both engines' qualified setups bypass earlier filters on later cycles: only 1m MACD is rechecked.
-    for queue in (pending,pending2):
+    for engine_index,queue in enumerate((pending,pending2),1):
         for pending_key,template in list(queue.items()):
             candidate=_check_pending_one_minute(template)
             if candidate and candidate.get("_discard_pending"):
                 queue.pop(pending_key,None)
-                reasons["pending_"+candidate.get("_discard_reason","rejected")]=reasons.get("pending_"+candidate.get("_discard_reason","rejected"),0)+1
+                reject_key=f"engine{engine_index}_"+candidate.get("_discard_reason","rejected")
+                reasons[reject_key]=reasons.get(reject_key,0)+1
                 continue
             if candidate:
                 candidate["change24h"]=s.ticker_change_24h(tickers.get(candidate["symbol"]))
@@ -652,6 +653,7 @@ def run_scanner3(manual_report=False):
             "hourly_history":"تاریخچه ساعتی ناکافی",
             "no_rest_compression":"نبود فشردگی/استراحت پیش از موج",
             "one_minute_pending":"در انتظار تأیید مکدی یک‌دقیقه (در چرخه‌های بعدی بازبینی می‌شود)",
+            "hourly_range_or_exhaustion":"بازار یک‌ساعته رنج یا در مرحله انتهایی روند است",
         }
         rejected=[]
         for key,value in sorted(counts.items()):

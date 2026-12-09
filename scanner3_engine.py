@@ -213,11 +213,11 @@ def _engine_one(symbol,bundle):
         "change1h":s.change_1h(c15),"change24h":None,
         "signal_price":float(c5[-1].close),"confirmed_at":int(c5[-1].time)+s.SQZ_INTERVAL_MS},None
 
-def _engine_two(symbol,bundle,daily_metrics):
+def _engine_two(symbol,bundle,daily_metrics,asof_ms=None):
     """Trend hunter: daily dominant direction -> fresh 1h wave -> 5m/1m entry."""
     if bundle.get("reason")!="ok": return None,"bad_data"
     daily=s.fetch_candles(symbol,"1d",DAILY_MS)
-    if len(daily)<45 or s.candle_is_stale(daily[-1],DAILY_MS): return None,"daily_data"
+    if len(daily)<45 or s.candle_is_stale(daily[-1],DAILY_MS,now_ms=asof_ms): return None,"daily_data"
     daily_dir=_direction(daily)
     h1=bundle["c1h"]; h1_dir=_direction(h1)
     if daily_dir not in ("BUY","SELL") or h1_dir!=daily_dir: return None,"daily_hourly_direction"
@@ -235,7 +235,7 @@ def _engine_two(symbol,bundle,daily_metrics):
     entry_ok,entry_checks,entry_reason,entry_score=_entry_gate(bundle,daily_dir)
     if not entry_ok: return None,"entry_"+entry_reason
     c1=s.fetch_candles(symbol,"1m",ONE_MIN_MS)
-    if len(c1)<45 or s.candle_is_stale(c1[-1],ONE_MIN_MS) or _direction(c1)!=daily_dir:
+    if len(c1)<45 or s.candle_is_stale(c1[-1],ONE_MIN_MS,now_ms=asof_ms) or _direction(c1)!=daily_dir:
         return None,"one_minute_timing"
     # Entry quality is the 100-point 15m/5m formula; daily/hourly trend
     # alignment and the fresh-wave checks above remain independent hard context gates.

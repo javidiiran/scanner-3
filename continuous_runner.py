@@ -409,10 +409,10 @@ def run_session() -> int:
             )
             try:
                 command = [sys.executable, "-u", str(SCANNER_PATH)]
-                if manual_report or cycle == 1:
+                if manual_report:
                     command.append("--manual-report")
-                    if cycle == 1 and not manual_report:
-                        LOG.info("First cycle of this Actions session: forcing the initial basket/status report.")
+                elif cycle == 1:
+                    LOG.info("First cycle of this Actions session: the scanner sends its initial status report without daily history.")
                 child = subprocess.Popen(command)
                 return_code = child.wait()
                 if return_code == 0:

@@ -254,37 +254,38 @@ def _check_pending_one_minute(template):
         return None
 
 def _engine_two(symbol,bundle,daily_metrics,asof_ms=None):
-    """Trend hunter: daily dominant direction -> fresh 1h wave -> 5m/1m entry."""
-    if bundle.get("reason")!="ok": return None,"bad_data"
+    """Trend hunter: daily dominant direction -> fresh 1h wave -> 5m setup -> persistent 1m timing."""
+    if bundle.get("reason")!="ok": return None,"bad_data",None
     daily=s.fetch_candles(symbol,"1d",DAILY_MS)
-    if len(daily)<45 or s.candle_is_stale(daily[-1],DAILY_MS,now_ms=asof_ms): return None,"daily_data"
+    if len(daily)<45 or s.candle_is_stale(daily[-1],DAILY_MS,now_ms=asof_ms): return None,"daily_data",None
     daily_dir=_direction(daily)
     h1=bundle["c1h"]; h1_dir=_direction(h1)
-    if daily_dir not in ("BUY","SELL") or h1_dir!=daily_dir: return None,"daily_hourly_direction"
+    if daily_dir not in ("BUY","SELL") or h1_dir!=daily_dir: return None,"daily_hourly_direction",None
     a1=s.adx_values(h1); adx1=a1[-1] if a1 else None
     er1=s._timeframe_efficiency_ratio(h1,14)
-    if adx1 is None or adx1<20 or er1 is None or er1<0.30: return None,"hourly_strength"
+    if adx1 is None or adx1<20 or er1 is None or er1<0.30: return None,"hourly_strength",None
     # Avoid late entries: require recent compression/rest before a fresh 1h expansion.
     atr=s.atr_values(h1,14)
-    if len(h1)<30 or not atr or atr[-1] is None: return None,"hourly_history"
+    if len(h1)<30 or not atr or atr[-1] is None: return None,"hourly_history",None
     recent_ranges=[x.high-x.low for x in h1[-8:-1]]
     prior_ranges=[x.high-x.low for x in h1[-25:-8]]
     if not prior_ranges or sum(recent_ranges)/len(recent_ranges)>sum(prior_ranges)/len(prior_ranges)*1.25:
-        return None,"no_rest_compression"
-    c5=bundle["c5"]
+        return None,"no_rest_compression",None
     entry_ok,entry_checks,entry_reason,entry_score=_entry_gate(bundle,daily_dir)
-    if not entry_ok: return None,"entry_"+entry_reason
+    if not entry_ok: return None,"entry_"+entry_reason,None
+    # All daily/hourly and 15m/5m filters have passed. Only 1m timing may remain pending.
+    template={"symbol":symbol,"direction":daily_dir,"engine":"ENGINE_2_TREND_HUNTER",
+        "signal_type":"daily_aligned_multi_day_trend_start","score":round(entry_score,1),
+        "daily_direction":daily_dir,"adx_1h":round(float(adx1),2),
+        "er_1h":round(float(er1),3),"entry_checks":entry_checks,"entry_score":entry_score,
+        "change1h":s.change_1h(bundle["c15"]),"change24h":None,"change7d":None}
     c1=s.fetch_candles(symbol,"1m",ONE_MIN_MS)
     if len(c1)<45 or s.candle_is_stale(c1[-1],ONE_MIN_MS,now_ms=asof_ms) or _direction(c1)!=daily_dir:
-        return None,"one_minute_timing"
-    # Entry quality is the 100-point 15m/5m formula; daily/hourly trend
-    # alignment and the fresh-wave checks above remain independent hard context gates.
-    score=entry_score
-    return {"symbol":symbol,"direction":daily_dir,"engine":"ENGINE_2_TREND_HUNTER",
-        "signal_type":"daily_aligned_multi_day_trend_start","score":round(score,1),
-        "daily_direction":daily_dir,"adx_1h":round(float(adx1),2),
-        "er_1h":round(float(er1),3),"entry_checks":entry_checks,"entry_score":entry_score,"signal_price":float(c1[-1].close),
-        "change1h":s.change_1h(bundle["c15"]),"confirmed_at":int(c1[-1].time)+ONE_MIN_MS},None
+        return None,"one_minute_pending",template
+    template["entry_checks"]["1m"]={"confirmed":True,"impulse_macd_direction":daily_dir}
+    template["signal_price"]=float(c1[-1].close)
+    template["confirmed_at"]=int(c1[-1].time)+ONE_MIN_MS
+    return template,None,None
 
 def run_scanner3(manual_report=False):
     state=s.load_state()
@@ -325,18 +326,21 @@ def run_scanner3(manual_report=False):
         basket_hourly_phases[sym]=phase
     final=[]; reasons={}
     pending=st.setdefault("scanner3_engine1_pending_1m",{})
+    pending2=st.setdefault("scanner3_engine2_pending_1m",{})
     pending_confirmed=[]
-    # Pending setups bypass every earlier filter on later cycles: only 1m MACD is rechecked.
-    for pending_key,template in list(pending.items()):
-        candidate=_check_pending_one_minute(template)
-        if candidate:
-            candidate["change24h"]=s.ticker_change_24h(tickers.get(candidate["symbol"]))
-            candidate["change7d"]=None
-            final.append(candidate)
-            pending_confirmed.append(pending_key)
-    for pending_key in pending_confirmed:
-        pending.pop(pending_key,None)
+    # Both engines' qualified setups bypass earlier filters on later cycles: only 1m MACD is rechecked.
+    for queue in (pending,pending2):
+        for pending_key,template in list(queue.items()):
+            candidate=_check_pending_one_minute(template)
+            if candidate:
+                candidate["change24h"]=s.ticker_change_24h(tickers.get(candidate["symbol"]))
+                candidate["change7d"]=None
+                final.append(candidate)
+                pending_confirmed.append((queue,pending_key))
+    for queue,pending_key in pending_confirmed:
+        queue.pop(pending_key,None)
     pending_symbols={str(item.get("symbol")) for item in pending.values()}
+    pending2_symbols={str(item.get("symbol")) for item in pending2.values()}
     for sym in symbols:
         bundle=bundles.get(sym,{})
         if sym not in pending_symbols:
@@ -350,9 +354,13 @@ def run_scanner3(manual_report=False):
                 candidate["change24h"]=s.ticker_change_24h(tickers.get(sym))
                 candidate["change7d"]=None
                 final.append(candidate)
-        if sym in trend:
-            candidate2,reason2=_engine_two(sym,bundle,st.get("scanner3_strength_metrics",{}).get(sym,{}))
-            if reason2: reasons["engine2_"+reason2]=reasons.get("engine2_"+reason2,0)+1
+        if sym in trend and sym not in pending2_symbols:
+            candidate2,reason2,pending_template2=_engine_two(sym,bundle,st.get("scanner3_strength_metrics",{}).get(sym,{}))
+            if reason2=="one_minute_pending" and pending_template2:
+                pending_key=f'{sym}:{pending_template2["direction"]}'
+                pending2[pending_key]=pending_template2
+            elif reason2:
+                reasons["engine2_"+reason2]=reasons.get("engine2_"+reason2,0)+1
             if candidate2:
                 candidate2["change24h"]=s.ticker_change_24h(tickers.get(sym))
                 candidate2["change7d"]=None
@@ -381,7 +389,7 @@ def run_scanner3(manual_report=False):
     history=history[-500:]
     st["daily_signal_history"]=history
     counts={"symbols_scanned":len(symbols),"data_errors":sum(1 for x in bundles.values() if x.get("reason")!="ok"),
-        "engine1_pending_1m":len(pending),
+        "engine1_pending_1m":len(pending),"engine2_pending_1m":len(pending2),
         "engine1_signals":sum(1 for x in emitted if x["engine"]=="ENGINE_1_GENERAL"),
         "engine2_signals":sum(1 for x in emitted if x["engine"]=="ENGINE_2_TREND_HUNTER"),
         "engine1_candidates":sum(1 for x in final if x["engine"]=="ENGINE_1_GENERAL"),

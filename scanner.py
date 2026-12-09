@@ -1,16 +1,20 @@
 #!/usr/bin/env python3
-"""Scanner 7.96 — independent Kraken Futures scanner.
+"""Scanner 3 — independent Kraken Futures scanner.
 
 A closed 5m SQZMOM event enters an independent 30m pending basket for the
 same symbol's closed 15m SQZMOM color confirmation. After confirmation, the
-symbol's ADX 5m/15m, 30m LazyBear Impulse MACD position, and 15m exhaustion
-filters are evaluated. A separate 60m RSI-fatigue basket delays overextended
-signals and rechecks every post-initial filter without repeating 5m SQZMOM.
-A final independent 60m basket waits for matching closed 5m and 1m Impulse
-MACD line positions; earlier filters are not repeated during this final wait.
-After both Impulse timeframes confirm, only BTC All Technical Ratings consensus
-on 5m/15m/30m gates final signals. BTC 30m Impulse MACD only prioritizes report
-order. Report numbering uses Asia/Tehran.
+symbol's ADX 5m/15m, 1h LazyBear Impulse MACD position, and 15m exhaustion
+filters are evaluated. 1h RSI above 70 for BUY or below 30 for SELL
+rejects the candidate immediately; RSI never creates a waiting basket.
+A final independent 60m basket waits for the closed 15m Impulse MACD direction
+to match; earlier filters are not repeated during this final wait.
+After both Impulse timeframes confirm, each signal symbol's own All Technical
+Ratings on 5m/15m/30m must match its direction within a 30-minute wait. Once
+aligned, the latest closed 1m Impulse-MACD histogram bar color confirms direction. Non-manual
+signal reports include per-symbol Technical Ratings and Impulse MACD from 5m to 1d.
+BTC and XAUT are permanent
+independent signal symbols; BTC direction never gates or prioritizes other
+symbols. Report numbering uses Asia/Tehran.
 """
 from __future__ import annotations
 
@@ -21,6 +25,7 @@ import os
 import sys
 import time
 import tempfile
+import fcntl
 from datetime import datetime, timezone
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
@@ -40,15 +45,16 @@ SQZ_TIMEFRAME = "5m"
 TF_15M = "15m"
 SQZ_INTERVAL_MS = 5 * 60 * 1000
 INTERVAL_15M_MS = 15 * 60 * 1000
-MACD_TIMEFRAME = "30m"
-MACD_INTERVAL_MS = 30 * 60 * 1000
+MACD_TIMEFRAME = "1h"
+MACD_INTERVAL_MS = 60 * 60 * 1000
+XAUT_SYMBOL = "PF_XAUTUSD"
 IMPULSE_LENGTH = 34
 IMPULSE_SIGNAL_LENGTH = 9
 CANDLE_LIMIT = 500
 WORKERS = max(2, min(20, int(os.getenv("SCAN_WORKERS", "10"))))
 STATE_PATH = Path(os.getenv("STATE_PATH", "state.json"))
 # New key isolates this version from earlier FVG-based Scanner 7 state.
-STATE_KEY = "scanner796_independent_pending_baskets_v1"
+STATE_KEY = "scanner3_independent_dual_engine_v1"
 
 # LazyBear SQZMOM source inputs. Histogram val uses KC length 20; the other
 # inputs are retained here to document the exact source defaults.
@@ -62,6 +68,8 @@ USE_TRUE_RANGE = True
 # ADX confirmation: standard Wilder DMI/ADX must exceed 20 on both 5m and 15m.
 ADX_LENGTH = 14
 ADX_MINIMUM = 20.0  # Signals require ADX strictly greater than 20.
+DAILY_STRENGTH_LENGTH = 14
+DAILY_INTERVAL_MS = 24 * 60 * 60 * 1000
 SIGNAL_COOLDOWN_MS = 60 * 60 * 1000  # Per-symbol, shared BUY/SELL cooldown.
 
 from zoneinfo import ZoneInfo
@@ -70,6 +78,7 @@ REPORT_TIMEZONE = ZoneInfo("Asia/Tehran")
 PENDING_15M_MS = 30 * 60 * 1000
 PENDING_RSI_MS = 60 * 60 * 1000
 PENDING_FINAL_IMPULSE_MS = 60 * 60 * 1000
+PENDING_TECHNICAL_RATINGS_MS = 30 * 60 * 1000
 INTERVAL_1M_MS = 60 * 1000
 INTERVAL_1H_MS = 60 * 60 * 1000
 
@@ -78,10 +87,10 @@ logging.basicConfig(
     format="%(asctime)s %(levelname)s %(message)s",
     datefmt="%Y-%m-%d %H:%M:%S UTC",
 )
-LOG = logging.getLogger("scanner7.96")
+LOG = logging.getLogger("scanner3")
 
 SESSION = requests.Session()
-SESSION.headers.update({"User-Agent": "Scanner7.96-BTC-Impulse-MACD-Gates/1.0", "Accept": "application/json"})
+SESSION.headers.update({"User-Agent": "Scanner7.97-BTC-Impulse-MACD-Gates/1.0", "Accept": "application/json"})
 
 
 @dataclass(frozen=True)
@@ -541,6 +550,75 @@ def impulse_macd_valid_positions(
     return valid
 
 
+def _impulse_1m_reversal_confirmation_time(
+    candles: list[Candle],
+    md: list[float | None],
+    signal_line: list[float | None],
+    direction: str,
+    since_ms: int,
+    now_ms: int,
+) -> int | None:
+    """Return the close time of the first aligned 1m bar after an opposite bar,
+    considering only fully closed 1m bars that opened after the pending wait began.
+    """
+    if direction not in ("BUY", "SELL"):
+        return None
+    first_open_after_start = (
+        (int(since_ms) + INTERVAL_1M_MS - 1) // INTERVAL_1M_MS
+    ) * INTERVAL_1M_MS
+    opposite_seen = False
+    for index, bar_direction in impulse_macd_valid_positions(md, signal_line):
+        if index >= len(candles):
+            continue
+        candle = candles[index]
+        if candle.time < first_open_after_start:
+            continue
+        close_time = candle.time + INTERVAL_1M_MS
+        if close_time > int(now_ms):
+            continue
+        if bar_direction != direction:
+            opposite_seen = True
+        elif opposite_seen:
+            return close_time
+    return None
+
+
+def _impulse_1m_macd_slope_confirmation_time(
+    candles: list[Candle],
+    md: list[float | None],
+    direction: str,
+    since_ms: int,
+    now_ms: int,
+) -> int | None:
+    """Confirm from the slope of the Impulse MACD line on a CLOSED 1m bar.
+
+    BUY requires MD to rise versus the preceding closed bar; SELL requires it
+    to fall. This comparison is independent of whether MD is above or below
+    zero, so a rising negative MD confirms BUY and a falling positive MD
+    confirms SELL. Only a post-candidate closed bar is eligible.
+    """
+    if direction not in ("BUY", "SELL") or len(candles) < 2:
+        return None
+    limit = min(len(candles), len(md))
+    if limit < 2:
+        return None
+    try:
+        previous_value = float(md[limit - 2])
+        current_value = float(md[limit - 1])
+    except (TypeError, ValueError, OverflowError):
+        return None
+    if not math.isfinite(previous_value) or not math.isfinite(current_value):
+        return None
+    slope = current_value - previous_value
+    candle = candles[limit - 1]
+    close_time = int(candle.time) + INTERVAL_1M_MS
+    first_open = ((int(since_ms) + INTERVAL_1M_MS - 1) // INTERVAL_1M_MS) * INTERVAL_1M_MS
+    if int(candle.time) < first_open or close_time > int(now_ms):
+        return None
+    confirmed = slope > 0.0 if direction == "BUY" else slope < 0.0
+    return close_time if confirmed else None
+
+
 def impulse_macd_neutral_positions(
     md: list[float | None], signal: list[float | None]
 ) -> dict[str, list[int]]:
@@ -559,7 +637,7 @@ def impulse_macd_neutral_positions(
             continue
         if md_number == 0.0:
             zero_positions.append(index)
-        if md_number != 0.0 and md_number == signal_number:
+        if md_number == signal_number:
             equal_positions.append(index)
     return {"md_zero": zero_positions, "md_equals_signal": equal_positions}
 
@@ -628,9 +706,9 @@ def impulse_macd_direction(candles: list[Candle]) -> str | None:
     return impulse_direction_from_values(md, signal_line, candles[-1].close)
 
 
-def symbol_macd_confirmation_direction(macd_30m_direction: str | None) -> str | None:
-    """Only the symbol's latest closed 30m Impulse MACD line position confirms its signal direction."""
-    return macd_30m_direction if macd_30m_direction in ("BUY", "SELL") else None
+def symbol_macd_confirmation_direction(macd_1h_direction: str | None) -> str | None:
+    """Only the symbol's latest closed 1h Impulse MACD line position confirms its signal direction."""
+    return macd_1h_direction if macd_1h_direction in ("BUY", "SELL") else None
 
 
 # ---------------------------------------------------------------------------
@@ -688,22 +766,167 @@ def sort_signals(items: list[dict[str, Any]], priority_direction: str) -> list[d
 
 
 
+def analyze_hourly_market_phase(candles: list[Candle]) -> dict[str, Any]:
+    """Report-only 1H regime/phase and MACD-location context; never gates signals."""
+    unavailable = {
+        "regime": "نامشخص", "phase": "نامشخص",
+        "trend_score": None, "range_score": None,
+        "macd_event": "بدون داده کافی", "detail": "داده کافی نیست",
+    }
+    # fetch_candles() already removes the still-forming candle.
+    if len(candles) < 80:
+        return unavailable
+
+    closes = [c.close for c in candles]
+    highs = [c.high for c in candles]
+    lows = [c.low for c in candles]
+    adx = adx_values(candles, 14)
+    rsi = rsi_values(closes, 14)
+    md, sig = impulse_macd_series(candles)
+    if any(v is None for v in (adx[-1], adx[-4], rsi[-1], md[-1], sig[-1])):
+        return unavailable
+
+    lookback = 20
+    travel = abs(closes[-1] - closes[-1-lookback])
+    path = sum(abs(closes[i] - closes[i-1])
+               for i in range(len(closes)-lookback, len(closes)))
+    efficiency = travel / path if path > 0 else 0.0
+
+    widths = []
+    for end_idx in range(len(closes)-50, len(closes)+1):
+        window = closes[end_idx-20:end_idx]
+        if len(window) == 20:
+            mean = sum(window) / 20.0
+            variance = sum((x-mean)**2 for x in window) / 20.0
+            widths.append(4.0 * math.sqrt(variance) / mean if mean else 0.0)
+    baseline = sorted(widths[:-1])[len(widths[:-1])//2] if len(widths) > 2 else None
+    compressed = bool(widths and baseline is not None and widths[-1] <= baseline * 1.10)
+
+    adx_now, adx_prior = float(adx[-1]), float(adx[-4])
+    range_score = ((35 if adx_now < 20 else 0)
+                   + (35 if efficiency < 0.25 else 0)
+                   + (30 if compressed else 0))
+    hi, lo = max(highs[-48:]), min(lows[-48:])
+    location = (closes[-1]-lo)/(hi-lo) if hi > lo else 0.5
+    near_high, near_low = location >= 0.80, location <= 0.20
+
+    histogram = [
+        float(a)-float(b) if a is not None and b is not None else None
+        for a, b in zip(md, sig)
+    ]
+    cross_age = None
+    cross_direction = None
+    for age in range(9):
+        idx = len(histogram)-1-age
+        if idx <= 0 or histogram[idx] is None or histogram[idx-1] is None:
+            continue
+        previous, current = float(histogram[idx-1]), float(histogram[idx])
+        if previous <= 0 < current:
+            cross_age, cross_direction = age, "bullish"
+            break
+        if previous >= 0 > current:
+            cross_age, cross_direction = age, "bearish"
+            break
+
+    macd_event = "بدون تقاطع تازه"
+    warning = ""
+    if cross_age is not None and cross_age <= 3:
+        if cross_direction == "bearish" and near_high:
+            macd_event = "تقاطع نزولی نزدیک سقف"
+            warning = "هشدار برگشت/تضعیف صعود؛ نیازمند تأیید قیمت"
+        elif cross_direction == "bullish" and near_low:
+            macd_event = "تقاطع صعودی نزدیک کف"
+            warning = "هشدار برگشت/تضعیف نزول؛ نیازمند تأیید قیمت"
+        elif cross_direction == "bullish" and near_high:
+            macd_event = "تقاطع صعودی نزدیک سقف"
+            warning = "شتاب صعودی/احتمال شکست؛ نه الزاماً برگشت"
+        elif cross_direction == "bearish" and near_low:
+            macd_event = "تقاطع نزولی نزدیک کف"
+            warning = "شتاب نزولی/احتمال شکست کف؛ نه الزاماً برگشت"
+
+    if range_score >= 65:
+        return {
+            "regime": "رنج", "phase": "بازار خنثی",
+            "trend_score": 100-range_score, "range_score": range_score,
+            "macd_event": macd_event,
+            "detail": "ADX %.1f | ER %.2f | فشردگی نوسان %s | جایگاه %.0f%%" %
+                      (adx_now, efficiency, "بله" if compressed else "خیر", location*100)
+                      + ((" | " + warning) if warning else ""),
+        }
+
+    e20, e50 = ema(closes, 20), ema(closes, 50)
+    bull = (e20[-1] is not None and e50[-1] is not None
+            and e20[-1] > e50[-1] and e20[-1] > e20[-4])
+    bear = (e20[-1] is not None and e50[-1] is not None
+            and e20[-1] < e50[-1] and e20[-1] < e20[-4])
+    hist_tail = [float(x) for x in histogram[-4:] if x is not None]
+    if len(hist_tail) < 4:
+        return unavailable
+    hist_rising = hist_tail[-1] > hist_tail[-2] > hist_tail[-3]
+    hist_falling = hist_tail[-1] < hist_tail[-2] < hist_tail[-3]
+    macd_bull = float(md[-1]) > float(sig[-1])
+    macd_bear = float(md[-1]) < float(sig[-1])
+    direction = "صعودی" if bull and macd_bull else "نزولی" if bear and macd_bear else None
+    weakening = (hist_falling if direction == "صعودی" else
+                 hist_rising if direction == "نزولی" else False)
+    rsi_now = float(rsi[-1])
+
+    trend_score = min(100, (30 if adx_now >= 25 else 15 if adx_now >= 20 else 0)
+                      + (25 if efficiency >= 0.45 else 12 if efficiency >= 0.30 else 0)
+                      + (25 if direction else 0)
+                      + (20 if ((hist_rising if direction == "صعودی" else hist_falling)
+                                and direction) else 0))
+    if direction is None:
+        phase = "گذار / نامشخص"
+    elif cross_age is not None and cross_age <= 4 and adx_now < 25:
+        phase = "ابتدای روند"
+    elif adx_now >= 22 and not weakening and efficiency >= 0.30:
+        phase = "میانه روند"
+    elif weakening and (adx_now < adx_prior
+                        or (direction == "صعودی" and (rsi_now >= 68 or near_high))
+                        or (direction == "نزولی" and (rsi_now <= 32 or near_low))):
+        phase = "انتهای روند / احتمال فرسودگی"
+    else:
+        phase = "روند در حال شکل‌گیری"
+
+    return {
+        "regime": "روند " + direction if direction else "گذار / بدون جهت معتبر",
+        "phase": phase, "trend_score": trend_score, "range_score": range_score,
+        "macd_event": macd_event,
+        "detail": "ADX %.1f | ER %.2f | RSI %.1f | جایگاه محدوده %.0f%%" %
+                  (adx_now, efficiency, rsi_now, location*100)
+                  + ((" | " + warning) if warning else ""),
+    }
+
 def build_report(report_number: int, btc_symbol: str, btc_data: dict[str, Any],
                  signals: list[dict[str, Any]], btc_rsi: float | None,
-                 btc_ratings: dict[str, str] | None = None) -> str:
-    """Build the complete 7.96 text report. Telegram supports emphasis, not font colors."""
+                 btc_ratings: dict[str, str] | None = None,
+                 weekly_basket: list[str] | None = None,
+                 strength_basket: list[str] | None = None,
+                 weekly_changes: dict[str, float | None] | None = None,
+                 daily_strength_metrics: dict[str, dict[str, float]] | None = None,
+                 daily_mover_basket: list[str] | None = None,
+                 daily_mover_changes: dict[str, float | None] | None = None,
+                 hourly_basket_metrics: dict[str, dict[str, float | None]] | None = None,
+                  xaut_symbol: str = XAUT_SYMBOL,
+                  xaut_data: dict[str, Any] | None = None,
+                  include_signal_technical_details: bool = True) -> str:
+    """Build the complete 7.97 text report. Telegram supports emphasis, not font colors."""
     digits = str(report_number).translate(str.maketrans("0123456789", "𝟬𝟭𝟮𝟯𝟰𝟱𝟲𝟳𝟴𝟵"))
-    lines = [f"🔷 𝗥𝗘𝗣𝗢𝗥𝗧 #{digits} | Scanner 7.96 | Kraken Futures",
-             "SQZMOM 5m → SQZMOM 15m → Symbol Impulse MACD 30m | ADX 5m/15m | RSI fatigue 1h"]
+    lines = [f"🔷 𝗥𝗘𝗣𝗢𝗥𝗧 #{digits} | Scanner 7.97 | Kraken Futures",
+             "SQZMOM 5m → SQZMOM 15m → Impulse MACD 1h → final 1m histogram-color confirmation"]
     btc_direction = btc_data.get("macd_30m_direction") or "N/A"
     btc_has_final_signal = any(item.get("symbol") == btc_symbol for item in signals)
     btc_status = "FINAL SIGNAL" if btc_has_final_signal else "NO CONFIRMED SIGNAL"
     lines.extend(["", "━━ BTC STATUS ━━",
                   f"BTC: {btc_symbol} | {btc_status} | SQZMOM 15m latest histogram color: {btc_data.get('sqz15_color','N/A')}",
-                  f"BTC Impulse MACD 30m: {btc_direction}",
+                  f"BTC Impulse MACD 1h (own signal filter): {btc_data.get('macd_1h_direction','N/A')}",
+                  f"BTC Impulse MACD 30m (report-only): {btc_direction}",
+                  f"BTC ADX 15m: {fmt_num(btc_data.get('adx_15m'))} | ER 15m: {fmt_num(btc_data.get('er_15m'))}",
                   f"RSI 1h: {btc_rsi:.2f}" if btc_rsi is not None else "RSI 1h: N/A"])
-    lines.append("BTC Technical Ratings (All) — 5m/15m/30m/1h/4h/1d: " + "/".join(
-        str((btc_ratings or {}).get(tf) or "N/A")
+    rating_icons = {"BUY": "🟢", "SELL": "🔴", "NEUTRAL": "⚪", "N/A": "⚪"}
+    lines.append("BTC Technical Ratings — " + " | ".join(
+        f"{tf} {rating_icons.get(str((btc_ratings or {}).get(tf) or 'N/A').upper(), '⚪')}"
         for tf in ("5m", "15m", "30m", "1h", "4h", "1d")))
     if btc_rsi is not None and btc_rsi > 70:
         lines.append("🔴 𝗡𝗢 𝗕𝗨𝗬 — BTC RSI 1h is above 70 (informational warning)")
@@ -711,18 +934,148 @@ def build_report(report_number: int, btc_symbol: str, btc_data: dict[str, Any],
         lines.append("🔴 𝗡𝗢 𝗦𝗘𝗟𝗟 — BTC RSI 1h is below 30 (informational warning)")
     lines.append("BTC Impulse MACD (1d/4h/1h/30m/5m): " + "/".join(
         str(btc_data.get(f"macd_{tf}_direction", "N/A")) for tf in ("1d", "4h", "1h", "30m", "5m")))
+    xaut_data = xaut_data or {}
+    xaut_signal = any(str(item.get("symbol","")).upper() == xaut_symbol.upper() for item in signals)
+    lines.extend(["", "━━ XAUT / GOLD STATUS ━━",
+                  f"XAUT: {xaut_symbol} | {'FINAL SIGNAL' if xaut_signal else 'MONITORED — NO CONFIRMED SIGNAL'}",
+                  f"Impulse MACD 1h: {xaut_data.get('macd_1h_direction','N/A')} | RSI 1h: {fmt_num(xaut_data.get('rsi_1h'))}",
+                  f"SQZMOM 15m color: {xaut_data.get('sqz15_color','N/A')}"])
     lines.extend(["", "━━ FINAL SIGNALS ━━"])
     if not signals:
         lines.append("No final BUY/SELL signals in this scan.")
     for item in signals:
         icon = "🟢" if item["direction"] == "BUY" else "🔴"
         lines.append(f"{icon} {item['symbol']} | {item['direction']} | "
-                     f"ADX 5m/15m: {fmt_num(item.get('adx_5m'))}/{fmt_num(item.get('adx_15m'))} | "
-                     f"Impulse MACD 30m: {item.get('macd_30m_direction','N/A')} | "
-                     f"RSI 1h: {fmt_num(item.get('rsi_1h'))} | "
-                     f"24h: {fmt_pct(item.get('change24h'))} | 1h: {fmt_pct(item.get('change1h'))}")
-    lines.extend(["", "BTC charts are attached first; each final signal then has its own 30m chart + Impulse MACD."])
-    return "\n".join(lines)
+                     f"Daily ADX+ER cumulative: {fmt_num(item.get('daily_score'))} | "
+                     f"Hourly ADX+ER cumulative: {fmt_num(item.get('hourly_score'))} | "
+                     f"24h: {fmt_pct(item.get('change24h'))} | 1h: {fmt_pct(item.get('change1h'))} | 7d: {fmt_pct(item.get('change7d'))}")
+        if include_signal_technical_details:
+            rating_values = item.get("report_technical_ratings", {})
+            macd_values = item.get("report_impulse_macd", {})
+            timeframe_order = ("5m", "15m", "30m", "1h", "4h", "1d")
+            indicator_icons = {
+                "BUY": "🟢", "STRONG_BUY": "🟢",
+                "SELL": "🔴", "STRONG_SELL": "🔴",
+                "NEUTRAL": "⚪", "N/A": "⚪", "NONE": "⚪",
+            }
+            lines.append("   Technical Ratings (5m→1d): " + " | ".join(
+                f"{tf}: {indicator_icons.get(str(rating_values.get(tf, 'N/A')).upper(), '⚪')}"
+                for tf in timeframe_order))
+            lines.append("   Impulse MACD (5m→1d): " + " | ".join(
+                f"{tf}: {indicator_icons.get(str(macd_values.get(tf, 'N/A')).upper(), '⚪')}"
+                for tf in timeframe_order))
+            phase = item.get("report_hourly_phase", {})
+            if phase:
+                lines.append("   وضعیت حرکتی همین ارز (1H): جهت %s | مرحله: %s" % (phase.get("regime", "نامشخص"), phase.get("phase", "نامشخص")))
+                lines.append("   Trend %s/100 | Range %s/100 | MACD: %s | %s" % (phase.get("trend_score", "N/A"), phase.get("range_score", "N/A"), phase.get("macd_event", "نامشخص"), phase.get("detail", "")))
+    weekly_basket = [str(x).upper() for x in (weekly_basket or [])]
+    strength_basket = [str(x).upper() for x in (strength_basket or [])]
+    weekly_changes = weekly_changes or {}
+    daily_strength_metrics = daily_strength_metrics or {}
+    daily_mover_basket = [str(x).upper() for x in (daily_mover_basket or [])]
+    daily_mover_changes = daily_mover_changes or {}
+    hourly_basket_metrics = hourly_basket_metrics or {}
+    positive = sorted(
+        ((symbol, weekly_changes.get(symbol)) for symbol in weekly_basket
+         if weekly_changes.get(symbol) is not None and float(weekly_changes[symbol]) > 0),
+        key=lambda item: float(item[1]), reverse=True,
+     )[:10]
+    negative = sorted(
+        ((symbol, weekly_changes.get(symbol)) for symbol in weekly_basket
+         if weekly_changes.get(symbol) is not None and float(weekly_changes[symbol]) < 0),
+        key=lambda item: float(item[1]),
+    )[:10]
+    bold_symbol_table = str.maketrans(
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789",
+        "𝗔𝗕𝗖𝗗𝗘𝗙𝗚𝗛𝗜𝗝𝗞𝗟𝗠𝗡𝗢𝗣𝗤𝗥𝗦𝗧𝗨𝗩𝗪𝗫𝗬𝗭𝟬𝟭𝟮𝟯𝟰𝟱𝟲𝟳𝟴𝟵",
+    )
+    def basket_row(symbol: str, weekly_value: float | None) -> str:
+        values = daily_strength_metrics.get(symbol, {})
+        if not isinstance(values, dict):
+            values = {}
+        circle = "🟢" if weekly_value is not None and float(weekly_value) > 0 else (
+            "🔴" if weekly_value is not None and float(weekly_value) < 0 else "⚪"
+        )
+        prominent_symbol = symbol.translate(bold_symbol_table)
+        return (
+            f"{circle} {prominent_symbol} | "
+            f"7d {fmt_pct(weekly_value)} | "
+            f"24h {fmt_pct(values.get('change24h'))} | "
+            f"1h {fmt_pct(values.get('change1h'))} | "
+            f"ADX 1d {fmt_num(values.get('adx_1d'))} | "
+            f"ER 1d {fmt_num(values.get('er_1d'))} | "
+            f"Score {fmt_num(values.get('daily_score'))}"
+        )
+    fmt_weekly_list = lambda rows: "\n".join(
+        basket_row(symbol, value) for symbol, value in rows
+    ) or "N/A"
+    def daily_mover_row(symbol: str) -> str:
+        value = daily_mover_changes.get(symbol)
+        metrics = daily_strength_metrics.get(symbol, {})
+        if not isinstance(metrics, dict):
+            metrics = {}
+        circle = "🟢" if value is not None and float(value) > 0 else (
+            "🔴" if value is not None and float(value) < 0 else "⚪"
+        )
+        return (
+            f"{circle} {symbol.translate(bold_symbol_table)} | 24h {fmt_pct(value)} | "
+            f"1h {fmt_pct(metrics.get('change1h'))} | "
+            f"ADX 1d {fmt_num(metrics.get('adx_1d'))} | "
+            f"ER 1d {fmt_num(metrics.get('er_1d'))} | "
+            f"Score {fmt_num(metrics.get('daily_score'))}"
+        )
+    strength_lines = []
+    for symbol in strength_basket[:10]:
+        weekly_value = weekly_changes.get(symbol)
+        strength_lines.append(basket_row(symbol, weekly_value))
+    hourly_ranked = []
+    hourly_symbols = set(weekly_basket) | set(strength_basket) | set(daily_mover_basket)
+    for symbol in hourly_symbols:
+        values = hourly_basket_metrics.get(symbol, {})
+        if not isinstance(values, dict):
+            values = {}
+        score = values.get("hourly_score")
+        numeric_score = float(score) if score is not None else None
+        hourly_ranked.append((symbol, values, numeric_score))
+    # Report every member of the monitored baskets: valid scores first (highest
+    # to lowest), followed by symbols whose hourly ADX/ER data is unavailable.
+    hourly_ranked.sort(key=lambda item: (
+        item[2] is None,
+        -(item[2] if item[2] is not None else 0.0),
+        item[0],
+    ))
+    hourly_metric_lines = [
+        f"{symbol.translate(bold_symbol_table)} | "
+        f"ADX 1h {fmt_num(values.get('adx'))} | "
+        f"ER 1h {fmt_num(values.get('er'))}{'%' if values.get('er') is not None else ''} | "
+        f"ADX+ER score {fmt_num(score)}"
+        for symbol, values, score in hourly_ranked
+    ]
+    basket_lines = [
+        "", "━━ DAILY BASKETS ━━",
+        "WEEKLY +10 — LARGEST GAINERS",
+        fmt_weekly_list(positive),
+        "",
+        "WEEKLY -10 — LARGEST LOSERS",
+        fmt_weekly_list(negative),
+        "",
+        "DAILY ADX+ER — TOP 10 (INDEPENDENT)",
+        "\n".join(strength_lines) if strength_lines else "N/A",
+        "",
+        "HOURLY ADX+ER — ALL BASKET MEMBERS RANKED BY SCORE (INFO ONLY)",
+        "\n".join(hourly_metric_lines) if hourly_metric_lines else "N/A",
+        "",
+        "24H +5 — TOP DAILY GAINERS",
+        "\n".join(daily_mover_row(symbol) for symbol in daily_mover_basket[:5]) or "N/A",
+        "",
+        "24H -5 — TOP DAILY LOSERS",
+        "\n".join(daily_mover_row(symbol) for symbol in daily_mover_basket[5:10]) or "N/A",
+        "",
+        "BTC status charts first; XAUT monitored permanently; each signal has its own 1h Impulse MACD chart.",
+    ]
+    # Keep the report title first, then show all basket lists in the requested
+    # order, followed by the complete existing BTC/XAUT status and signal report.
+    return "\n".join([*lines[:2], *basket_lines, *lines[2:]])
 
 
 def fmt_num(value: Any) -> str:
@@ -731,12 +1084,160 @@ def fmt_num(value: Any) -> str:
     except (TypeError, ValueError):
         return "N/A"
 
+
+def _format_price(value: Any) -> str:
+    try:
+        number = float(value)
+        return f"{number:.10g}" if math.isfinite(number) and number > 0 else "N/A"
+    except (TypeError, ValueError, OverflowError):
+        return "N/A"
+
+
+def _signal_history_key(item: dict[str, Any]) -> tuple[str, str, int]:
+    return (str(item.get("symbol", "")).upper(), str(item.get("direction", "")).upper(),
+            int(item.get("signal_time_ms", item.get("confirmed_at", 0)) or 0))
+
+
+def _append_confirmed_signals_to_daily_history(
+    scanner_state: dict[str, Any], signals: list[dict[str, Any]], today_tehran: str
+) -> int:
+    """Persist each newly confirmed signal exactly once, independently of Telegram delivery."""
+    history = scanner_state.get("daily_signal_history")
+    if not isinstance(history, list):
+        history = []
+    else:
+        history = list(history)
+    known = {_signal_history_key(item) for item in history if isinstance(item, dict)}
+    for item in signals:
+        try:
+            stamp = int(item.get("confirmed_at", 0) or 0)
+            if 0 < stamp < 100_000_000_000:
+                stamp *= 1000
+            symbol = str(item.get("symbol", "")).strip().upper()
+            direction = str(item.get("direction", "")).strip().upper()
+            if not symbol or direction not in ("BUY", "SELL") or stamp <= 0:
+                LOG.error("Confirmed signal missing valid history fields: %s", item)
+                continue
+            signal_day = datetime.fromtimestamp(
+                stamp / 1000, tz=timezone.utc
+            ).astimezone(REPORT_TIMEZONE).date().isoformat()
+            if signal_day != today_tehran:
+                LOG.warning(
+                    "Confirmed signal history date mismatch; not silently relabeling it: %s %s timestamp=%s date=%s today=%s",
+                    symbol, direction, stamp, signal_day, today_tehran,
+                )
+                continue
+            record = {
+                "symbol": symbol,
+                "direction": direction,
+                "signal_time_ms": stamp,
+                "signal_price": item.get("signal_price"),
+                "report_technical_ratings": item.get("report_technical_ratings", {}),
+                "report_impulse_macd": item.get("report_impulse_macd", {}),
+                "report_hourly_phase": item.get("report_hourly_phase", {}),
+            }
+            key = _signal_history_key(record)
+            if key not in known:
+                history.append(record)
+                known.add(key)
+        except (TypeError, ValueError, OverflowError, OSError) as exc:
+            LOG.exception("Could not add confirmed signal to daily history: %s", exc)
+    history.sort(key=lambda row: _signal_history_key(row)[2] if isinstance(row, dict) else 0)
+    scanner_state["daily_signal_history_date_tehran"] = today_tehran
+    scanner_state["daily_signal_history"] = history
+    previous_count = (
+        int(scanner_state.get("daily_signal_count", 0) or 0)
+        if scanner_state.get("daily_signal_count_tehran_date") == today_tehran else 0
+    )
+    scanner_state["daily_signal_count_tehran_date"] = today_tehran
+    scanner_state["daily_signal_count"] = max(previous_count, len(history))
+    return len(history)
+
+
+def _daily_signal_history_text(history: list[dict[str, Any]], current_prices: dict[str, float | None]) -> str:
+    """Render every stored signal for today in strict chronological order."""
+    valid: list[dict[str, Any]] = []
+    for item in history:
+        if not isinstance(item, dict):
+            continue
+        try:
+            stamp = int(item.get("signal_time_ms", item.get("confirmed_at", 0)) or 0)
+            if stamp > 0:
+                valid.append(item)
+        except (TypeError, ValueError, OverflowError):
+            continue
+    valid.sort(key=lambda row: int(row.get("signal_time_ms", row.get("confirmed_at", 0)) or 0))
+    if not valid:
+        return ("📈 سیگنال‌های امروز: هنوز سیگنالی در تاریخچه ثبت نشده است.\n"
+                "سیگنال‌های قبل از فعال‌شدن ثبت تاریخچه، از state فعلی قابل بازیابی نیستند.")
+    lines = [f"📈 همه سیگنال‌های امروز — به ترتیب زمان صدور (تهران) | تعداد: {len(valid)}"]
+    for index, item in enumerate(valid, 1):
+        try:
+            stamp = int(item.get("signal_time_ms", item.get("confirmed_at", 0)) or 0)
+            local = datetime.fromtimestamp(stamp / 1000, tz=timezone.utc).astimezone(REPORT_TIMEZONE)
+            clock = local.strftime("%H:%M:%S")
+        except (TypeError, ValueError, OverflowError, OSError):
+            clock = "--:--:--"
+        symbol = str(item.get("symbol", "N/A")).upper()
+        direction = str(item.get("direction", "N/A")).upper()
+        signal_price = item.get("signal_price")
+        current_price = current_prices.get(symbol)
+        issued = _format_price(signal_price)
+        current = _format_price(current_price)
+        direction_icon = "🟢" if direction == "BUY" else "🔴" if direction == "SELL" else "⚪"
+        adverse_move = False
+        try:
+            issued_value = float(signal_price)
+            current_value = float(current_price)
+            if direction == "BUY":
+                adverse_move = current_value < issued_value
+            elif direction == "SELL":
+                adverse_move = current_value > issued_value
+        except (TypeError, ValueError, OverflowError):
+            pass
+        signal_marker = direction_icon + ("❌" if adverse_move else "")
+        lines.append(f"{index}. {clock} | {symbol} | {signal_marker} | قیمت صدور: {issued} | قیمت فعلی: {current}")
+        rating_values = item.get("report_technical_ratings", {})
+        macd_values = item.get("report_impulse_macd", {})
+        timeframe_order = ("5m", "15m", "30m", "1h", "4h", "1d")
+        indicator_icons = {
+            "BUY": "🟢", "STRONG_BUY": "🟢",
+            "SELL": "🔴", "STRONG_SELL": "🔴",
+            "NEUTRAL": "⚪", "N/A": "⚪", "NONE": "⚪",
+        }
+        if isinstance(rating_values, dict) or isinstance(macd_values, dict):
+            lines.append("   Technical Ratings: " + " | ".join(
+                f"{tf}: {indicator_icons.get(str((rating_values or {}).get(tf, 'N/A')).upper(), '⚪')}"
+                for tf in timeframe_order))
+            lines.append("   Impulse MACD: " + " | ".join(
+                f"{tf}: {indicator_icons.get(str((macd_values or {}).get(tf, 'N/A')).upper(), '⚪')}"
+                for tf in timeframe_order))
+        phase = item.get("report_hourly_phase")
+        if isinstance(phase, dict):
+            lines.append("   وضعیت حرکتی همین ارز (1H): جهت %s | مرحله: %s" % (
+                phase.get("regime", "نامشخص"), phase.get("phase", "نامشخص")))
+            lines.append("   Trend %s/100 | Range %s/100 | MACD: %s | %s" % (
+                phase.get("trend_score", "N/A"), phase.get("range_score", "N/A"),
+                phase.get("macd_event", "نامشخص"), phase.get("detail", "")))
+    return "\n".join(lines)
+
+
+def _fetch_latest_closed_1m_price(symbol: str) -> tuple[str, float | None]:
+    try:
+        candles = fetch_candles(symbol, "1m", INTERVAL_1M_MS)
+        if not candles or candle_is_stale(candles[-1], INTERVAL_1M_MS):
+            return symbol, None
+        return symbol, float(candles[-1].close)
+    except Exception as exc:
+        LOG.warning("Current 1m price unavailable for manual report %s: %s", symbol, exc)
+        return symbol, None
+
 def stale_data_report(stale_symbols: list[str]) -> str:
     shown = ", ".join(stale_symbols[:20])
     if len(stale_symbols) > 20:
         shown += f", and {len(stale_symbols) - 20} more"
     return (
-        "Scanner 7.96 | DATA DELAY - SIGNALS WITHHELD\n"
+        "Scanner 7.97 | DATA DELAY - SIGNALS WITHHELD\n"
         "No BUY or SELL signals are being reported because the latest closed "
         "5-minute SQZMOM/ADX, 15-minute ADX/exhaustion, or 30-minute Impulse MACD candle data is more than one full candle "
         "behind the latest expected closed candle.\n"
@@ -750,11 +1251,20 @@ def stale_data_report(stale_symbols: list[str]) -> str:
 # ---------------------------------------------------------------------------
 def load_state() -> dict:
     if not STATE_PATH.exists():
-        return {"schema_version":796, STATE_KEY:{
+        return {"schema_version":797, STATE_KEY:{
             "last_stale_fingerprint":None, "signal_cooldowns_until":{},
             "pending_sqzmom15":{}, "pending_rsi_fatigue":{},
-            "pending_final_impulse5":{}, "last_initial_sqzmom5_candle":{}, "report_date_tehran":None,
-            "report_counter_tehran":0}}
+            "pending_final_impulse5":{}, "pending_final_impulse1m":{}, "last_initial_sqzmom5_candle":{},
+            "daily_signal_history_date_tehran":None, "daily_signal_history":[],
+            "last_cycle_filter_rejections":{}, "last_cycle_filter_rejections_at_ms":None,
+            "report_date_tehran":None, "report_counter_tehran":0, "basket_hour_utc":None, "daily_mover_basket_hour_utc":None,
+            "daily_basket":[], "daily_basket_complete":False,
+            "daily_trend_basket":[], "daily_trend_basket_complete":False,
+            "daily_mover_basket":[], "daily_mover_basket_complete":False,
+            "daily_mover_changes":{},
+            "daily_strength_metrics":{}, "permanently_excluded_symbols":[],
+            "initial_status_report_sent":False, "initial_status_report_visible_sent":False,
+            "daily_signal_count_tehran_date":None, "daily_signal_count":0}}
     try:
         state = json.loads(STATE_PATH.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
@@ -763,24 +1273,94 @@ def load_state() -> dict:
         raise RuntimeError("state.json must contain a JSON object")
     data = state.setdefault(STATE_KEY,{})
     defaults = {"last_stale_fingerprint":None,"signal_cooldowns_until":{},
-        "pending_sqzmom15":{},"pending_rsi_fatigue":{},"pending_final_impulse5":{},"last_initial_sqzmom5_candle":{},
-        "report_date_tehran":None,"report_counter_tehran":0}
+        "pending_sqzmom15":{},"pending_rsi_fatigue":{},"pending_final_impulse5":{},"pending_final_impulse1m":{},"last_initial_sqzmom5_candle":{},
+        "daily_signal_history_date_tehran":None,"daily_signal_history":[],
+        "last_cycle_filter_rejections":{},"last_cycle_filter_rejections_at_ms":None,
+        "report_date_tehran":None,"report_counter_tehran":0,
+        "basket_hour_utc":None,"daily_basket":[],"daily_basket_complete":False,
+        "daily_trend_basket":[],"daily_trend_basket_complete":False,
+        "daily_mover_basket":[],"daily_mover_basket_complete":False,
+        "daily_mover_basket_hour_utc":None,
+        "daily_mover_changes":{},
+        "daily_strength_metrics":{},"permanently_excluded_symbols":[],
+        "initial_status_report_sent":False,"initial_status_report_visible_sent":False,
+        "daily_signal_count_tehran_date":None,"daily_signal_count":0}
     for key,value in defaults.items():
         data.setdefault(key,value)
-    for key in ("signal_cooldowns_until","pending_sqzmom15","pending_rsi_fatigue","pending_final_impulse5","last_initial_sqzmom5_candle"):
+    for key in ("signal_cooldowns_until","pending_sqzmom15","pending_rsi_fatigue","pending_final_impulse5","pending_final_impulse1m","last_initial_sqzmom5_candle"):
         if not isinstance(data.get(key),dict):
             data[key]={}
-    state["schema_version"] = 796
+    if not isinstance(data.get("daily_signal_history"), list):
+        data["daily_signal_history"] = []
+    if not isinstance(data.get("last_cycle_filter_rejections"), dict):
+        data["last_cycle_filter_rejections"] = {}
+    if not isinstance(data.get("daily_basket"),list):
+        data["daily_basket"]=[]
+    if not isinstance(data.get("daily_basket_complete"),bool):
+        data["daily_basket_complete"]=False
+    if not isinstance(data.get("daily_trend_basket"),list):
+        data["daily_trend_basket"]=[]
+    if not isinstance(data.get("daily_trend_basket_complete"),bool):
+        data["daily_trend_basket_complete"]=False
+    if not isinstance(data.get("daily_mover_basket"),list):
+        data["daily_mover_basket"]=[]
+    if not isinstance(data.get("daily_mover_basket_complete"),bool):
+        data["daily_mover_basket_complete"]=False
+    if not isinstance(data.get("daily_mover_changes"),dict):
+        data["daily_mover_changes"]={}
+    if not isinstance(data.get("daily_strength_metrics"),dict):
+        data["daily_strength_metrics"]={}
+    if not isinstance(data.get("permanently_excluded_symbols"),list):
+        data["permanently_excluded_symbols"]=[]
+    data["permanently_excluded_symbols"] = sorted({str(x).upper() for x in data["permanently_excluded_symbols"] if isinstance(x,str) and x.strip()})
+    state["schema_version"] = 3
     return state
 
 def save_state(state: dict) -> None:
+    # Share a process lock with the Telegram callback handler so a removal cannot
+    # be lost when the scanner child saves its in-memory state.
     STATE_PATH.parent.mkdir(parents=True, exist_ok=True)
-    tmp = STATE_PATH.with_suffix(STATE_PATH.suffix + ".tmp")
-    tmp.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
-    tmp.replace(STATE_PATH)
+    lock_path = STATE_PATH.with_suffix(".lock")
+    with lock_path.open("a+", encoding="utf-8") as lock_handle:
+        fcntl.flock(lock_handle.fileno(), fcntl.LOCK_EX)
+        try:
+            try:
+                latest = json.loads(STATE_PATH.read_text(encoding="utf-8"))
+                latest_data = latest.get(STATE_KEY, {}) if isinstance(latest, dict) else {}
+            except (FileNotFoundError, json.JSONDecodeError, OSError):
+                latest_data = {}
+            current_data = state.setdefault(STATE_KEY, {})
+            old_basket = {str(x).upper() for x in current_data.get("daily_basket", [])}
+            old_trend_basket = {str(x).upper() for x in current_data.get("daily_trend_basket", [])}
+            old_mover_basket = {str(x).upper() for x in current_data.get("daily_mover_basket", [])}
+            excluded = {str(x).upper() for x in current_data.get("permanently_excluded_symbols", [])}
+            excluded.update(str(x).upper() for x in latest_data.get("permanently_excluded_symbols", []))
+            current_data["permanently_excluded_symbols"] = sorted(excluded)
+            current_data["daily_basket"] = [x for x in current_data.get("daily_basket", []) if str(x).upper() not in excluded]
+            current_data["daily_trend_basket"] = [x for x in current_data.get("daily_trend_basket", []) if str(x).upper() not in excluded]
+            current_data["daily_mover_basket"] = [x for x in current_data.get("daily_mover_basket", []) if str(x).upper() not in excluded]
+            mover_changes = current_data.get("daily_mover_changes")
+            if isinstance(mover_changes, dict):
+                for symbol in excluded:
+                    mover_changes.pop(symbol, None)
+            if old_basket.intersection(excluded):
+                current_data["daily_basket_complete"] = False
+            if old_trend_basket.intersection(excluded):
+                current_data["daily_trend_basket_complete"] = False
+            if old_mover_basket.intersection(excluded):
+                current_data["daily_mover_basket_complete"] = False
+            for key in ("pending_sqzmom15", "pending_rsi_fatigue", "pending_final_impulse5", "pending_final_impulse1m", "last_initial_sqzmom5_candle", "signal_cooldowns_until"):
+                if isinstance(current_data.get(key), dict):
+                    for symbol in excluded:
+                        current_data[key].pop(symbol, None)
+            tmp = STATE_PATH.with_suffix(STATE_PATH.suffix + ".tmp")
+            tmp.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+            tmp.replace(STATE_PATH)
+        finally:
+            fcntl.flock(lock_handle.fileno(), fcntl.LOCK_UN)
 
 
-def send_telegram(message: str) -> bool:
+def send_telegram(message: str, basket_symbols: list[str] | None = None) -> bool:
     """Return True only when Telegram confirms delivery of every message chunk."""
     token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
     chat_id = os.getenv("TELEGRAM_CHAT_ID", "").strip()
@@ -802,22 +1382,47 @@ def send_telegram(message: str) -> bool:
     if current:
         chunks.append(current)
 
-    reply_markup = {
-        "inline_keyboard": [[
-            {"text": "▶ START SCAN", "callback_data": "scanner796_start"},
-            {"text": "■ STOP SCAN", "callback_data": "scanner796_stop"},
-        ]]
-    }
+    # Telegram inline keyboards can only appear below their own message.
+    # Send a compact controls message immediately BEFORE the report text so
+    # every action is visible above the report rather than below it.
+    keyboard = []
+    delete_buttons = []
+    for raw_symbol in dict.fromkeys(str(x).upper() for x in (basket_symbols or [])):
+        callback_data = f"scanner3_remove:{raw_symbol}"
+        if raw_symbol and len(callback_data.encode("utf-8")) <= 64:
+            delete_buttons.append({"text": f"✖ حذف {raw_symbol}", "callback_data": callback_data})
+    for index in range(0, len(delete_buttons), 2):
+        keyboard.append(delete_buttons[index:index + 2])
+    keyboard.append([
+        {"text": "▶ START SCAN", "callback_data": "scanner797_start"},
+        {"text": "■ STOP SCAN", "callback_data": "scanner797_stop"},
+    ])
+    keyboard.append([
+        {"text": "📋 MANUAL REPORT", "callback_data": "scanner797_manual_report"},
+    ])
+    keyboard.append([
+        {"text": "🧰 FILTER REPORT", "callback_data": "scanner797_filter_report"},
+    ])
+    reply_markup = {"inline_keyboard": keyboard}
     try:
-        for index, chunk in enumerate(chunks):
+        controls_payload = {
+            "chat_id": chat_id,
+            "text": "🎛 کنترل‌های اسکنر ۷۹۷ | دکمه‌های گزارش زیر",
+            "disable_web_page_preview": True,
+            "reply_markup": reply_markup,
+        }
+        controls_response = SESSION.post(url, json=controls_payload, timeout=25)
+        controls_response.raise_for_status()
+        controls_result = controls_response.json()
+        if not controls_result.get("ok"):
+            raise RuntimeError(f"Telegram rejected controls message: {controls_result}")
+
+        for chunk in chunks:
             payload = {
                 "chat_id": chat_id,
                 "text": chunk,
                 "disable_web_page_preview": True,
             }
-            # Put one control keyboard under the final text chunk of every report.
-            if index == len(chunks) - 1:
-                payload["reply_markup"] = reply_markup
             response = SESSION.post(url, json=payload, timeout=25)
             response.raise_for_status()
             result = response.json()
@@ -1149,15 +1754,15 @@ def create_btc_chart_images(btc_symbol: str, output_dir: str) -> tuple[str, str]
     return path_30m, path_1h
 
 
-def create_symbol_30m_chart(symbol: str, output_dir: str, filename: str) -> str:
-    """Create the required 50-closed-candle 30m price + Impulse MACD chart."""
+def create_symbol_1h_chart(symbol: str, output_dir: str, filename: str) -> str:
+    """Create the required 50-closed-candle 1h price + Impulse MACD chart."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    candles_all = fetch_candles(symbol, "30m", MACD_INTERVAL_MS)
+    candles_all = fetch_candles(symbol, MACD_TIMEFRAME, MACD_INTERVAL_MS)
     warmup = IMPULSE_LENGTH + IMPULSE_SIGNAL_LENGTH + 20
     if len(candles_all) < max(50, warmup):
-        raise RuntimeError(f"Insufficient 30m history for {symbol}: {len(candles_all)} candles")
+        raise RuntimeError(f"Insufficient 1h history for {symbol}: {len(candles_all)} candles")
     md_all, sig_all = impulse_macd_series(candles_all)
     candles = candles_all[-50:]
     md = md_all[-50:]
@@ -1169,7 +1774,7 @@ def create_symbol_30m_chart(symbol: str, output_dir: str, filename: str) -> str:
         gridspec_kw={"height_ratios": [3, 1.25]}, constrained_layout=True)
     _draw_candles(price_ax, candles)
     box_count = _draw_smc_boxes_10_3(price_ax, candles_all, len(candles_all)-50, 50)
-    price_ax.set_title(f"{symbol} | 30-minute | Last 50 closed candles | LuxAlgo Internal + Swing OBs ({box_count})", fontsize=13, weight="bold")
+    price_ax.set_title(f"{symbol} | 1-hour | Last 50 closed candles | LuxAlgo Internal + Swing OBs ({box_count})", fontsize=13, weight="bold")
     price_ax.set_ylabel("Price")
     price_ax.grid(True, alpha=0.2)
     x = list(range(50))
@@ -1203,30 +1808,37 @@ def create_symbol_30m_chart(symbol: str, output_dir: str, filename: str) -> str:
     return path
 
 
-def send_telegram_report_with_images(message: str, image_items: list[tuple[str, str]]) -> bool:
-    """Send report text, then photos in the exact requested order."""
-    for path, _caption in image_items:
+def send_telegram_report_with_images(message: str, image_items: list[tuple[str, str]],
+                                    basket_symbols: list[str] | None = None) -> bool:
+    """Send chart photos first and the complete searchable text report last."""
+    valid_images: list[tuple[str, str]] = []
+    for path, caption in image_items:
         fp = Path(path)
-        if not fp.is_file() or fp.stat().st_size < 1000:
-            LOG.error("Chart validation failed: %s", path)
-            return False
-        with fp.open("rb") as handle:
-            if handle.read(8) != b"\x89PNG\r\n\x1a\n":
-                LOG.error("Invalid PNG chart: %s", path)
-                return False
-    if not send_telegram(message):
-        return False
+        try:
+            if not fp.is_file() or fp.stat().st_size < 1000:
+                raise RuntimeError("missing or undersized PNG")
+            with fp.open("rb") as handle:
+                if handle.read(8) != b"\x89PNG\r\n\x1a\n":
+                    raise RuntimeError("invalid PNG signature")
+            valid_images.append((path, caption))
+        except Exception as exc:
+            # A broken chart for one symbol must never suppress the text report
+            # or the charts belonging to other independent symbols.
+            LOG.warning("Chart skipped for %s only; text report continues: %s", path, exc)
+
     token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
     chat_id = os.getenv("TELEGRAM_CHAT_ID", "").strip()
     if not token or not chat_id:
+        LOG.warning("Telegram secrets are not configured; no delivery confirmed")
         return False
-    url = f"https://api.telegram.org/bot{token}/sendPhoto"
-    for path, caption in image_items:
+
+    photo_url = f"https://api.telegram.org/bot{token}/sendPhoto"
+    for path, caption in valid_images:
         delivered = False
         for attempt in range(2):
             try:
                 with open(path, "rb") as handle:
-                    response = SESSION.post(url, data={"chat_id": chat_id, "caption": caption[:1000]},
+                    response = SESSION.post(photo_url, data={"chat_id": chat_id, "caption": caption[:1000]},
                         files={"photo": (Path(path).name, handle, "image/png")}, timeout=90)
                 response.raise_for_status()
                 if not response.json().get("ok"):
@@ -1238,7 +1850,15 @@ def send_telegram_report_with_images(message: str, image_items: list[tuple[str, 
                 if attempt == 0:
                     time.sleep(2)
         if not delivered:
-            return False
+            LOG.warning("Photo delivery failed for %s; text report will still be sent last.", path)
+
+    # Send the complete report AFTER the photos so it is the latest visible
+    # Telegram message, including BTC status, all three baskets and inline controls.
+    text_delivered = send_telegram(message, basket_symbols=basket_symbols)
+    if not text_delivered:
+        LOG.error("Chart photos may have been delivered, but the final text report was not confirmed.")
+        return False
+    LOG.info("Telegram text report delivered after %d chart photo(s).", len(valid_images))
     return True
 
 def _active_signal_cooldowns(cooldowns: dict[str, Any], now_ms: int) -> dict[str, int]:
@@ -1358,6 +1978,16 @@ def _rating_status(score: float | None) -> str:
     return "BUY" if score > 0.1 else "SELL" if score < -0.1 else "NEUTRAL"
 
 
+def _technical_rating_adx_value(adx_now: float, adx_previous: float,
+                                 plus_di: float, minus_di: float) -> float:
+    """TradingView Technical Ratings ADX(14,14): buy on rising ADX, sell on falling ADX."""
+    if adx_now > 20.0 and adx_now > adx_previous and plus_di > minus_di:
+        return 1.0
+    if adx_now > 20.0 and adx_now < adx_previous and plus_di < minus_di:
+        return -1.0
+    return 0.0
+
+
 def calculate_technical_rating(candles: list[Candle]) -> str:
     """Return TradingView-style Overall Technical Rating from closed OHLCV bars."""
     if len(candles) < 260:
@@ -1432,7 +2062,9 @@ def calculate_technical_rating(candles: list[Candle]) -> str:
     adx = adx_values(candles,14)
     pdi, mdi = _dmi_series(candles,14)
     if adx[-1] is not None and adx[-2] is not None and pdi[-1] is not None and mdi[-1] is not None:
-        add_rating(other_ratings, 1.0 if adx[-1] > 20 and adx[-1] > adx[-2] and pdi[-1] > mdi[-1] else -1.0 if adx[-1] > 20 and adx[-1] > adx[-2] and pdi[-1] < mdi[-1] else 0.0)
+        add_rating(other_ratings, _technical_rating_adx_value(
+            float(adx[-1]), float(adx[-2]), float(pdi[-1]), float(mdi[-1])
+        ))
 
     hl2 = [(h+l)/2.0 for h,l in zip(high,low)]
     ao_fast, ao_slow = sma(hl2,5), sma(hl2,34)
@@ -1508,12 +2140,56 @@ def fetch_technical_ratings(symbols: list[str], bundles: dict[str, dict[str, Any
         ratings: dict[str, str] = {}
         for timeframe, key in timeframe_keys.items():
             candles = bundle.get(key, [])
-            ratings[timeframe] = calculate_technical_rating(candles) if len(candles) >= 260 else "N/A"
+            try:
+                ratings[timeframe] = calculate_technical_rating(candles) if len(candles) >= 260 else "N/A"
+            except Exception as exc:
+                ratings[timeframe] = "N/A"
+                LOG.warning("Technical Ratings failed for %s %s; only this symbol/timeframe is skipped: %s",
+                            raw_symbol, timeframe, exc)
         result[raw_symbol] = ratings
         if any(value == "N/A" for value in ratings.values()):
             LOG.warning("Native Technical Ratings incomplete for %s: %s", raw_symbol,
                         "/".join(ratings.get(tf,"N/A") for tf in ("5m","15m","30m")))
     return result
+
+
+def fetch_signal_reporting_indicators(symbol: str, bundle: dict[str, Any]) -> tuple[dict[str, str], dict[str, str]]:
+    """Fetch/calculate report-only Technical Ratings and LazyBear Impulse MACD from 5m to 1d."""
+    timeframe_specs = (
+        ("5m", "c5", SQZ_INTERVAL_MS),
+        ("15m", "c15", INTERVAL_15M_MS),
+        ("30m", "c30", 30 * 60 * 1000),
+        ("1h", "c1h", INTERVAL_1H_MS),
+        ("4h", "c4h", 4 * 60 * 60 * 1000),
+        ("1d", "c1d", DAILY_INTERVAL_MS),
+    )
+    ratings: dict[str, str] = {}
+    macd: dict[str, str] = {}
+    for timeframe, bundle_key, interval_ms in timeframe_specs:
+        try:
+            candles = bundle.get(bundle_key)
+            if candles is None:
+                candles = fetch_candles(symbol, timeframe, interval_ms)
+                bundle[bundle_key] = candles
+            if not candles or candle_is_stale(candles[-1], interval_ms):
+                ratings[timeframe] = "N/A"
+                macd[timeframe] = "N/A"
+                continue
+            try:
+                ratings[timeframe] = calculate_technical_rating(candles) if len(candles) >= 260 else "N/A"
+            except Exception as exc:
+                ratings[timeframe] = "N/A"
+                LOG.warning("Signal report Technical Ratings unavailable for %s %s: %s", symbol, timeframe, exc)
+            try:
+                macd[timeframe] = impulse_macd_direction(candles) or "N/A"
+            except Exception as exc:
+                macd[timeframe] = "N/A"
+                LOG.warning("Signal report Impulse MACD unavailable for %s %s: %s", symbol, timeframe, exc)
+        except Exception as exc:
+            ratings[timeframe] = "N/A"
+            macd[timeframe] = "N/A"
+            LOG.warning("Signal report indicators unavailable for %s %s: %s", symbol, timeframe, exc)
+    return ratings, macd
 
 
 def fetch_btc_reporting_technical_ratings(
@@ -1551,41 +2227,42 @@ def fetch_btc_reporting_technical_ratings(
 
 
 def _ratings_conflict(direction: str, ratings: dict[str, str]) -> list[str]:
-    """Strict alignment gate: all 5m/15m/30m ratings must equal the signal direction."""
+    """Strict alignment gate: 5m/15m/30m ratings must equal the signal direction."""
     expected = str(direction).upper()
     return [tf for tf in ("5m", "15m", "30m")
             if str(ratings.get(tf, "N/A")).upper() != expected]
 
 
 def _btc_ratings_consensus(ratings: dict[str, str]) -> str | None:
-    """Return BUY/SELL only when BTC All ratings agree on 5m, 15m and 30m."""
-    values = [str(ratings.get(tf, "N/A")).upper() for tf in ("5m", "15m", "30m")]
+    """Return BUY/SELL only when BTC All ratings agree on 15m, 30m and 1h."""
+    values = [str(ratings.get(tf, "N/A")).upper() for tf in ("15m", "30m", "1h")]
     if values[0] in ("BUY", "SELL") and values.count(values[0]) == 3:
         return values[0]
     return None
 
 
 def fetch_symbol_bundle(symbol: str) -> tuple[str, dict[str, Any]]:
-    """Fetch closed candles once per symbol for all independent 7.96 stages."""
+    """Fetch closed candles once per symbol for all independent 7.97 stages."""
     try:
         c5 = fetch_candles(symbol, "5m", SQZ_INTERVAL_MS)
         c15 = fetch_candles(symbol, "15m", INTERVAL_15M_MS)
-        c30 = fetch_candles(symbol, "30m", MACD_INTERVAL_MS)
+        c30 = fetch_candles(symbol, "30m", 30 * 60 * 1000)
         c1h = fetch_candles(symbol, "1h", INTERVAL_1H_MS)
         if min(len(c5), len(c15), len(c30), len(c1h)) < 60:
             return symbol, {"reason": "insufficient_history"}
         for candles, interval, tf in ((c5,SQZ_INTERVAL_MS,"5m"),(c15,INTERVAL_15M_MS,"15m"),
-                                      (c30,MACD_INTERVAL_MS,"30m"),(c1h,INTERVAL_1H_MS,"1h")):
+                                      (c30,30*60*1000,"30m"),(c1h,INTERVAL_1H_MS,"1h")):
             if candle_is_stale(candles[-1], interval):
                 return symbol, {"reason":"stale_candles", "timeframe":tf}
         h1 = rsi_values([c.close for c in c1h], 14)
         rsi1h = float(h1[-1]) if h1 and h1[-1] is not None else None
         colors15 = histogram_colors(sqzmom_histogram(c15))
-        impulse30 = impulse_macd_direction(c30)
+        impulse1h = impulse_macd_direction(c1h)
         return symbol, {"reason":"ok", "c5":c5, "c15":c15, "c30":c30, "c1h":c1h,
                         "rsi_1h":rsi1h, "sqz5":detect_sqzmom_signal(c5),
                         "sqz15_color": colors15[-1] if colors15 else None,
-                        "macd_30m_direction": impulse30,
+                        "macd_1h_direction": impulse1h,
+                        "macd_15m_direction":impulse_macd_direction(c15) or "N/A",
                         "macd_5m_direction":impulse_macd_direction(c5) or "N/A"}
     except Exception as exc:
         LOG.warning("Market %s skipped: %s", symbol, exc)
@@ -1617,18 +2294,22 @@ def _has_live_pending_direction(pending15: dict[str, Any], pending_rsi: dict[str
 
 def _downstream_filters(bundle: dict[str, Any], direction: str) -> tuple[bool, dict[str, Any]]:
     """Re-run every post-5m filter; the initial 5m SQZMOM is deliberately excluded."""
-    c5, c15, c30 = bundle["c5"], bundle["c15"], bundle["c30"]
+    c5, c15, c1h = bundle["c5"], bundle["c15"], bundle["c1h"]
     a5s, a15s = adx_values(c5), adx_values(c15)
     a5 = a5s[-1] if a5s else None
     a15 = a15s[-1] if a15s else None
-    impulse = impulse_macd_direction(c30)
+    impulse = impulse_macd_direction(c1h)
     adx_ok = a5 is not None and a15 is not None and a5 > ADX_MINIMUM and a15 > ADX_MINIMUM
     macd_ok = impulse == direction
     exhaustion = exhaustion_blocks_signal(c15, direction)
     ok = adx_ok and macd_ok and not exhaustion
     return ok, {"adx_5m":round(a5,4) if a5 is not None else None,
+                "adx_blocked":not adx_ok, "impulse_1h_blocked":not macd_ok,
                 "adx_15m":round(a15,4) if a15 is not None else None,
-                "macd_30m_direction":impulse or "N/A", "exhaustion_blocked":exhaustion}
+                "macd_1h_direction":impulse or "N/A",
+                "macd_15m_direction":impulse_macd_direction(c15) or "N/A",
+                "exhaustion_blocked":exhaustion}
+
 
 
 def _rsi_is_fatigued(rsi: float | None, direction: str) -> bool:
@@ -1643,316 +2324,435 @@ def _next_report_number(scanner_state: dict[str, Any]) -> tuple[str, int]:
     return today, 1
 
 
-def _ordered_signals(items: list[dict[str, Any]], btc_direction: str | None) -> list[dict[str, Any]]:
-    return sort_signals(items, btc_direction or "N/A")
+def _ordered_signals(items: list[dict[str, Any]], btc_direction: str | None = None) -> list[dict[str, Any]]:
+    """Sort by each signal's own direction and movement; BTC is not a dependency."""
+    return sort_signals(items, "N/A")
 
 
-def run() -> int:
-    state = load_state()
-    scanner_state = state[STATE_KEY]
-    now_ms = int(time.time() * 1000)
-    cooldowns = _active_signal_cooldowns(scanner_state.get("signal_cooldowns_until", {}), now_ms)
-    pending15 = scanner_state.setdefault("pending_sqzmom15", {})
-    pending_rsi = scanner_state.setdefault("pending_rsi_fatigue", {})
-    pending_final = scanner_state.setdefault("pending_final_impulse5", {})
-    last_initial = scanner_state.setdefault("last_initial_sqzmom5_candle", {})
-
-    instruments = get_instruments()
-    tickers = get_tickers()
-    symbols = sorted({str(row.get("symbol", "")).upper() for row in instruments if row.get("symbol")})
-    btc_symbol = pick_btc_symbol(instruments)
-
-    bundles: dict[str, dict[str, Any]] = {}
-    errors = 0
-    with ThreadPoolExecutor(max_workers=WORKERS) as pool:
-        futures = {pool.submit(fetch_symbol_bundle, symbol): symbol for symbol in symbols}
-        for future in as_completed(futures):
-            symbol, data = future.result()
-            bundles[symbol] = data
-            if data.get("reason") == "fetch_or_analysis_error":
-                errors += 1
-
-    stale = [s for s,d in bundles.items() if d.get("reason") == "stale_candles"]
-    if stale:
-        LOG.warning("Skipping stale symbols individually: %s", ",".join(stale[:20]))
-
-    # 1) A 5m SQZMOM event is admitted only once per newly closed 5m candle.
-    for symbol, data in bundles.items():
-        if data.get("reason") != "ok":
-            continue
-        direction, pattern, last_color = data["sqz5"]
-        candle_time = int(data["c5"][-1].time)
-        previous_time = int(last_initial.get(symbol, 0) or 0)
-        if direction in ("BUY", "SELL") and candle_time > previous_time:
-            # Do not let a repeated same-direction 5m pattern reset an active
-            # pending basket's original expiry. A genuinely opposite event may
-            # supersede the older pending direction.
-            live_same_direction = _has_live_pending_direction(
-                pending15, pending_rsi, symbol, direction, now_ms
-            )
-            if not live_same_direction:
-                pending_rsi.pop(symbol, None)
-                pending15[symbol] = {"direction":direction, "created_at":now_ms,
-                                     "expires_at":now_ms + PENDING_15M_MS,
-                                     "initial_5m_candle_time":candle_time,
-                                     "sqzmom5_pattern":pattern, "sqzmom5_color":last_color}
-        last_initial[symbol] = candle_time
-
-    final_candidates: dict[str, dict[str, Any]] = {}
-
-    # 2) Pending 15m basket: only 15m SQZMOM color is rechecked for up to 30 minutes.
-    for symbol, entry in list(pending15.items()):
-        data = bundles.get(symbol)
-        if now_ms >= int(entry.get("expires_at", 0)):
-            pending15.pop(symbol, None)
-            continue
-        if not data or data.get("reason") != "ok":
-            continue
-        direction = entry.get("direction")
-        if not _sqzmom_15m_confirms(data.get("sqz15_color"), direction):
-            continue
-        pending15.pop(symbol, None)
-        passed, metrics = _downstream_filters(data, direction)
-        if not passed:
-            continue
-        if data.get("rsi_1h") is None or _rsi_is_fatigued(data.get("rsi_1h"), direction):
-            pending_rsi[symbol] = {"direction":direction, "created_at":now_ms,
-                                   "expires_at":now_ms + PENDING_RSI_MS,
-                                   "initial_5m_candle_time":entry.get("initial_5m_candle_time")}
-            continue
-        final_candidates[symbol] = {"symbol":symbol, "direction":direction, **metrics,
-            "rsi_1h":data.get("rsi_1h"), "change1h":change_1h(data["c15"]),
-            "change24h":ticker_change_24h(tickers.get(symbol)), "candle_time":entry.get("initial_5m_candle_time")}
-
-    # 3) Independent RSI-fatigue basket: max 60m; on release rerun all downstream filters,
-    #    but never repeat the already-consumed 5m or 15m SQZMOM stages.
-    for symbol, entry in list(pending_rsi.items()):
-        data = bundles.get(symbol)
-        if now_ms >= int(entry.get("expires_at", 0)):
-            pending_rsi.pop(symbol, None)
-            continue
-        if not data or data.get("reason") != "ok":
-            continue
-        direction = entry.get("direction")
-        if data.get("rsi_1h") is None or _rsi_is_fatigued(data.get("rsi_1h"), direction):
-            continue
-        # All post-initial filters are rechecked after RSI returns to the allowed zone.
-        if not _sqzmom_15m_confirms(data.get("sqz15_color"), direction):
-            pending_rsi.pop(symbol, None)
-            continue
-        passed, metrics = _downstream_filters(data, direction)
-        pending_rsi.pop(symbol, None)
-        if not passed:
-            continue
-        final_candidates[symbol] = {"symbol":symbol, "direction":direction, **metrics,
-            "rsi_1h":data.get("rsi_1h"), "change1h":change_1h(data["c15"]),
-            "change24h":ticker_change_24h(tickers.get(symbol)), "candle_time":entry.get("initial_5m_candle_time")}
-
-    # 4) Final independent basket: candidates that have passed every
-    #    earlier stage wait up to 60m for BOTH closed 5m and 1m Impulse MACD
-    #    directions to match. Earlier filters are not repeated during this wait.
-    for symbol, candidate in final_candidates.items():
-        existing = pending_final.get(symbol)
-        if isinstance(existing, dict) and existing.get("direction") == candidate.get("direction"):
-            # Preserve the original one-hour deadline; refresh display metadata only.
-            existing["candidate"] = candidate
-        else:
-            pending_final[symbol] = {
-                "direction": candidate["direction"],
-                "created_at": now_ms,
-                "expires_at": now_ms + PENDING_FINAL_IMPULSE_MS,
-                "ready": False,
-                "candidate": candidate,
-            }
-
-    final_candidates = {}
-    for symbol, entry in list(pending_final.items()):
-        if not isinstance(entry, dict):
-            pending_final.pop(symbol, None)
-            continue
-        try:
-            expires_at = int(entry.get("expires_at", 0) or 0)
-        except (TypeError, ValueError, OverflowError):
-            pending_final.pop(symbol, None)
-            continue
-        if now_ms >= expires_at:
-            pending_final.pop(symbol, None)
-            LOG.info("Final 5m+1m Impulse wait expired: %s %s", symbol, entry.get("direction"))
-            continue
-
-        direction = entry.get("direction")
-        if direction not in ("BUY", "SELL"):
-            pending_final.pop(symbol, None)
-            continue
-
-        # Revalidate both latest CLOSED timeframe directions on every scan,
-        # including delivery retries. Neither confirmation remains valid if
-        # either timeframe turns against the pending signal.
-        data = bundles.get(symbol)
-        if not data or data.get("reason") != "ok":
-            entry["ready"] = False
-            entry.pop("confirmed_at", None)
-            continue
-
-        try:
-            candles_1m = fetch_candles(symbol, "1m", INTERVAL_1M_MS)
-            if (len(candles_1m) < IMPULSE_LENGTH + IMPULSE_SIGNAL_LENGTH + 2
-                    or candle_is_stale(candles_1m[-1], INTERVAL_1M_MS)):
-                entry["ready"] = False
-                entry.pop("confirmed_at", None)
-                LOG.info("Final 1m Impulse data unavailable/stale: %s; keep waiting", symbol)
-                continue
-            impulse_1m_direction = impulse_macd_direction(candles_1m)
-        except Exception as exc:
-            entry["ready"] = False
-            entry.pop("confirmed_at", None)
-            LOG.warning("Final 1m Impulse check failed for %s; keep waiting: %s", symbol, exc)
-            continue
-
-        impulse_5m_direction = data.get("macd_5m_direction")
-        if impulse_5m_direction != direction or impulse_1m_direction != direction:
-            entry["ready"] = False
-            entry.pop("confirmed_at", None)
-            LOG.info("Final Impulse not aligned yet: %s signal=%s 5m=%s 1m=%s",
-                     symbol, direction, impulse_5m_direction or "N/A",
-                     impulse_1m_direction or "N/A")
-            continue
-
-        entry["ready"] = True
-        entry["confirmed_at"] = now_ms
-        LOG.info("Final 5m+1m Impulse confirmed: %s %s", symbol, direction)
-
-        candidate = entry.get("candidate")
-        if isinstance(candidate, dict):
-            final_candidates[symbol] = candidate
-
-    # 5) Final gate: BOTH BTC and each signal symbol's All Technical Ratings
-    #    must independently match the signal on all three closed timeframes.
-    final_signals = _filter_signals_by_cooldown(list(final_candidates.values()), cooldowns)
-    rating_symbols = [btc_symbol] + [item["symbol"] for item in final_signals]
-    ratings = fetch_technical_ratings(rating_symbols, bundles=bundles)
-    btc_ratings = ratings.get(btc_symbol, {})
-    aligned_signals: list[dict[str, Any]] = []
-    for item in final_signals:
-        symbol = str(item["symbol"]).upper()
-        direction = str(item["direction"]).upper()
-        symbol_ratings = ratings.get(symbol, {})
-        btc_conflicts = _ratings_conflict(direction, btc_ratings)
-        symbol_conflicts = _ratings_conflict(direction, symbol_ratings)
-        if btc_conflicts or symbol_conflicts:
-            LOG.info(
-                "Signal rejected by BTC/symbol Technical Ratings alignment: %s %s; "
-                "BTC conflicts=%s BTC ratings=%s; symbol conflicts=%s symbol ratings=%s",
-                symbol, direction, btc_conflicts,
-                "/".join(str(btc_ratings.get(tf, "N/A")) for tf in ("5m", "15m", "30m")),
-                symbol_conflicts,
-                "/".join(str(symbol_ratings.get(tf, "N/A")) for tf in ("5m", "15m", "30m")),
-            )
-            pending_final.pop(symbol, None)
-            continue
-        aligned_signals.append(item)
-    final_signals = aligned_signals
-
-    if not final_signals:
-        LOG.info("No final signals after Technical Ratings direction filter; Telegram report suppressed. pending15=%d pending_rsi=%d pending_impulse5=%d errors=%d",
-                 len(pending15), len(pending_rsi), len(pending_final), errors)
-        scanner_state["signal_cooldowns_until"] = cooldowns
-        scanner_state["pending_sqzmom15"] = pending15
-        scanner_state["pending_rsi_fatigue"] = pending_rsi
-        scanner_state["pending_final_impulse5"] = pending_final
-        scanner_state["last_initial_sqzmom5_candle"] = last_initial
-        save_state(state)
-        return 0
-    btc_data = bundles.get(btc_symbol)
-    if not btc_data or btc_data.get("reason") != "ok":
-        LOG.warning("BTC data unavailable: continuing all symbol signal processing without BTC priority")
-        btc_data = {"reason":"unavailable", "macd_30m_direction":None,
-                    "macd_5m_direction":"N/A", "rsi_1h":None,
-                    "sqz15_color":"N/A"}
-    btc_macd_direction = btc_data.get("macd_30m_direction")
-    ordered = _ordered_signals(final_signals, btc_macd_direction)
-    if not ordered:
-        LOG.info("No final signals; Telegram report suppressed. pending15=%d pending_rsi=%d pending_impulse5=%d errors=%d",
-                 len(pending15), len(pending_rsi), len(pending_final), errors)
-        scanner_state["signal_cooldowns_until"] = cooldowns
-        scanner_state["pending_sqzmom15"] = pending15
-        scanner_state["pending_rsi_fatigue"] = pending_rsi
-        scanner_state["pending_final_impulse5"] = pending_final
-        scanner_state["last_initial_sqzmom5_candle"] = last_initial
-        save_state(state)
-        return 0
-    # Higher-timeframe BTC Technical Ratings are report-only; the existing
-    # 5m/15m/30m signal gate remains unchanged.
-    btc_report_ratings = fetch_btc_reporting_technical_ratings(
-        btc_symbol, btc_data, ratings.get(btc_symbol, {})
-    )
-
-    # BTC reporting-only higher timeframe MACD and RSI warning.
-    btc_macd_by_tf = {"5m":btc_data.get("macd_5m_direction", "N/A"),
-                      "30m":btc_macd_direction or "N/A"}
-    if btc_data.get("reason") == "ok":
-        for tf, interval in (("1h",INTERVAL_1H_MS),("4h",4*60*60*1000),("1d",24*60*60*1000)):
-            try:
-                c = btc_data.get("c1h") if tf == "1h" else btc_data.get(f"c{tf}")
-                if c is None:
-                    c = fetch_candles(btc_symbol, tf, interval)
-                btc_macd_by_tf[tf] = impulse_macd_direction(c) or "N/A"
-            except Exception as exc:
-                LOG.warning("BTC %s MACD report value unavailable: %s", tf, exc)
-                btc_macd_by_tf[tf] = "N/A"
-    else:
-        btc_macd_by_tf.update({"1h":"N/A", "4h":"N/A", "1d":"N/A"})
-    btc_data.update({f"macd_{tf}_direction":value for tf,value in btc_macd_by_tf.items()})
-
-    report_date, report_number = _next_report_number(scanner_state)
-    message = build_report(report_number, btc_symbol, btc_data, ordered,
-                           btc_data.get("rsi_1h"), btc_report_ratings)
-
-    # BTC charts first when BTC data is available; then one chart per non-BTC signal.
-    # BTC remains informational/priority-only and cannot prevent other symbols from being scanned.
+def _weekly_change_pct(candles: list[Candle], current_price: Any) -> float | None:
+    """Current price versus the close seven daily candles before the latest close."""
+    if len(candles) < 8:
+        return None
+    recent = candles[-8:]
+    if any(recent[i].time - recent[i - 1].time != 24 * 60 * 60 * 1000
+           for i in range(1, len(recent))):
+        return None
     try:
-        with tempfile.TemporaryDirectory(prefix="scanner796_charts_") as chart_dir:
-            images: list[tuple[str,str]] = []
-            # Both BTC status charts are mandatory. In particular, never send a
-            # report that omits the always-required 50-candle BTC 30m + Impulse chart.
-            # Send that required chart first, followed by the BTC 1h RSI chart.
-            btc_pair = create_btc_chart_images(btc_symbol, chart_dir)
-            images.extend([
-                (btc_pair[0], "BTC | 30m | 50 closed candles + Impulse MACD"),
-                (btc_pair[1], "BTC | 1h | 50 closed candles + RSI"),
-            ])
-            for item in ordered:
-                if item["symbol"] == btc_symbol:
-                    # The BTC status chart above also represents a BTC final signal.
-                    continue
-                path = create_symbol_30m_chart(item["symbol"], chart_dir,
-                    f"{item['symbol'].replace('/','_')}_30m_impulse_macd.png")
-                images.append((path, f"{item['symbol']} | 30m | 50 closed candles + Impulse MACD"))
-            delivered = send_telegram_report_with_images(message, images)
+        price = float(current_price)
+        reference = float(recent[0].close)
+        if not math.isfinite(price) or not math.isfinite(reference) or price <= 0 or reference <= 0:
+            return None
+        return (price / reference - 1.0) * 100.0
+    except (TypeError, ValueError, OverflowError, ZeroDivisionError):
+        return None
+
+
+def _fetch_weekly_change(symbol: str, ticker: dict) -> tuple[str, float | None]:
+    try:
+        daily = fetch_candles(symbol, "1d", DAILY_INTERVAL_MS)
+        return symbol, _weekly_change_pct(daily, ticker.get("last") or ticker.get("markPrice"))
     except Exception as exc:
-        LOG.exception("Scanner 7.96 report/chart pipeline failed: %s", exc)
-        delivered = False
+        LOG.warning("Weekly change unavailable for %s: %s", symbol, exc)
+        return symbol, None
 
-    if delivered:
-        sent_at_ms = int(time.time() * 1000)
-        for item in ordered:
-            symbol = str(item["symbol"]).upper()
-            cooldowns[symbol] = sent_at_ms + SIGNAL_COOLDOWN_MS
-            pending_final.pop(symbol, None)
-        scanner_state["report_date_tehran"] = report_date
-        scanner_state["report_counter_tehran"] = report_number
-        LOG.info("REPORT_SENT number=%s date_tehran=%s signals=%d pending15=%d pending_rsi=%d errors=%d",
-                 report_number, report_date, len(ordered), len(pending15), len(pending_rsi), errors)
-    else:
-        LOG.warning("Report delivery incomplete; report counter and new cooldowns were not advanced")
 
-    scanner_state["signal_cooldowns_until"] = cooldowns
-    scanner_state["pending_sqzmom15"] = pending15
-    scanner_state["pending_rsi_fatigue"] = pending_rsi
-    scanner_state["pending_final_impulse5"] = pending_final
-    scanner_state["last_initial_sqzmom5_candle"] = last_initial
-    save_state(state)
-    return 0
+def _timeframe_efficiency_ratio(candles: list[Candle], length: int = DAILY_STRENGTH_LENGTH) -> float | None:
+    """Kaufman ER on the latest length closed price changes of any timeframe."""
+    if len(candles) < length + 1:
+        return None
+    recent = candles[-(length + 1):]
+    path = sum(abs(recent[i].close - recent[i - 1].close) for i in range(1, len(recent)))
+    if not math.isfinite(path) or path <= 0:
+        return 0.0 if path == 0 else None
+    net = abs(recent[-1].close - recent[0].close)
+    return max(0.0, min(1.0, net / path))
+
+
+def _daily_efficiency_ratio(candles: list[Candle], length: int = DAILY_STRENGTH_LENGTH) -> float | None:
+    """Kaufman ER on the latest length contiguous closed daily price changes."""
+    if len(candles) < length + 1:
+        return None
+    recent = candles[-(length + 1):]
+    if any(recent[i].time - recent[i - 1].time != DAILY_INTERVAL_MS for i in range(1, len(recent))):
+        return None
+    return _timeframe_efficiency_ratio(recent, length)
+
+
+def _daily_strength_score(adx_1d: float, er_1d: float) -> float:
+    """Equal-weight score: ADX (0-100) and Kaufman ER (0-1), both on 0-100 scale."""
+    adx_score = max(0.0, min(100.0, float(adx_1d)))
+    er_score = max(0.0, min(1.0, float(er_1d))) * 100.0
+    return (adx_score + er_score) / 2.0
+
+
+def _fetch_weekly_and_daily_strength(symbol: str, ticker: dict) -> tuple[str, float | None, dict[str, float] | None]:
+    """Fetch one daily history per contract for both weekly and daily-strength rankings."""
+    try:
+        daily = fetch_candles(symbol, "1d", DAILY_INTERVAL_MS)
+        weekly = _weekly_change_pct(daily, ticker.get("last") or ticker.get("markPrice"))
+        adx_series = adx_values(daily, DAILY_STRENGTH_LENGTH)
+        adx_1d = adx_series[-1] if adx_series else None
+        er_1d = _daily_efficiency_ratio(daily, DAILY_STRENGTH_LENGTH)
+        recent_adx = daily[-(2 * DAILY_STRENGTH_LENGTH):]
+        history_ok = (
+            len(recent_adx) == 2 * DAILY_STRENGTH_LENGTH
+            and all(recent_adx[i].time - recent_adx[i - 1].time == DAILY_INTERVAL_MS
+                    for i in range(1, len(recent_adx)))
+            and not candle_is_stale(daily[-1], DAILY_INTERVAL_MS)
+        )
+        metrics = None
+        if history_ok and adx_1d is not None and er_1d is not None:
+            metrics = {
+                "adx_1d": float(adx_1d),
+                "er_1d": float(er_1d),
+                "daily_score": _daily_strength_score(float(adx_1d), float(er_1d)),
+            }
+        return symbol, weekly, metrics
+    except Exception as exc:
+        LOG.warning("Daily ranking data unavailable for %s: %s", symbol, exc)
+        return symbol, None, None
+
+
+def build_weekly_mover_basket(instruments: list[dict], tickers: dict[str, dict],
+                              btc_symbol: str, excluded_symbols: set[str] | None = None,
+                              xaut_symbol: str = XAUT_SYMBOL) -> list[str]:
+    """Choose up to ten strongest positive and ten strongest negative 7-day movers.
+
+    One representative tradable contract is used per underlying currency pair;
+    BTC and XAUT are reserved as permanent independent scan symbols.
+    """
+    excluded_symbols = {str(x).upper() for x in (excluded_symbols or set())}
+    excluded_pairs: set[str] = set()
+    for instrument in instruments:
+        excluded_symbol = str(instrument.get("symbol", "")).upper()
+        if excluded_symbol not in excluded_symbols:
+            continue
+        excluded_ticker = tickers.get(excluded_symbol, {})
+        excluded_pair = str(excluded_ticker.get("pair") or instrument.get("pair") or "").upper()
+        excluded_base = excluded_pair.split(":", 1)[0].split("/", 1)[0]
+        if excluded_base:
+            excluded_pairs.add(excluded_base)
+    preferred: dict[str, tuple[tuple, str]] = {}
+    prefix_rank = {"PF": 0, "PI": 1, "FF": 2, "FI": 3}
+    for instrument in instruments:
+        symbol = str(instrument.get("symbol", "")).upper()
+        ticker = tickers.get(symbol)
+        if not symbol or not ticker or symbol in {btc_symbol, xaut_symbol}:
+            continue
+        pair = str(ticker.get("pair") or instrument.get("pair") or "").upper()
+        base = pair.split(":", 1)[0].split("/", 1)[0]
+        if not pair or base in ("XBT", "BTC", "XAUT") or base in excluded_pairs:
+            continue
+        tag_rank = 0 if str(ticker.get("tag", "")).lower() == "perpetual" else 1
+        prefix = symbol.split("_", 1)[0]
+        try:
+            maturity = int(instrument.get("maturityTime") or ticker.get("maturityTime") or 0)
+        except (TypeError, ValueError, OverflowError):
+            maturity = 0
+        rank = (tag_rank, prefix_rank.get(prefix, 9), maturity if maturity > 0 else 0, symbol)
+        current = preferred.get(pair)
+        if current is None or rank < current[0]:
+            preferred[pair] = (rank, symbol)
+
+    candidates = sorted(value[1] for value in preferred.values()
+                        if value[1] not in excluded_symbols)
+    if not candidates:
+        raise RuntimeError("No eligible non-BTC Kraken Futures contracts for weekly basket")
+
+    changes: dict[str, float] = {}
+    with ThreadPoolExecutor(max_workers=WORKERS) as pool:
+        futures = {
+            pool.submit(_fetch_weekly_change, symbol, tickers[symbol]): symbol
+            for symbol in candidates
+        }
+        for future in as_completed(futures):
+            symbol, change = future.result()
+            if change is not None:
+                changes[symbol] = change
+
+    positive = sorted(((s, v) for s, v in changes.items() if v > 0),
+                      key=lambda item: item[1], reverse=True)[:10]
+    negative = sorted(((s, v) for s, v in changes.items() if v < 0),
+                      key=lambda item: item[1])[:10]
+    # Before twenty eligible movers are available, return the partial basket rather
+    # than stopping the cycle. The caller scans these members and retries selection
+    # on the next cycle until ten gainers and ten losers are available.
+    selected = [symbol for symbol, _ in positive] + [symbol for symbol, _ in negative]
+    LOG.info("Weekly mover basket: gainers=%s losers=%s",
+             ",".join(f"{s}({v:+.2f}%)" for s, v in positive) or "none",
+             ",".join(f"{s}({v:+.2f}%)" for s, v in negative) or "none")
+    return selected
+
+
+def build_daily_mover_basket(
+    instruments: list[dict], tickers: dict[str, dict], btc_symbol: str,
+    excluded_symbols: set[str] | None = None, xaut_symbol: str = XAUT_SYMBOL,
+) -> tuple[list[str], dict[str, float]]:
+    """Select the five largest positive and five largest negative 24h movers."""
+    excluded_symbols = {str(x).upper() for x in (excluded_symbols or set())}
+    excluded_pairs: set[str] = set()
+    for instrument in instruments:
+        symbol = str(instrument.get("symbol", "")).upper()
+        if symbol not in excluded_symbols:
+            continue
+        ticker = tickers.get(symbol, {})
+        pair = str(ticker.get("pair") or instrument.get("pair") or "").upper()
+        base = pair.split(":", 1)[0].split("/", 1)[0]
+        if base:
+            excluded_pairs.add(base)
+    preferred: dict[str, tuple[tuple, str]] = {}
+    prefix_rank = {"PF": 0, "PI": 1, "FF": 2, "FI": 3}
+    for instrument in instruments:
+        symbol = str(instrument.get("symbol", "")).upper()
+        ticker = tickers.get(symbol)
+        if not symbol or not ticker or symbol in {btc_symbol, xaut_symbol}:
+            continue
+        pair = str(ticker.get("pair") or instrument.get("pair") or "").upper()
+        base = pair.split(":", 1)[0].split("/", 1)[0]
+        if not pair or base in ("XBT", "BTC", "XAUT") or base in excluded_pairs:
+            continue
+        tag_rank = 0 if str(ticker.get("tag", "")).lower() == "perpetual" else 1
+        prefix = symbol.split("_", 1)[0]
+        try:
+            maturity = int(instrument.get("maturityTime") or ticker.get("maturityTime") or 0)
+        except (TypeError, ValueError, OverflowError):
+            maturity = 0
+        rank = (tag_rank, prefix_rank.get(prefix, 9), maturity if maturity > 0 else 0, symbol)
+        current = preferred.get(pair)
+        if current is None or rank < current[0]:
+            preferred[pair] = (rank, symbol)
+    changes = {
+        symbol: change
+        for symbol in (value[1] for value in preferred.values())
+        if symbol not in excluded_symbols
+        and (change := ticker_change_24h(tickers.get(symbol))) is not None
+    }
+    positive = sorted(((s, v) for s, v in changes.items() if v > 0),
+                      key=lambda item: (-item[1], item[0]))[:5]
+    negative = sorted(((s, v) for s, v in changes.items() if v < 0),
+                      key=lambda item: (item[1], item[0]))[:5]
+    selected = [symbol for symbol, _ in positive] + [symbol for symbol, _ in negative]
+    LOG.info("Independent 24h mover basket: gainers=%s losers=%s",
+             ",".join(f"{s}({v:+.2f}%)" for s, v in positive) or "none",
+             ",".join(f"{s}({v:+.2f}%)" for s, v in negative) or "none")
+    return selected, changes
+
+
+def _get_or_build_hourly_mover_basket(
+    scanner_state: dict[str, Any], utc_hour_slot: str, build_basket,
+) -> tuple[list[str], dict[str, float], bool]:
+    """Lock the independent 24h top-mover basket per UTC hour; retry incomplete lists."""
+    excluded = {str(x).upper() for x in scanner_state.get("permanently_excluded_symbols", [])}
+    previous_basket = [str(x).upper() for x in scanner_state.get("daily_mover_basket", [])
+                       if isinstance(x, str) and str(x).upper() not in excluded]
+    previous_changes = scanner_state.get("daily_mover_changes", {})
+    if (scanner_state.get("daily_mover_basket_hour_utc") == utc_hour_slot
+            and scanner_state.get("daily_mover_basket_complete") is True
+            and len(previous_basket) == 10):
+        return previous_basket, previous_changes if isinstance(previous_changes, dict) else {}, True
+    try:
+        built, built_changes = build_basket()
+        # Rank once per UTC hour. Incomplete selections retry next scan cycle;
+        # complete selections remain locked until the next UTC hour.
+        basket = [str(x).upper() for x in built
+                  if str(x).strip() and str(x).upper() not in excluded][:10]
+        complete = len(basket) == 10
+        scanner_state["daily_mover_basket"] = basket
+        scanner_state["daily_mover_basket_complete"] = complete
+        scanner_state["daily_mover_basket_hour_utc"] = utc_hour_slot
+        scanner_state["daily_mover_changes"] = {
+            str(k).upper(): float(v) for k, v in (built_changes or {}).items() if v is not None
+        }
+        if not complete:
+            LOG.warning("24h mover basket incomplete (%d/10) for UTC hour %s; available symbols remain active and selection retries next cycle",
+                        len(basket), utc_hour_slot)
+        else:
+            LOG.info("24h mover basket locked for UTC hour %s: %s", utc_hour_slot, ",".join(basket))
+        return basket, scanner_state["daily_mover_changes"], complete
+    except Exception as exc:
+        # A transient ticker/instrument failure must not empty a working basket.
+        scanner_state["daily_mover_basket"] = previous_basket
+        scanner_state["daily_mover_basket_complete"] = len(previous_basket) == 10
+        LOG.warning("24h mover basket refresh failed; retaining previous members and retrying next cycle: %s", exc)
+        return previous_basket, previous_changes if isinstance(previous_changes, dict) else {}, len(previous_basket) == 10
+
+
+def _select_strength_basket(
+    weekly_basket: list[str], strength_metrics: dict[str, dict[str, float]], limit: int = 10,
+) -> list[str]:
+    """Select the top ADX+ER scores independently; overlap with weekly lists is allowed."""
+    ranked = (
+        (str(symbol).upper(), float(values["daily_score"]))
+        for symbol, values in strength_metrics.items()
+        if isinstance(values, dict) and values.get("daily_score") is not None
+        and math.isfinite(float(values["daily_score"]))
+    )
+    return [symbol for symbol, _ in sorted(ranked, key=lambda item: (-item[1], item[0]))[:limit]]
+
+
+def build_weekly_and_strength_baskets(
+    instruments: list[dict], tickers: dict[str, dict], btc_symbol: str,
+    excluded_symbols: set[str] | None = None, xaut_symbol: str = XAUT_SYMBOL,
+) -> tuple[list[str], list[str], dict[str, dict[str, float]]]:
+    """Build two independent daily lists from one closed-daily-candle fetch per contract."""
+    excluded_symbols = {str(x).upper() for x in (excluded_symbols or set())}
+    excluded_pairs: set[str] = set()
+    for instrument in instruments:
+        excluded_symbol = str(instrument.get("symbol", "")).upper()
+        if excluded_symbol not in excluded_symbols:
+            continue
+        excluded_ticker = tickers.get(excluded_symbol, {})
+        excluded_pair = str(excluded_ticker.get("pair") or instrument.get("pair") or "").upper()
+        excluded_base = excluded_pair.split(":", 1)[0].split("/", 1)[0]
+        if excluded_base:
+            excluded_pairs.add(excluded_base)
+
+    preferred: dict[str, tuple[tuple, str]] = {}
+    prefix_rank = {"PF": 0, "PI": 1, "FF": 2, "FI": 3}
+    for instrument in instruments:
+        symbol = str(instrument.get("symbol", "")).upper()
+        ticker = tickers.get(symbol)
+        if not symbol or not ticker or symbol in {btc_symbol, xaut_symbol}:
+            continue
+        pair = str(ticker.get("pair") or instrument.get("pair") or "").upper()
+        base = pair.split(":", 1)[0].split("/", 1)[0]
+        if not pair or base in ("XBT", "BTC", "XAUT") or base in excluded_pairs:
+            continue
+        tag_rank = 0 if str(ticker.get("tag", "")).lower() == "perpetual" else 1
+        prefix = symbol.split("_", 1)[0]
+        try:
+            maturity = int(instrument.get("maturityTime") or ticker.get("maturityTime") or 0)
+        except (TypeError, ValueError, OverflowError):
+            maturity = 0
+        rank = (tag_rank, prefix_rank.get(prefix, 9), maturity if maturity > 0 else 0, symbol)
+        current = preferred.get(pair)
+        if current is None or rank < current[0]:
+            preferred[pair] = (rank, symbol)
+
+    candidates = sorted(value[1] for value in preferred.values()
+                        if value[1] not in excluded_symbols)
+    if not candidates:
+        raise RuntimeError("No eligible non-BTC Kraken Futures contracts for independent daily baskets")
+
+    weekly_changes: dict[str, float] = {}
+    strength_metrics: dict[str, dict[str, float]] = {}
+    with ThreadPoolExecutor(max_workers=WORKERS) as pool:
+        futures = {
+            pool.submit(_fetch_weekly_and_daily_strength, symbol, tickers[symbol]): symbol
+            for symbol in candidates
+        }
+        for future in as_completed(futures):
+            symbol = futures[future]
+            try:
+                returned_symbol, weekly_change, metrics = future.result()
+                if weekly_change is not None:
+                    weekly_changes[returned_symbol] = weekly_change
+                if metrics is not None:
+                    strength_metrics[returned_symbol] = metrics
+            except Exception as exc:
+                LOG.warning("Daily basket candidate skipped independently: %s (%s)", symbol, exc)
+
+    positive = sorted(((s, v) for s, v in weekly_changes.items() if v > 0),
+                      key=lambda item: item[1], reverse=True)[:10]
+    negative = sorted(((s, v) for s, v in weekly_changes.items() if v < 0),
+                      key=lambda item: item[1])[:10]
+    weekly_basket = [symbol for symbol, _ in positive] + [symbol for symbol, _ in negative]
+    strength_basket = _select_strength_basket(weekly_basket, strength_metrics, limit=10)
+    LOG.info(
+        "Independent baskets: weekly gainers=%s losers=%s | daily ADX+ER top ten=%s",
+        ",".join(f"{s}({v:+.2f}%)" for s, v in positive) or "none",
+        ",".join(f"{s}({v:+.2f}%)" for s, v in negative) or "none",
+        ",".join(f"{s}(ADX={strength_metrics[s]['adx_1d']:.2f},ER={strength_metrics[s]['er_1d']:.3f},Score={strength_metrics[s]['daily_score']:.2f})"
+                 for s in strength_basket) or "none",
+    )
+    return weekly_basket, strength_basket, strength_metrics
+
+
+def _get_or_build_hourly_baskets(
+    scanner_state: dict[str, Any], utc_hour_slot: str, build_baskets,
+) -> tuple[list[str], list[str], bool, bool]:
+    """Build weekly and ADX+ER baskets once per UTC hour; retry incomplete lists each cycle."""
+    if scanner_state.get("basket_hour_utc") != utc_hour_slot:
+        scanner_state["basket_hour_utc"] = utc_hour_slot
+        scanner_state["daily_basket"] = []
+        scanner_state["daily_basket_complete"] = False
+        scanner_state["daily_trend_basket"] = []
+        scanner_state["daily_trend_basket_complete"] = False
+        scanner_state["daily_mover_basket"] = []
+        scanner_state["daily_mover_basket_complete"] = False
+        scanner_state["daily_mover_basket_hour_utc"] = None
+        scanner_state["daily_mover_changes"] = {}
+        scanner_state["daily_strength_metrics"] = {}
+        LOG.info("UTC hourly basket slot changed to %s; all independent baskets reset", utc_hour_slot)
+
+    # One-time migration: rebuild only the ADX+ER list under the independent
+    # selection rule; keep the already-locked weekly gainers/losers unchanged.
+    if scanner_state.get("daily_trend_basket_selection_version") != 3:
+        scanner_state["daily_trend_basket"] = []
+        scanner_state["daily_trend_basket_complete"] = False
+        scanner_state["daily_trend_basket_selection_version"] = 3
+
+    excluded = {str(x).upper() for x in scanner_state.get("permanently_excluded_symbols", [])}
+    weekly = [str(x).upper() for x in scanner_state.get("daily_basket", [])
+              if isinstance(x, str) and str(x).upper() not in excluded
+              and str(x).upper() not in {XAUT_SYMBOL, "PF_XBTUSD", "PF_BTCUSD"}]
+    trend = [str(x).upper() for x in scanner_state.get("daily_trend_basket", [])
+             if isinstance(x, str) and str(x).upper() not in excluded
+             and str(x).upper() not in {XAUT_SYMBOL, "PF_XBTUSD", "PF_BTCUSD"}]
+    weekly_complete = scanner_state.get("daily_basket_complete") is True and len(weekly) == 20 and len(set(weekly)) == 20
+    trend_complete = scanner_state.get("daily_trend_basket_complete") is True and len(trend) == 10 and len(set(trend)) == 10
+
+    if weekly_complete and trend_complete:
+        return weekly, trend, True, True
+
+    try:
+        built_weekly, built_trend, metrics = build_baskets()
+        if not weekly_complete:
+            weekly = list(dict.fromkeys(str(x).upper() for x in built_weekly
+                                        if str(x).strip() and str(x).upper() not in excluded))[:20]
+            weekly_complete = len(weekly) == 20
+            scanner_state["daily_basket"] = weekly
+            scanner_state["daily_basket_complete"] = weekly_complete
+        # The ADX+ER list is independent: weekly membership never removes or
+        # replaces a selected strength symbol. Only permanent user exclusions apply.
+        if not trend_complete:
+            trend = list(dict.fromkeys(str(x).upper() for x in built_trend
+                                       if str(x).strip() and str(x).upper() not in excluded))[:10]
+            trend_complete = len(trend) == 10
+            scanner_state["daily_trend_basket"] = trend
+            scanner_state["daily_trend_basket_complete"] = trend_complete
+        if isinstance(metrics, dict):
+            scanner_state["daily_strength_metrics"] = metrics
+        LOG.info(
+            "Independent UTC-hour baskets: weekly=%d/20 (%s), ADX+ER=%d/10 (%s); union=%d",
+            len(weekly), "locked" if weekly_complete else "retrying",
+            len(trend), "locked" if trend_complete else "retrying",
+            len(set(weekly) | set(trend)),
+        )
+    except Exception as exc:
+        LOG.warning("Independent basket refresh failed; retaining available members and retrying incomplete filter(s): %s", exc)
+        scanner_state["daily_basket"] = weekly
+        scanner_state["daily_trend_basket"] = trend
+    return weekly, trend, weekly_complete, trend_complete
+
+
+def _log_cycle_symbol_failures(failed: dict[str, str]) -> None:
+    """A failed member is skipped only in this cycle and retried in the next cycle."""
+    for symbol, reason in failed.items():
+        LOG.warning("Symbol skipped for this scan cycle only; it remains in today's basket and "
+                    "will be retried next cycle: %s (%s)", symbol, reason)
+
+
+def _should_send_report(final_signals: list[dict[str, Any]], initial_status_report_sent: bool,
+                        manual_report: bool = False) -> bool:
+    """Send every real signal report, the initial status, or an explicitly requested manual report."""
+    return bool(final_signals) or not initial_status_report_sent or manual_report
+
+
+def run(manual_report: bool = False) -> int:
+    """Scanner 3 uses its own dual-engine pipeline; 7.97 code is retained only as shared infrastructure."""
+    from scanner3_engine import run_scanner3
+    return run_scanner3(manual_report=manual_report)
 
 
 # ---------------------------------------------------------------------------
@@ -1983,6 +2783,9 @@ def _self_test() -> None:
     e2 = ema([float(value) for value in e1], 4)
     assert zlema(zsource, 4) == [2.0 * float(a) - float(b) for a, b in zip(e1, e2)]
     synthetic = [Candle(i * 1_800_000, 100+i, 102+i, 99+i, 101+i) for i in range(120)]
+    range_test = [Candle(i * INTERVAL_1H_MS, 100+math.sin(i*0.8), 101+math.sin(i*0.8), 99+math.sin(i*0.8), 100+math.sin(i*0.8), 100) for i in range(120)]
+    range_phase = analyze_hourly_market_phase(range_test)
+    assert range_phase["regime"] == "رنج" and range_phase["range_score"] >= 65
     md_series, signal_series = impulse_macd_series(synthetic)
     assert len(md_series) == len(synthetic) and len(signal_series) == len(synthetic)
     # LazyBear SMMA(34) warm-up is unavailable, not falsely painted as MD=0.
@@ -1996,19 +2799,61 @@ def _self_test() -> None:
     assert not _rsi_is_fatigued(70.0, "BUY")
     assert _rsi_is_fatigued(29.99, "SELL")
     assert not _rsi_is_fatigued(30.0, "SELL")
-    assert _ratings_conflict("BUY", {"5m":"BUY", "15m":"BUY", "30m":"BUY"}) == []
-    assert _ratings_conflict("BUY", {"5m":"BUY", "15m":"NEUTRAL", "30m":"BUY"}) == ["15m"]
-    assert _ratings_conflict("SELL", {"5m":"SELL", "15m":"SELL", "30m":"BUY"}) == ["30m"]
-    assert _ratings_conflict("BUY", {"5m":"BUY", "15m":"BUY", "30m":"N/A"}) == ["30m"]
-    assert _btc_ratings_consensus({"5m":"BUY","15m":"BUY","30m":"BUY"}) == "BUY"
-    assert _btc_ratings_consensus({"5m":"SELL","15m":"SELL","30m":"SELL"}) == "SELL"
-    assert _btc_ratings_consensus({"5m":"BUY","15m":"SELL","30m":"BUY"}) is None
-    assert _btc_ratings_consensus({"5m":"BUY","15m":"BUY","30m":"NEUTRAL"}) is None
-    assert _btc_ratings_consensus({"5m":"N/A","15m":"N/A","30m":"N/A"}) is None
+    assert _ratings_conflict("BUY", {"5m":"SELL", "15m":"BUY", "30m":"BUY", "1h":"BUY"}) == ["5m"]
+    assert _ratings_conflict("BUY", {"5m":"BUY", "15m":"BUY", "30m":"BUY", "1h":"SELL", "4h":"N/A", "1d":"NEUTRAL"}) == []
+    assert _ratings_conflict("BUY", {"5m":"SELL", "15m":"NEUTRAL", "30m":"BUY", "1h":"BUY"}) == ["5m", "15m"]
+    assert _ratings_conflict("SELL", {"5m":"BUY", "15m":"SELL", "30m":"SELL", "1h":"BUY"}) == ["5m"]
+    assert _ratings_conflict("BUY", {"5m":"SELL", "15m":"BUY", "30m":"BUY", "1h":"N/A"}) == ["5m"]
+    assert _btc_ratings_consensus({"5m":"SELL","15m":"BUY","30m":"BUY","1h":"BUY"}) == "BUY"
+    assert _btc_ratings_consensus({"5m":"BUY","15m":"SELL","30m":"SELL","1h":"SELL"}) == "SELL"
+    assert _btc_ratings_consensus({"5m":"SELL","15m":"BUY","30m":"SELL","1h":"BUY"}) is None
+    assert _btc_ratings_consensus({"5m":"BUY","15m":"BUY","30m":"BUY","1h":"NEUTRAL"}) is None
+    assert _btc_ratings_consensus({"5m":"N/A","15m":"N/A","30m":"N/A","1h":"N/A"}) is None
     test_rating_candles = [Candle(i*300000,100+i*0.1,102+i*0.1,99+i*0.1,101+i*0.1,10) for i in range(320)]
     assert calculate_technical_rating(test_rating_candles) in ("BUY","SELL","NEUTRAL")
     assert _rating_status(0.5) == "BUY" and _rating_status(0.1) == "NEUTRAL"
     assert _rating_status(-0.5) == "SELL" and _rating_status(-0.1) == "NEUTRAL"
+    assert _technical_rating_adx_value(25, 24, 30, 20) == 1.0
+    assert _technical_rating_adx_value(24, 25, 20, 30) == -1.0
+    assert _technical_rating_adx_value(25, 24, 20, 30) == 0.0
+    assert _should_send_report([], False) is True
+    assert _should_send_report([], True) is False
+    assert _should_send_report([], True, manual_report=True) is True
+    assert _should_send_report([{"symbol":"ETH","direction":"BUY"}], True, manual_report=True) is True
+    assert _should_send_report([{"symbol":"ETH","direction":"BUY"}], True) is True
+    er_test = [Candle(i * DAILY_INTERVAL_MS, 1.0, 1.0, 1.0, float(i + 1)) for i in range(15)]
+    assert abs(_daily_efficiency_ratio(er_test, 14) - 1.0) < 1e-12
+    assert _daily_strength_score(40.0, 0.8) == 60.0
+    assert _daily_strength_score(20.0, 0.2) == 20.0
+    independent_state = {}
+    weekly_test_basket = [f"PF_WEEK{i}USD" for i in range(20)]
+    trend_test_basket = [weekly_test_basket[0], *[f"PF_TREND{i}USD" for i in range(9)]]
+    weekly_result, trend_result, weekly_locked, trend_locked = _get_or_build_hourly_baskets(
+        independent_state, "2026-12-07T06:00Z",
+        lambda: (weekly_test_basket, trend_test_basket, {}),
+    )
+    assert weekly_locked and trend_locked
+    assert len(weekly_result) == 20 and len(trend_result) == 10
+    assert weekly_result[0] in trend_result
+    assert len(set(weekly_result) | set(trend_result)) == 29
+    overlap_metrics = {
+        weekly_test_basket[0]: {"daily_score": 100.0},
+        **{f"PF_NEXT{i}USD": {"daily_score": 90.0-i} for i in range(10)},
+    }
+    selected_strength = _select_strength_basket(weekly_test_basket, overlap_metrics)
+    assert selected_strength == [weekly_test_basket[0], *[f"PF_NEXT{i}USD" for i in range(9)]]
+    assert set(selected_strength).intersection(set(weekly_test_basket)) == {weekly_test_basket[0]}
+    frozen_weekly, frozen_trend, _, _ = _get_or_build_hourly_baskets(
+        independent_state, "2026-12-07T06:00Z",
+        lambda: (_ for _ in ()).throw(AssertionError("baskets rebuilt within the same UTC hour")),
+    )
+    assert frozen_weekly == weekly_test_basket and frozen_trend == trend_test_basket
+    next_hour_weekly, next_hour_trend, _, _ = _get_or_build_hourly_baskets(
+        independent_state, "2026-12-07T07:00Z",
+        lambda: (list(reversed(weekly_test_basket)), list(reversed(trend_test_basket)), {}),
+    )
+    assert next_hour_weekly == list(reversed(weekly_test_basket))
+    assert next_hour_trend == list(reversed(trend_test_basket))
     test_now = 1_000_000
     active = _active_signal_cooldowns({"BTC":test_now+SIGNAL_COOLDOWN_MS,"OLD":test_now},test_now)
     assert list(active) == ["BTC"]
@@ -2017,7 +2862,12 @@ def _self_test() -> None:
         {"symbol":"A","direction":"BUY","change24h":1.0},
         {"symbol":"B","direction":"SELL","change24h":-2.0},
     ], "SELL")
-    assert ordered_test[0]["direction"] == "SELL"
+    ordered_test_opposite_btc = _ordered_signals([
+        {"symbol":"A","direction":"BUY","change24h":1.0},
+        {"symbol":"B","direction":"SELL","change24h":-2.0},
+    ], "BUY")
+    assert ordered_test == ordered_test_opposite_btc
+    assert ordered_test[0]["direction"] == "BUY"
     # 15m confirmation and RSI baskets have separate state namespaces and expiries.
     st = {"pending_sqzmom15":{"ETH":{"expires_at":test_now+PENDING_15M_MS}},
           "pending_rsi_fatigue":{"BTC":{"expires_at":test_now+PENDING_RSI_MS}}}
@@ -2026,12 +2876,70 @@ def _self_test() -> None:
     st["pending_final_impulse5"] = {"ETH":{"direction":"BUY", "created_at":test_now,
         "expires_at":test_now+PENDING_FINAL_IMPULSE_MS, "ready":False}}
     assert st["pending_final_impulse5"]["ETH"]["expires_at"]-test_now == 60*60*1000
+    assert PENDING_TECHNICAL_RATINGS_MS == 30*60*1000
+    st["pending_technical_ratings"] = {"ETH":{"direction":"BUY","created_at":test_now,
+        "expires_at":test_now+PENDING_TECHNICAL_RATINGS_MS}}
+    assert st["pending_technical_ratings"]["ETH"]["expires_at"]-test_now == 30*60*1000
     assert impulse_direction_from_values([2.0,2.1,2.2],[1.0,1.1,1.2],100.0) == "BUY"
     assert impulse_direction_from_values([-2.0,-2.1,-2.2],[-1.0,-1.1,-1.2],100.0) == "SELL"
     assert impulse_macd_neutral_positions([0.0,2.0,3.0,0.0],[1.0,2.0,3.0,0.0]) == {
-        "md_zero":[0,3], "md_equals_signal":[1,2]}
+        "md_zero":[0,3], "md_equals_signal":[1,2,3]}
     assert impulse_direction_from_values([2.0,0.0,-2.0],[1.0,0.0,-1.0],100.0) == "SELL"
     assert impulse_macd_transition_markers([2.0,0.0,-2.0],[1.0,0.0,-1.0]) == [(2,"SELL")]
+    test_candles = [Candle(i*INTERVAL_1M_MS, 1, 1, 1, 1) for i in range(6)]
+    test_md = [2.0, 2.0, -2.0, 2.0, 2.0, 2.0]
+    test_signal = [1.0, 1.0, -1.0, 1.0, 1.0, 1.0]
+    # Final 1m gate colors ImpulseHisto = MD - Signal, not MD itself.
+    color_candles = [Candle(i * INTERVAL_1M_MS, 1, 1, 1, 1) for i in range(4)]
+    zero_signal = [0.0, 0.0, 0.0, 0.0]
+    assert _impulse_1m_histogram_color_confirmation_time(
+        color_candles, [-3.0, -2.0, -1.0, -0.5], zero_signal, "BUY",
+        2 * INTERVAL_1M_MS, 4 * INTERVAL_1M_MS,
+    ) == 4 * INTERVAL_1M_MS  # DARK_RED: rising below zero
+    assert _impulse_1m_histogram_color_confirmation_time(
+        color_candles, [-2.0, -1.0, 1.0, 2.0], zero_signal, "BUY",
+        2 * INTERVAL_1M_MS, 4 * INTERVAL_1M_MS,
+    ) == 4 * INTERVAL_1M_MS  # LIGHT_GREEN: rising above zero
+    assert _impulse_1m_histogram_color_confirmation_time(
+        color_candles, [3.0, 2.0, 1.0, 0.5], zero_signal, "SELL",
+        2 * INTERVAL_1M_MS, 4 * INTERVAL_1M_MS,
+    ) == 4 * INTERVAL_1M_MS  # DARK_GREEN: falling above zero
+    assert _impulse_1m_histogram_color_confirmation_time(
+        color_candles, [2.0, 1.0, -1.0, -2.0], zero_signal, "SELL",
+        2 * INTERVAL_1M_MS, 4 * INTERVAL_1M_MS,
+    ) == 4 * INTERVAL_1M_MS  # LIGHT_RED: falling below zero
+    # The signal line changes the actual ImpulseHisto color; never color MD alone.
+    assert _impulse_1m_histogram_color_confirmation_time(
+        color_candles, [3.0, 3.0, 3.0, 3.0], [1.0, 1.0, 1.0, 4.0], "SELL",
+        2 * INTERVAL_1M_MS, 4 * INTERVAL_1M_MS,
+    ) == 4 * INTERVAL_1M_MS  # ImpulseHisto: +2,+2,+2,-1 => LIGHT_RED
+    assert _impulse_1m_histogram_color_confirmation_time(
+        color_candles, [-3.0, -2.0, -1.0, -2.0], zero_signal, "BUY",
+        2 * INTERVAL_1M_MS, 4 * INTERVAL_1M_MS,
+    ) is None  # LIGHT_RED is not a BUY color
+    assert _impulse_1m_histogram_color_confirmation_time(
+        color_candles, [3.0, 2.0, 1.0, 2.0], zero_signal, "SELL",
+        2 * INTERVAL_1M_MS, 4 * INTERVAL_1M_MS,
+    ) is None  # LIGHT_GREEN is not a SELL color
+    assert _impulse_1m_histogram_color_confirmation_time(
+        color_candles, [-3.0, -2.0, -1.0, -0.5], zero_signal, "BUY",
+        4 * INTERVAL_1M_MS, 4 * INTERVAL_1M_MS,
+    ) is None  # pre-candidate bar is not eligible
+    # Pre-entry bars are ignored; aligned-first requires opposite then aligned.
+    assert _impulse_1m_reversal_confirmation_time(
+        test_candles, test_md, test_signal, "BUY",
+        INTERVAL_1M_MS, 6*INTERVAL_1M_MS,
+    ) == 4*INTERVAL_1M_MS
+    # Opposite-first confirms on the first subsequent aligned closed bar.
+    assert _impulse_1m_reversal_confirmation_time(
+        test_candles, test_md, test_signal, "BUY",
+        2*INTERVAL_1M_MS, 6*INTERVAL_1M_MS,
+    ) == 4*INTERVAL_1M_MS
+    # Without an opposite -> aligned sequence, there is no confirmation.
+    assert _impulse_1m_reversal_confirmation_time(
+        test_candles, test_md[:2], test_signal[:2], "BUY",
+        0, 2*INTERVAL_1M_MS,
+    ) is None
     # A same-direction live pending entry must retain its original expiry.
     assert _has_live_pending_direction(
         {"ETH":{"direction":"BUY","expires_at":test_now+PENDING_15M_MS}},
@@ -2044,14 +2952,126 @@ def _self_test() -> None:
         {}, "ETH", "BUY", test_now)
     today, number = _next_report_number({"report_date_tehran":"2000-01-01","report_counter_tehran":99})
     assert number == 1 and len(today) == 10
+
+    # Incomplete hourly baskets keep available symbols active and retry next cycle.
+    selected_test_basket = [f"PF_TEST{i}USD" for i in range(10)]
+    retry_state = {}
+    incomplete, _, _, _ = _get_or_build_hourly_baskets(
+        retry_state, "2026-12-06T08:00Z",
+        lambda: (selected_test_basket[:9], trend_test_basket[:9], {}),
+    )
+    assert len(incomplete) == 9
+    assert retry_state["daily_basket_complete"] is False
+    complete, _, _, _ = _get_or_build_hourly_baskets(
+        retry_state, "2026-12-06T08:00Z",
+        lambda: (selected_test_basket, trend_test_basket, {}),
+    )
+    assert complete == selected_test_basket
+    assert retry_state["basket_hour_utc"] == "2026-12-06T08:00Z"
+
+    # Independent 24h mover basket: five largest gainers followed by five largest losers.
+    mover_instruments = []
+    mover_tickers = {}
+    for i, change in enumerate((1, 2, 3, 4, 5, 6, -1, -2, -3, -4, -5, -6)):
+        symbol = f"PF_MOVE{i}USD"
+        pair = f"MOVE{i}/USD"
+        mover_instruments.append({"symbol": symbol, "pair": pair})
+        mover_tickers[symbol] = {"pair": pair, "tag": "perpetual", "change24h": change}
+    mover_basket, mover_changes = build_daily_mover_basket(
+        mover_instruments, mover_tickers, "PF_XBTUSD"
+    )
+    assert mover_basket == [
+        "PF_MOVE5USD", "PF_MOVE4USD", "PF_MOVE3USD", "PF_MOVE2USD", "PF_MOVE1USD",
+        "PF_MOVE11USD", "PF_MOVE10USD", "PF_MOVE9USD", "PF_MOVE8USD", "PF_MOVE7USD",
+    ]
+    assert len(mover_basket) == 10 and mover_changes["PF_MOVE5USD"] == 6.0
+
+    # Overlap with the other baskets is intentionally preserved as separate membership.
+    mover_state = {"daily_mover_basket": [], "daily_mover_basket_complete": False}
+    selected_movers, _, mover_ready = _get_or_build_hourly_mover_basket(
+        mover_state, "2026-12-07T06:00Z",
+        lambda: ([weekly_test_basket[0], *mover_basket[1:]], mover_changes),
+    )
+    assert mover_ready and selected_movers[0] == weekly_test_basket[0]
+    assert weekly_test_basket[0] in selected_movers
+
+    # A complete 24h mover basket stays fixed for the hour and refreshes next UTC hour.
+    refreshed_basket = ["PF_NEXT_GAIN1", "PF_NEXT_GAIN2", "PF_NEXT_GAIN3",
+                        "PF_NEXT_GAIN4", "PF_NEXT_GAIN5", "PF_NEXT_LOSS1",
+                        "PF_NEXT_LOSS2", "PF_NEXT_LOSS3", "PF_NEXT_LOSS4",
+                        "PF_NEXT_LOSS5"]
+    refreshed, _, refreshed_ready = _get_or_build_hourly_mover_basket(
+        mover_state, "2026-12-07T06:00Z",
+        lambda: (_ for _ in ()).throw(AssertionError("mover basket rebuilt within same UTC hour"))
+    )
+    assert refreshed_ready and refreshed == selected_movers
+    refreshed, _, refreshed_ready = _get_or_build_hourly_mover_basket(
+        mover_state, "2026-12-07T07:00Z", lambda: (refreshed_basket, {})
+    )
+    assert refreshed_ready and refreshed == refreshed_basket
+    assert mover_state["daily_mover_basket"] == refreshed_basket
+
     report = build_report(12,"PF_XBTUSD",{"macd_30m_direction":"BUY","rsi_1h":75,
         "macd_1d_direction":"BUY","macd_4h_direction":"BUY","macd_1h_direction":"BUY",
         "macd_5m_direction":"BUY", "sqz15_color":"DARK_RED"},[],75,
-        {"5m":"BUY","15m":"BUY","30m":"BUY","1h":"BUY","4h":"BUY","1d":"BUY"})
-    assert "Scanner 7.96" in report and "𝗡𝗢 𝗕𝗨𝗬" in report and "No final BUY/SELL signals" in report
+        {"5m":"BUY","15m":"BUY","30m":"BUY","1h":"BUY","4h":"BUY","1d":"BUY"},
+        daily_mover_basket=mover_basket,
+        daily_mover_changes=mover_changes)
+    assert "Scanner 7.97" in report and "𝗡𝗢 𝗕𝗨𝗬" in report and "No final BUY/SELL signals" in report
     assert "30m/15m/5m" not in report and "Impulse MACD (1d/4h/1h/30m/5m)" in report
-    assert "Technical Ratings (All) — 5m/15m/30m/1h/4h/1d: BUY/BUY/BUY/BUY/BUY/BUY" in report
-    print("Scanner 7.96 self-tests: OK")
+    assert "BTC Technical Ratings — 5m 🟢 | 15m 🟢 | 30m 🟢 | 1h 🟢 | 4h 🟢 | 1d 🟢" in report
+    assert "Weekly +5 (largest gainers):" not in report
+    assert "24h +6.00%" in report and "24h -6.00%" in report
+    assert "24H +5 — TOP DAILY GAINERS" in report
+    assert "24H -5 — TOP DAILY LOSERS" in report
+    hourly_test_report = build_report(
+        13, "PF_XBTUSD", {"macd_30m_direction":"N/A"}, [], None,
+        hourly_basket_metrics={
+            "PF_TEST1USD": {"adx": 31.25, "er": 72.5, "hourly_score": 51.875},
+            "PF_TEST2USD": {"adx": None, "er": None},
+        },
+        weekly_basket=["PF_TEST1USD"], strength_basket=["PF_TEST1USD"],
+        daily_mover_basket=["PF_TEST2USD"],
+    )
+    assert "HOURLY ADX+ER — ALL BASKET MEMBERS RANKED BY SCORE (INFO ONLY)" in hourly_test_report
+    assert "ADX 1h 31.25 | ER 1h 72.50% | ADX+ER score 51.88" in hourly_test_report
+    assert "ADX 1h N/A | ER 1h N/A" in hourly_test_report
+    assert report.index("DAILY ADX+ER — TOP 10 (INDEPENDENT)") < report.index("24H +5 — TOP DAILY GAINERS")
+    assert report.index("24H +5 — TOP DAILY GAINERS") < report.index("24H -5 — TOP DAILY LOSERS")
+    history_test = [{"symbol":"PF_TESTUSD", "direction":"BUY",
+                     "signal_time_ms":int(datetime(2026,12,9,8,15,tzinfo=timezone.utc).timestamp()*1000),
+                     "signal_price":0.00012345}]
+    history_text = _daily_signal_history_text(history_test, {"PF_TESTUSD":0.00023456})
+    assert "قیمت صدور: 0.00012345" in history_text
+    assert "قیمت فعلی: 0.00023456" in history_text
+    assert "PF_TESTUSD" in history_text and "11:45:00" in history_text
+    assert "🟢❌" not in history_text  # BUY moved in the favorable direction
+    adverse_buy_text = _daily_signal_history_text(
+        [{"symbol":"PF_BUYUSD","direction":"BUY","signal_time_ms":1796804100000,"signal_price":100.0}],
+        {"PF_BUYUSD":99.0},
+    )
+    adverse_sell_text = _daily_signal_history_text(
+        [{"symbol":"PF_SELLUSD","direction":"SELL","signal_time_ms":1796804100000,"signal_price":100.0}],
+        {"PF_SELLUSD":101.0},
+    )
+    assert "🟢❌" in adverse_buy_text
+    assert "🔴❌" in adverse_sell_text
+    report_signal_test = {"symbol":"PF_TESTUSD", "direction":"BUY",
+        "report_technical_ratings":{"5m":"BUY","15m":"BUY","30m":"BUY","1h":"SELL","4h":"NEUTRAL","1d":"N/A"},
+        "report_impulse_macd":{"5m":"BUY","15m":"SELL","30m":"BUY","1h":"BUY","4h":"SELL","1d":"N/A"},
+        "report_hourly_phase":{"regime":"روند صعودی","phase":"ابتدای روند","trend_score":72,"range_score":20,"macd_event":"تقاطع نزولی نزدیک سقف","detail":"هشدار برگشت/تضعیف صعود"}}
+    report_text = build_report(1, "PF_XBTUSD", {"reason":"unavailable"}, [report_signal_test], None,
+                               include_signal_technical_details=True)
+    assert "Technical Ratings (5m→1d)" in report_text and "1d: ⚪" in report_text
+    assert "Impulse MACD (5m→1d)" in report_text and "4h: 🔴" in report_text
+    assert "وضعیت حرکتی همین ارز (1H): جهت روند صعودی | مرحله: ابتدای روند" in report_text
+    assert "تقاطع نزولی نزدیک سقف" in report_text
+    manual_style_text = build_report(1, "PF_XBTUSD", {"reason":"unavailable"}, [report_signal_test], None,
+                                     include_signal_technical_details=False)
+    assert "Technical Ratings (5m→1d)" not in manual_style_text
+    assert "Impulse MACD (5m→1d)" not in manual_style_text
+    assert _format_price(0.000000123456) == "1.23456e-07"
+    print("Scanner 7.97 self-tests: OK")
 
 
 if __name__ == "__main__":
@@ -2059,7 +3079,7 @@ if __name__ == "__main__":
         _self_test()
     else:
         try:
-            sys.exit(run())
+            sys.exit(run(manual_report="--manual-report" in sys.argv))
         except Exception:
-            LOG.exception("Scanner 7.96 failed")
+            LOG.exception("Scanner 7.97 failed")
             sys.exit(1)

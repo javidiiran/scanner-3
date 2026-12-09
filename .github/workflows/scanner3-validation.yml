@@ -1,0 +1,42 @@
+name: Scanner 3 Validation
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "scanner.py"
+      - "scanner3_engine.py"
+      - "continuous_runner.py"
+      - ".github/workflows/scanner3-validation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install "matplotlib>=3.8.0"
+
+      - name: Compile Scanner 3 modules
+        run: python -m py_compile scanner.py scanner3_engine.py continuous_runner.py
+
+      - name: Test Scanner 3 weighted entry formula and engine
+        run: python -u scanner.py --self-test
+
+      - name: Test continuous runner
+        run: python -u continuous_runner.py --self-test

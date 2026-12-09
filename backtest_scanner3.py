@@ -264,7 +264,7 @@ def trade_outcome(candles5, signal_index, direction, atr_value=None):
         return None
     price_24h = candles5[directional_index].close
     directional_return_pct = ((price_24h / entry) - 1.0) * sign * 100.0
-    directional_aligned = "ALIGNED" if directional_return_pct > 0 else ("OPPOSITE" if directional_return_pct < 0 else "FLAT")
+    directional_aligned = "HIT_5PCT" if directional_return_pct >= 5.0 else ("OPPOSITE_5PCT" if directional_return_pct <= -5.0 else "BELOW_5PCT")
     return {"outcome": result, "realized_r": round(realized_r, 4),
             "mfe_r": round(mfe, 4), "mae_r": round(mae, 4),
             "entry_price": entry, "exit_price": exit_price, "exit_time_ms": exit_time,
@@ -273,12 +273,12 @@ def trade_outcome(candles5, signal_index, direction, atr_value=None):
 
 
 def directional_stats(rows):
-    eligible = [x for x in rows if x.get("directional_24h_result") in ("ALIGNED", "OPPOSITE", "FLAT")]
-    aligned = sum(x["directional_24h_result"] == "ALIGNED" for x in eligible)
-    opposite = sum(x["directional_24h_result"] == "OPPOSITE" for x in eligible)
-    flat = sum(x["directional_24h_result"] == "FLAT" for x in eligible)
-    return {"signals": len(eligible), "aligned": aligned, "opposite": opposite, "flat": flat,
-            "alignment_rate": round(aligned / len(eligible), 4) if eligible else None,
+    eligible = [x for x in rows if x.get("directional_24h_result") in ("HIT_5PCT", "OPPOSITE_5PCT", "BELOW_5PCT")]
+    hit = sum(x["directional_24h_result"] == "HIT_5PCT" for x in eligible)
+    opposite = sum(x["directional_24h_result"] == "OPPOSITE_5PCT" for x in eligible)
+    below = sum(x["directional_24h_result"] == "BELOW_5PCT" for x in eligible)
+    return {"signals": len(eligible), "hit_min_5pct": hit, "opposite_min_5pct": opposite,
+            "below_5pct": below, "success_rate": round(hit / len(eligible), 4) if eligible else None,
             "avg_directional_return_pct": round(sum(x["directional_24h_return_pct"] for x in eligible) / len(eligible), 4) if eligible else None}
 
 
@@ -500,12 +500,12 @@ def run(days=30, output="scanner3_backtest.json"):
     for key,label in (("engine_1","Engine 1"),("engine_2","Engine 2"),("combined","Combined")):
         x=report[key]
         md.append(f"| {label} | {x['signals']} | {x['resolved']} | {x['wins']} | {x['losses']} | {x['timeouts']} | {x['win_rate']} | {x['avg_r']} |")
-    md += ["","## 24-hour directional alignment (close vs entry)","",
-        "| Engine | Signals | Aligned | Opposite | Flat | Alignment | Avg signed return |",
+    md += ["","## 24-hour directional move (minimum 5%)","",
+        "| Engine | Signals | Hit >=5% | Opposite <=-5% | Below threshold | Success rate | Avg signed return |",
         "|---|---:|---:|---:|---:|---:|---:|"]
     for key,label in (("engine_1","Engine 1"),("engine_2","Engine 2"),("combined","Combined")):
         x=report["directional_24h"][key]
-        md.append(f"| {label} | {x['signals']} | {x['aligned']} | {x['opposite']} | {x['flat']} | {x['alignment_rate']} | {x['avg_directional_return_pct']}% |")
+        md.append(f"| {label} | {x['signals']} | {x['hit_min_5pct']} | {x['opposite_min_5pct']} | {x['below_5pct']} | {x['success_rate']} | {x['avg_directional_return_pct']}% |")
     md += ["","## SMC contribution","",
         "| Group | Signals | Resolved | Wins | Losses | Win rate | Avg R |",
         "|---|---:|---:|---:|---:|---:|---:|"]

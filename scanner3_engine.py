@@ -33,28 +33,25 @@ def _preferred_instruments(instruments, tickers, btc):
         if pair not in chosen or rank<chosen[pair][0]: chosen[pair]=(rank,sym)
     return sorted(v[1] for v in chosen.values())
 
-def _intraday_24h_impulse_quality(daily,h1,change_24h):
-    """Live rolling-24h participation score, compared with the prior 20 completed daily bars."""
+def _intraday_24h_impulse_quality(daily,h1,change_24h,h4=None):
+    """Score rolling 24h flow with 4h volume/structure confirmation and daily context."""
     base=_daily_impulse_quality(daily)
     try:
         change=float(change_24h)
-        if len(h1)<30 or abs(change)<2.0:
+        if len(h1)<30 or abs(change)<1.0:
             return base
         direction="BUY" if change>0 else "SELL"
         recent=h1[-24:]
-        if len(recent)<24 or h1[-25].close<=0:
-            return base
+        if len(recent)<24 or h1[-25].close<=0:return base
         volume_24h=sum(max(0.0,float(x.volume)) for x in recent)
         prior_daily_volumes=[max(0.0,float(x.volume)) for x in daily[-21:-1]]
         avg_daily_volume=sum(prior_daily_volumes)/len(prior_daily_volumes) if prior_daily_volumes else 0.0
         volume_ratio=volume_24h/avg_daily_volume if avg_daily_volume>0 else None
-        high_24h=max(float(x.high) for x in recent)
-        low_24h=min(float(x.low) for x in recent)
+        high_24h=max(float(x.high) for x in recent); low_24h=min(float(x.low) for x in recent)
         close=float(recent[-1].close)
         close_position=(close-low_24h)/(high_24h-low_24h) if high_24h>low_24h else 0.5
         directional_close=close_position if direction=="BUY" else 1.0-close_position
-        prior_high=max(float(x.high) for x in daily[-21:-1])
-        prior_low=min(float(x.low) for x in daily[-21:-1])
+        prior_high=max(float(x.high) for x in daily[-21:-1]); prior_low=min(float(x.low) for x in daily[-21:-1])
         structure_break=close>prior_high if direction=="BUY" else close<prior_low
         move_points=20 if abs(change)>=12 else 16 if abs(change)>=8 else 12 if abs(change)>=5 else 7
         volume_points=25 if volume_ratio is not None and volume_ratio>=3 else 20 if volume_ratio is not None and volume_ratio>=2 else 14 if volume_ratio is not None and volume_ratio>=1.5 else 7 if volume_ratio is not None and volume_ratio>=1.2 else 0
@@ -63,14 +60,50 @@ def _intraday_24h_impulse_quality(daily,h1,change_24h):
         adx_points=10 if base.get("adx_rising") else 5 if (base.get("adx_1d") or 0)>=22 else 0
         er_points=5 if base.get("er_rising") else 0
         ema_points=5 if base.get("ema20_aligned") and base.get("direction")==direction else 0
-        score=min(100.0,float(move_points+volume_points+close_points+structure_points+adx_points+er_points+ema_points))
-        return {**base,"score":score,"direction":direction,"change_1d":round(change,2),
+        base_score=float(move_points+volume_points+close_points+structure_points+adx_points+er_points+ema_points)
+        h4_details={"volume_ratio_4h":None,"adx_4h":None,"er_4h":None,
+                    "adx_4h_rising":False,"er_4h_rising":False,"structure_break_4h":False}
+        h4_points=0
+        if h4 and len(h4)>=30:
+            recent4=h4[-4:]; prior4=h4[-24:-4]
+            prior4_volume=sum(max(0.0,float(x.volume)) for x in prior4)
+            avg4_volume=(prior4_volume/5.0) if prior4_volume>0 else 0.0
+            current4_volume=sum(max(0.0,float(x.volume)) for x in recent4)
+            ratio4=current4_volume/avg4_volume if avg4_volume>0 else None
+            adx4=s.adx_values(h4,14); adx_now=float(adx4[-1]) if adx4 and adx4[-1] is not None else None
+            adx_prev=float(adx4[-4]) if adx4 and len(adx4)>=4 and adx4[-4] is not None else None
+            er_now=s._timeframe_efficiency_ratio(h4,14)
+            er_prev=s._timeframe_efficiency_ratio(h4[:-3],14)
+            adx_rising=adx_now is not None and adx_prev is not None and adx_now>adx_prev
+            er_rising=er_now is not None and er_prev is not None and er_now>er_prev
+            high4=max(float(x.high) for x in recent4); low4=min(float(x.low) for x in recent4)
+            close4=float(recent4[-1].close)
+            pos4=(close4-low4)/(high4-low4) if high4>low4 else 0.5
+            directional_pos=pos4 if direction=="BUY" else 1.0-pos4
+            prior_high4=max(float(x.high) for x in h4[-24:-4])
+            prior_low4=min(float(x.low) for x in h4[-24:-4])
+            structure4=close4>prior_high4 if direction=="BUY" else close4<prior_low4
+            range_now=sum(float(x.high)-float(x.low) for x in recent4)
+            range_base=sum(float(x.high)-float(x.low) for x in prior4)/5.0
+            range_expand=range_base>0 and range_now>=1.15*range_base
+            h4_points=(6 if ratio4 is not None and ratio4>=2.0 else 4 if ratio4 is not None and ratio4>=1.3 else 0)
+            h4_points+=(4 if adx_rising else 0)+(3 if er_rising else 0)
+            h4_points+=(3 if directional_pos>=0.75 else 1 if directional_pos>=0.60 else 0)
+            h4_points+=(2 if range_expand else 0)+(2 if structure4 else 0)
+            h4_details={"volume_ratio_4h":round(ratio4,2) if ratio4 is not None else None,
+                "adx_4h":round(adx_now,2) if adx_now is not None else None,
+                "er_4h":round(float(er_now),3) if er_now is not None else None,
+                "adx_4h_rising":adx_rising,"er_4h_rising":er_rising,
+                "structure_break_4h":structure4}
+        score=min(100.0,base_score*0.8+h4_points)
+        return {**base,"score":round(score,1),"direction":direction,"change_1d":round(change,2),
             "volume_ratio":round(volume_ratio,2) if volume_ratio is not None else None,
             "close_strength":round(directional_close,3),"structure_break":structure_break,
-            "score_parts":{"move":move_points,"volume":volume_points,"close":close_points,
-              "structure":structure_points,"adx":adx_points,"efficiency":er_points,"ema":ema_points},
-            "source":"rolling_24h_vs_20d_baseline"}
-    except (TypeError,ValueError,ZeroDivisionError):
+            "score_parts":{"move":move_points,"volume_24h":volume_points,"close":close_points,
+                "structure_1d":structure_points,"adx_1d":adx_points,"er_1d":er_points,
+                "ema_1d":ema_points,"higher_timeframe_4h":h4_points},
+            **h4_details,"source":"rolling_24h_plus_4h_daily_context"}
+    except (TypeError,ValueError,ZeroDivisionError,IndexError):
         return base
 
 
@@ -110,7 +143,8 @@ def build_baskets(instruments,tickers,btc,spot_instruments=None,spot_tickers=Non
         if change is not None and (abs(float(change))>=1.0 or setup.get("score",0)>=35):
             try:
                 if h1 is None: h1=s.fetch_candles(sym,"1h",60*60*1000)
-                setup=_intraday_24h_impulse_quality(daily,h1,change)
+                h4=s.fetch_candles(sym,"4h",4*60*60*1000)
+                setup=_intraday_24h_impulse_quality(daily,h1,change,h4)
             except Exception as exc:
                 LOG.debug("Rolling 24h impulse unavailable for %s: %s",sym,exc)
         if setup and setup.get("direction") in ("BUY","SELL"):
@@ -602,7 +636,7 @@ def run_scanner3(manual_report=False):
                 candidate["change24h"]=s.ticker_change_24h(all_tickers.get(sym))
                 candidate["change7d"]=None
                 final.append(candidate)
-        if sym in engine2_symbols and sym not in pending2_symbols:
+        if sym in engine2_symbols and sym not in engine1_symbols and sym not in pending2_symbols:
             discovery_context=st.get("scanner3_daily_discovery_metrics",{}).get(sym,{})
             candidate2,reason2,pending_template2=_engine_two(sym,bundle,discovery_context,asof_ms=now)
             if reason2=="one_minute_pending" and pending_template2:

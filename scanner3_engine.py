@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Scanner 3 independent basket and dual-signal engines."""
+"""Scanner 3: one shared signal core, two routes for selecting symbols."""
 from __future__ import annotations
 import logging, math, time
 from datetime import datetime, timezone
@@ -90,6 +90,12 @@ def build_baskets(instruments,tickers,btc,spot_instruments=None,spot_tickers=Non
         if len(daily)<35 or s.candle_is_stale(daily[-1],DAILY_MS):
             return sym,None,None,None
         change=s.ticker_change_24h(all_tickers.get(sym))
+        h1=None
+        if sym.startswith("SPOT:"):
+            # Spot ticker "o" is a UTC-day open; use closed 1h candles for rolling 24h.
+            h1=s.fetch_candles(sym,"1h",60*60*1000)
+            if len(h1)>=25 and h1[-25].close>0:
+                change=(float(h1[-1].close)/float(h1[-25].close)-1.0)*100.0
         if change is None and daily[-2].close>0:
             change=(float(daily[-1].close)/float(daily[-2].close)-1.0)*100.0
         adxs=s.adx_values(daily,s.DAILY_STRENGTH_LENGTH)
@@ -103,7 +109,7 @@ def build_baskets(instruments,tickers,btc,spot_instruments=None,spot_tickers=Non
         # Re-evaluate the rolling 24h participation before the daily candle closes.
         if change is not None and (abs(float(change))>=1.0 or setup.get("score",0)>=35):
             try:
-                h1=s.fetch_candles(sym,"1h",60*60*1000)
+                if h1 is None: h1=s.fetch_candles(sym,"1h",60*60*1000)
                 setup=_intraday_24h_impulse_quality(daily,h1,change)
             except Exception as exc:
                 LOG.debug("Rolling 24h impulse unavailable for %s: %s",sym,exc)

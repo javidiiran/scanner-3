@@ -659,12 +659,19 @@ def _check_pending_one_minute(template):
     try:
         hourly=s.fetch_candles(template["symbol"],"1h",60*60*1000)
         fifteen=s.fetch_candles(template["symbol"],"15m",15*60*1000)
-        start_gate,start_reason=_hourly_macd_smc_start(hourly,fifteen)
-        if not start_gate or start_gate.get("direction")!=template.get("direction"):
-            return {"_discard_pending":True,"_discard_reason":start_reason or "hourly_macd_smc_invalid"}
-        if start_gate.get("cross_time_ms")!=template.get("hourly_macd_cross_time_ms"):
-            return {"_discard_pending":True,"_discard_reason":"hourly_macd_cross_changed"}
-        q=_hourly_start_quality(hourly,template["direction"],bool(start_gate.get("ob_kind")) )
+        if template.get("setup_type")=="mid_trend_continuation":
+            five=s.fetch_candles(template["symbol"],"5m",5*60*1000)
+            continuation,continuation_reason=_continuation_pullback_setup(hourly,fifteen,five)
+            if not continuation or continuation.get("direction")!=template.get("direction"):
+                return {"_discard_pending":True,"_discard_reason":continuation_reason or "continuation_trend_invalid"}
+            q=_hourly_start_quality(hourly,template["direction"],True)
+        else:
+            start_gate,start_reason=_hourly_macd_smc_start(hourly,fifteen)
+            if not start_gate or start_gate.get("direction")!=template.get("direction"):
+                return {"_discard_pending":True,"_discard_reason":start_reason or "hourly_macd_smc_invalid"}
+            if start_gate.get("cross_time_ms")!=template.get("hourly_macd_cross_time_ms"):
+                return {"_discard_pending":True,"_discard_reason":"hourly_macd_cross_changed"}
+            q=_hourly_start_quality(hourly,template["direction"],bool(start_gate.get("ob_kind")))
         if q.get("score",0)<25 or _hourly_phase_blocks_signal(q.get("phase")):
             return {"_discard_pending":True,"_discard_reason":"hourly_trend_invalid"}
         candles=s.fetch_candles(template["symbol"],"1m",ONE_MIN_MS)

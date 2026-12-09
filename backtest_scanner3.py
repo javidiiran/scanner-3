@@ -397,8 +397,8 @@ def run(days=30, output="scanner3_backtest.json"):
                 return closed(key)
             s.fetch_candles = replay_fetch
             try:
-                candidate1, _ = engine._engine_one(symbol, bundle)
-                candidate2, _ = engine._engine_two(symbol, bundle, {}, asof_ms=asof)
+                candidate1, _, _ = engine._engine_one(symbol, bundle)
+                candidate2, _, _ = engine._engine_two(symbol, bundle, {}, asof_ms=asof)
             finally:
                 s.fetch_candles = original_fetch
 

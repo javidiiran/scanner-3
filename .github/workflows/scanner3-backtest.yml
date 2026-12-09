@@ -1,4 +1,4 @@
-name: Scanner 3 Historical Backtest
+name: Scanner 3 Historical Backtest # deterministic replay
 
 on:
   push:

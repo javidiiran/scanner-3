@@ -654,6 +654,7 @@ def run_scanner3(manual_report=False):
             "no_rest_compression":"نبود فشردگی/استراحت پیش از موج",
             "one_minute_pending":"در انتظار تأیید مکدی یک‌دقیقه (در چرخه‌های بعدی بازبینی می‌شود)",
             "hourly_range_or_exhaustion":"بازار یک‌ساعته رنج یا در مرحله انتهایی روند است",
+            "hourly_trend_gate":"روند ساعتی هم‌جهت/قدرتمند نیست یا بازار رنج/انتهایی است",
         }
         rejected=[]
         for key,value in sorted(counts.items()):

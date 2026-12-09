@@ -1006,8 +1006,8 @@ def build_report(report_number: int, btc_symbol: str, btc_data: dict[str, Any],
                  basket_hourly_phases: dict[str, dict[str, Any]] | None = None) -> str:
     """Build the Scanner 3 report using the inherited 7.97 Telegram presentation."""
     digits = str(report_number).translate(str.maketrans("0123456789", "𝟬𝟭𝟮𝟯𝟰𝟱𝟲𝟳𝟴𝟵"))
-    lines = [f"🔷 𝗥𝗘𝗣𝗢𝗥𝗧 #{digits} | Scanner 3 | Kraken Futures",
-             "Dual independent engines: general two-way scanner + daily-aligned trend-start hunter"]
+    lines = [f"🔷 𝗥𝗘𝗣𝗢𝗥𝗧 #{digits} | Scanner 3 | Kraken Spot + Futures",
+             "Two routes, one shared signal core: general baskets + large-move Spot/Futures discovery"]
     basket_hourly_phases = basket_hourly_phases or {}
     def market_info(symbol: str, phase_override: dict[str, Any] | None = None) -> str:
         phase = phase_override if isinstance(phase_override, dict) else basket_hourly_phases.get(str(symbol).upper(), {})

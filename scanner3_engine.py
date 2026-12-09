@@ -841,6 +841,21 @@ def run_scanner3(manual_report=False):
     if btcdata.get("reason")!="ok": btcdata={"reason":"unavailable","macd_30m_direction":"N/A","macd_5m_direction":"N/A","rsi_1h":None}
     btcdata["macd_30m_direction"]=s.impulse_macd_direction(btcdata.get("c30",[])) or "N/A" if btcdata.get("reason")=="ok" else "N/A"
     ordered=sorted(emitted,key=lambda x:(x["engine"],x["symbol"],x["direction"]))
+    mover_set={str(x).upper() for x in movers}
+    strength_set={str(x).upper() for x in trend}
+    discovery_set={str(x).upper() for x in engine2_symbols}
+    for item in ordered:
+        sym=str(item.get("symbol","")).upper()
+        if item.get("engine")=="ENGINE_2_LARGE_MOVE_DISCOVERY":
+            item["signal_basket_type"]="کشف حرکت بزرگ Spot+Futures"
+        else:
+            memberships=[]
+            if sym in mover_set: memberships.append("عمومی ۴۲")
+            if sym in strength_set: memberships.append("ADX+ER ۲۰")
+            if sym==str(btc).upper() or sym==str(s.XAUT_SYMBOL).upper():
+                memberships.append("پایش دائمی")
+            item["signal_basket_type"]=" + ".join(memberships) if memberships else "عمومی ۴۲"
+        item["signal_engine_type"]="ورود در میانه روند" if item.get("setup_type")=="mid_trend_continuation" else "ورود در ابتدای روند"
     for item in ordered:
         symbol_bundle=bundles.get(item["symbol"],{})
         try:

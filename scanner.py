@@ -3165,7 +3165,7 @@ def _self_test() -> None:
     assert "ADX 1h" not in hourly_test_report and "ER 1h" not in hourly_test_report
     assert "HOURLY TREND & STRENGTH — ALL SCANNED SYMBOLS" not in hourly_test_report
     assert "DAILY ADX+ER — TOP 20 (SAME GENERAL SIGNAL CORE)" in hourly_test_report
-    assert report.index("DAILY ADX+ER — TOP 20 (INDEPENDENT)") < report.index("24H +10 — TOP DAILY GAINERS")
+    assert report.index("DAILY ADX+ER — TOP 20 (SAME GENERAL SIGNAL CORE)") < report.index("24H +10 — TOP DAILY GAINERS")
     assert report.index("24H +10 — TOP DAILY GAINERS") < report.index("24H -10 — TOP DAILY LOSERS")
     no_empty_lists_report = build_report(
         14, "PF_XBTUSD", {"macd_30m_direction":"N/A"}, [], None,

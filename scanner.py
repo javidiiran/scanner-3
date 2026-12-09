@@ -946,7 +946,7 @@ def build_report(report_number: int, btc_symbol: str, btc_data: dict[str, Any],
     btc_has_final_signal = any(item.get("symbol") == btc_symbol for item in signals)
     btc_status = "FINAL SIGNAL" if btc_has_final_signal else "NO CONFIRMED SIGNAL"
     lines.extend(["", "━━ BTC STATUS ━━",
-                  f"BTC: {btc_symbol} | {btc_status} | SQZMOM 15m latest histogram color: {btc_data.get('sqz15_color','N/A')}",
+                  f"BTC: {btc_symbol} | {btc_status} | SQZMOM 15m latest histogram color: {btc_data.get('sqz15_color','N/A')}{market_info(btc_symbol)}",
                   f"BTC Impulse MACD 1h (status only): {btc_data.get('macd_1h_direction','N/A')}",
                   f"BTC Impulse MACD 30m (report-only): {btc_direction}",
                   f"BTC ADX 15m: {fmt_num(btc_data.get('adx_15m'))} | ER 15m: {fmt_num(btc_data.get('er_15m'))}",
@@ -964,7 +964,7 @@ def build_report(report_number: int, btc_symbol: str, btc_data: dict[str, Any],
     xaut_data = xaut_data or {}
     xaut_signal = any(str(item.get("symbol","")).upper() == xaut_symbol.upper() for item in signals)
     lines.extend(["", "━━ XAUT / GOLD STATUS ━━",
-                  f"XAUT: {xaut_symbol} | {'FINAL SIGNAL' if xaut_signal else 'MONITORED — NO CONFIRMED SIGNAL'}",
+                  f"XAUT: {xaut_symbol} | {'FINAL SIGNAL' if xaut_signal else 'MONITORED — NO CONFIRMED SIGNAL'}{market_info(xaut_symbol)}",
                   f"Impulse MACD 1h: {xaut_data.get('macd_1h_direction','N/A')} | RSI 1h: {fmt_num(xaut_data.get('rsi_1h'))}",
                   f"SQZMOM 15m color: {xaut_data.get('sqz15_color','N/A')}"])
     lines.extend(["", "━━ FINAL SIGNALS ━━"])

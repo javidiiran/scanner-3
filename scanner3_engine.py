@@ -203,9 +203,10 @@ def _engine_one(symbol,bundle):
     adx5=a5[-1] if a5 else None; adx15=a15[-1] if a15 else None
     er=s._timeframe_efficiency_ratio(c5,14)
     score=entry_score
-    return {"symbol":symbol,"direction":d5,"engine":"ENGINE_1_GENERAL",
+    return {"symbol":symbol,"direction":d15,"engine":"ENGINE_1_GENERAL",
         "signal_type":"general_breakout_or_continuation","score":round(score,1),"entry_score":entry_score,
-        "adx_5m":round(float(adx5),2),"adx_15m":round(float(adx15),2),
+        "adx_5m":round(float(adx5),2) if adx5 is not None else None,
+        "adx_15m":round(float(adx15),2) if adx15 is not None else None,
         "er_5m":round(float(er),3) if er is not None else None,
         "entry_checks":entry_checks,
         "change1h":s.change_1h(c15),"change24h":None,

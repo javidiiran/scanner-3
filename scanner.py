@@ -550,6 +550,30 @@ def impulse_macd_valid_positions(
     return valid
 
 
+def _impulse_1m_histogram_color_confirmation_time(
+    candles: list[Candle], md: list[float | None], signal: list[float | None],
+    direction: str, start_ms: int, end_ms: int,
+) -> int | None:
+    """Return first closed 1m bar with direction-confirming Impulse histogram color."""
+    if direction not in ("BUY", "SELL") or len(candles) != len(md) or len(md) != len(signal):
+        return None
+    previous_histogram = None
+    for i, candle in enumerate(candles):
+        if md[i] is None or signal[i] is None:
+            continue
+        histogram = float(md[i]) - float(signal[i])
+        close_time = int(candle.time) + INTERVAL_1M_MS
+        if previous_histogram is not None and start_ms < close_time <= end_ms:
+            rising = histogram > previous_histogram
+            falling = histogram < previous_histogram
+            if direction == "BUY" and rising and (histogram < 0.0 or histogram > 0.0):
+                return close_time
+            if direction == "SELL" and falling and (histogram > 0.0 or histogram < 0.0):
+                return close_time
+        previous_histogram = histogram
+    return None
+
+
 def _impulse_1m_reversal_confirmation_time(
     candles: list[Candle],
     md: list[float | None],

@@ -22,7 +22,7 @@ SESSION_SECONDS = SESSION_MINUTES * 60
 SCANNER_PATH = Path(__file__).resolve().with_name("scanner.py")
 CONTROL_PATH = Path(os.getenv("SCAN_CONTROL_PATH", Path(__file__).resolve().with_name("scan_control.json")))
 STATE_PATH = Path(os.getenv("STATE_PATH", Path(__file__).resolve().with_name("state.json")))
-STATE_KEY = "scanner3_independent_pending_baskets_v1"
+STATE_KEY = "scanner3_independent_dual_engine_v1"
 STATE_LOCK_PATH = STATE_PATH.with_suffix(".lock")
 
 logging.basicConfig(
@@ -80,7 +80,7 @@ class TelegramScanControl:
                 try:
                     state = json.loads(STATE_PATH.read_text(encoding="utf-8"))
                 except FileNotFoundError:
-                    state = {"schema_version": 797, STATE_KEY: {}}
+                    state = {"schema_version": 3, STATE_KEY: {}}
                 if not isinstance(state, dict):
                     raise RuntimeError("state.json must contain a JSON object")
                 data = state.setdefault(STATE_KEY, {})
@@ -88,33 +88,23 @@ class TelegramScanControl:
                 already = symbol in excluded
                 excluded.add(symbol)
                 data["permanently_excluded_symbols"] = sorted(excluded)
-                weekly_basket = [str(x).upper() for x in data.get("daily_basket", [])]
-                trend_basket = [str(x).upper() for x in data.get("daily_trend_basket", [])]
-                mover_basket = [str(x).upper() for x in data.get("daily_mover_basket", [])]
-                was_weekly = symbol in weekly_basket
-                was_trend = symbol in trend_basket
+                mover_basket = [str(x).upper() for x in data.get("scanner3_daily_mover_basket", [])]
+                strength_basket = [str(x).upper() for x in data.get("scanner3_strength_basket", [])]
                 was_mover = symbol in mover_basket
-                data["daily_basket"] = [x for x in weekly_basket if x != symbol]
-                data["daily_trend_basket"] = [x for x in trend_basket if x != symbol]
-                data["daily_mover_basket"] = [x for x in mover_basket if x != symbol]
-                daily_metrics = data.get("daily_strength_metrics")
-                if isinstance(daily_metrics, dict):
-                    daily_metrics.pop(symbol, None)
-                # Refill only the independent filter(s) from which this symbol was removed.
-                if was_weekly:
-                    data["daily_basket_complete"] = False
-                if was_trend:
-                    data["daily_trend_basket_complete"] = False
-                if was_mover:
-                    data["daily_mover_basket_complete"] = False
-                daily_mover_changes = data.get("daily_mover_changes")
-                if isinstance(daily_mover_changes, dict):
-                    daily_mover_changes.pop(symbol, None)
-                for key in ("pending_sqzmom15", "pending_rsi_fatigue", "pending_final_impulse5",
-                            "pending_final_impulse1m", "last_initial_sqzmom5_candle", "signal_cooldowns_until"):
+                was_strength = symbol in strength_basket
+                data["scanner3_daily_mover_basket"] = [x for x in mover_basket if x != symbol]
+                data["scanner3_strength_basket"] = [x for x in strength_basket if x != symbol]
+                data["scanner3_baskets_ready"] = False if (was_mover or was_strength) else data.get("scanner3_baskets_ready", False)
+                for key in ("scanner3_daily_changes", "scanner3_strength_metrics"):
                     bucket = data.get(key)
                     if isinstance(bucket, dict):
                         bucket.pop(symbol, None)
+                for key in ("engine_last_signal_ms",):
+                    bucket = data.get(key)
+                    if isinstance(bucket, dict):
+                        for signal_key in list(bucket):
+                            if signal_key.endswith(":" + symbol + ":BUY") or signal_key.endswith(":" + symbol + ":SELL"):
+                                bucket.pop(signal_key, None)
                 temporary = STATE_PATH.with_suffix(STATE_PATH.suffix + ".tmp")
                 temporary.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
                 temporary.replace(STATE_PATH)
@@ -225,60 +215,32 @@ class TelegramScanControl:
         else:
             checked_label = "هنوز چرخه‌ای ثبت نشده"
 
-        weekly = data.get("daily_basket", [])
-        trend = data.get("daily_trend_basket", [])
-        movers = data.get("daily_mover_basket", [])
-        weekly_n = len(weekly) if isinstance(weekly, list) else 0
-        trend_n = len(trend) if isinstance(trend, list) else 0
+        movers = data.get("scanner3_daily_mover_basket", [])
+        trend = data.get("scanner3_strength_basket", [])
         movers_n = len(movers) if isinstance(movers, list) else 0
-        unique_basket = len({
-            str(symbol).upper()
-            for basket in (weekly, trend, movers) if isinstance(basket, list)
-            for symbol in basket
-        })
-        complete = (
-            data.get("daily_basket_complete") is True
-            and data.get("daily_trend_basket_complete") is True
-            and data.get("daily_mover_basket_complete") is True
-        )
+        trend_n = len(trend) if isinstance(trend, list) else 0
+        unique_basket = len({str(x).upper() for x in (movers if isinstance(movers,list) else []) + (trend if isinstance(trend,list) else [])})
+        complete = data.get("scanner3_baskets_ready") is True
 
         if counts:
             pipeline = (
-                f"زمان آخرین چرخه: {checked_label}\n"
-                f"ارزهای اسکن‌شده: {count('symbols_scanned')} | خطای دریافت/تحلیل: {count('data_errors')}\n\n"
-                "نتیجه مراحل در آخرین چرخه (تعداد رخدادهای همین چرخه، نه مجموع روز):\n"
-                f"• رویداد اولیه SQZMOM پنج‌دقیقه: {count('sqzmom5_events')}\n"
-                f"• تأیید SQZMOM پانزده‌دقیقه: {count('sqzmom15_confirmed')} | هنوز تأیید نشده در این چرخه: {count('sqzmom15_rejected')}\n"
-                f"• رد به‌علت ADX: {count('adx_rejected')}\n"
-                f"• رد به‌علت Impulse یک‌ساعته: {count('impulse1h_rejected')}\n"
-                f"• رد به‌علت فرسودگی روند ۱۵دقیقه: {count('exhaustion_rejected')}\n"
-                f"• عبور از فیلترهای میانی: {count('downstream_passed')}\n"
-                f"• حذف دائمی به‌علت RSI یک‌ساعته: {count('rsi_rejected')}\n"
-                f"• انتظار/انقضای Impulse پانزده‌دقیقه: {count('final15_waiting')} / {count('final15_expired')}\n"
-                f"• عبور از Impulse پانزده‌دقیقه: {count('final_impulse_confirmed')}\n"
-                f"• مسدودشده با Cooldown: {count('cooldown_blocked')}\n"
-                f"• انتظار/انقضای Technical Ratings: {count('technical_rating_waiting')} / {count('technical_rating_expired')}\n"
-                f"• انتظار/تأیید Impulse یک‌دقیقه: {count('final1m_waiting')} / {count('final1m_confirmed')}\n\n"
-                "موارد در انتظار در پایان چرخه:\n"
-                f"• SQZMOM پانزده‌دقیقه: {count('pending_15m')}\n"
-                f"• Impulse پانزده‌دقیقه: {count('pending_final15')}\n"
-                f"• Technical Ratings: {count('pending_technical_ratings')}\n"
-                f"• Impulse یک‌دقیقه: {count('pending_final1m')}"
+                f"زمان آخرین چرخه: {checked_label}\\n"
+                f"نمادهای اسکن‌شده: {count('symbols_scanned')} | خطای داده: {count('data_errors')}\\n"
+                f"نامزدهای موتور عمومی: {count('engine1_candidates')} | سیگنال‌های موتور عمومی: {count('engine1_signals')}\\n"
+                f"نامزدهای Hunter روند: {count('engine2_candidates')} | سیگنال‌های Hunter روند: {count('engine2_signals')}\\n"
+                "جزئیات رد هر موتور بر اساس کلیدهای engine1_* و engine2_* در آمار چرخه ثبت شده است."
             )
         else:
             pipeline = "هنوز آمار هیچ چرخه اسکن معتبری در state.json ثبت نشده است."
 
         message = (
-            "🧰 گزارش عملکرد فیلترها — Scanner 3\n\n"
-            f"سبدها: هفتگی {weekly_n}/20 | ADX+ER {trend_n}/10 | تغییرات ۲۴ساعته {movers_n}/10\n"
-            f"تکمیل هر سه سبد: {'بله' if complete else 'خیر'} | اعضای یکتای سبدها: {unique_basket}\n"
-            f"BTC و XAUT نیز مستقل از سبدها اسکن می‌شوند.\n\n"
-            f"{pipeline}\n\n"
-            "ترتیب فیلترها: SQZMOM 5m → SQZMOM 15m → ADX 5m/15m → Impulse 1h "
-            "→ فرسودگی 15m → RSI 1h (حذف، بدون انتظار) → Impulse 15m "
-            "→ Technical Ratings 5m/15m/30m (حداکثر 30 دقیقه) "
-            "→ رنگ هیستوگرام Impulse 1m (بدون مهلت).\n"
-            "این گزارش آمار آخرین چرخه ثبت‌شده را نشان می‌دهد؛ شمارش‌ها تجمعی روزانه نیستند."
+            "🧰 گزارش عملکرد موتورهای Scanner 3\\n\\n"
+            f"سبد حرکت روزانه: {movers_n}/20 | سبد ADX+ER روزانه: {trend_n}/20\\n"
+            f"تکمیل سبدها: {'بله' if complete else 'خیر'} | اعضای یکتا: {unique_basket}\\n"
+            "BTC و XAUT مستقل از سبدها اسکن می‌شوند.\\n\\n"
+            f"{pipeline}\\n\\n"
+            "موتور ۱: شکار عمومی دوطرفه در تمام اعضای سبدها.\\n"
+            "موتور ۲: شروع موج یک‌ساعته هم‌جهت با روند روزانه و ورود ۵m/۱m؛ فقط سبد ADX+ER."
         )
         self._api("sendMessage", {
             "chat_id": self.chat_id,

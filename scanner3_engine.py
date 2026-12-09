@@ -83,7 +83,7 @@ def build_baskets(instruments,tickers,btc,spot_instruments=None,spot_tickers=Non
     discovery_candidates=sorted(set(futures_candidates)|{
         str(row.get("symbol")) for row in spot_instruments if row.get("symbol")
     })
-    daily_change={}; strength={}; daily_setups={}
+    daily_change={}; strength={}; daily_setups={}; discovery_metrics={}
 
     def one(sym):
         daily=s.fetch_candles(sym,"1d",DAILY_MS)
@@ -120,6 +120,7 @@ def build_baskets(instruments,tickers,btc,spot_instruments=None,spot_tickers=Non
                 sym,change,metrics,setup=future.result()
                 if change is not None: daily_change[sym]=change
                 if metrics and not sym.startswith("SPOT:"): strength[sym]=metrics
+                if metrics: discovery_metrics[sym]=metrics
                 # Early participation is enough to enter discovery; the common signal core
                 # applies the strict 1h/15m/5m/1m entry logic afterwards.
                 if setup and setup.get("score",0)>=55 and setup.get("direction") in ("BUY","SELL"):
@@ -141,7 +142,7 @@ def build_baskets(instruments,tickers,btc,spot_instruments=None,spot_tickers=Non
     impulse=sorted(daily_setups,key=lambda sym:(-float(daily_setups[sym].get("score",0)),sym))[:30]
     LOG.info("Scanner3 baskets UTC-hour: futures=%d, general=%d/42, ADX+ER=%d/20, Spot+Futures discovery=%d/30",
              len(futures_candidates),len(mover),len(trend),len(impulse))
-    return mover,trend,daily_change,strength,impulse
+    return mover,trend,daily_change,strength,impulse,discovery_metrics
 
 def _daily_impulse_quality(candles):
     """Compare the latest closed daily bar with prior days to detect ALLO-like inflow/outflow."""
@@ -526,11 +527,12 @@ def run_scanner3(manual_report=False):
     hour=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:00Z")
     if (st.get("scanner3_basket_hour_utc")!=hour or not st.get("scanner3_baskets_ready")
             or st.get("scanner3_daily_impulse_version") != 2):
-        movers,trend,changes,metrics,daily_impulse=build_baskets(
+        movers,trend,changes,metrics,daily_impulse,discovery_metrics=build_baskets(
             instruments,tickers,btc,spot_instruments=spot_instruments,spot_tickers=spot_tickers)
         st.update({"scanner3_basket_hour_utc":hour,"scanner3_daily_mover_basket":movers,
             "scanner3_strength_basket":trend,"scanner3_daily_changes":changes,
             "scanner3_strength_metrics":metrics,"scanner3_daily_impulse_basket":daily_impulse,
+            "scanner3_daily_discovery_metrics":discovery_metrics,
             "scanner3_daily_impulse_version":3,
             "scanner3_baskets_ready":len(movers)==42 and len(trend)==20})
     movers=list(st.get("scanner3_daily_mover_basket",[]))
@@ -683,6 +685,8 @@ def run_scanner3(manual_report=False):
                 f"| ADX/ER 1h: {item.get('adx_1h')} / {item.get('er_1h')} "
                 f"| جهت 4h/1d: {q.get('4h_direction','N/A')} / {q.get('1d_direction','N/A')} "
                 f"| ADX/ER 4h: {q.get('adx_4h','N/A')} / {q.get('er_4h','N/A')} "
+                f"| امتیاز کشف روزانه: {(item.get('higher_context') or {}).get('daily_impulse_score','N/A')} "
+                f"| جهت روزانه: {(item.get('higher_context') or {}).get('daily_impulse_direction','N/A')} "
                 f"| امتیاز ورود 15m/5m: {item.get('entry_score')} "
                 f"| قیمت ورود: {item.get('signal_price')}"
             )

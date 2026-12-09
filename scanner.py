@@ -1412,20 +1412,20 @@ def send_telegram(message: str, basket_symbols: list[str] | None = None) -> bool
     for index in range(0, len(delete_buttons), 2):
         keyboard.append(delete_buttons[index:index + 2])
     keyboard.append([
-        {"text": "▶ START SCAN", "callback_data": "scanner797_start"},
-        {"text": "■ STOP SCAN", "callback_data": "scanner797_stop"},
+        {"text": "▶ START SCAN", "callback_data": "scanner3_start"},
+        {"text": "■ STOP SCAN", "callback_data": "scanner3_stop"},
     ])
     keyboard.append([
-        {"text": "📋 MANUAL REPORT", "callback_data": "scanner797_manual_report"},
+        {"text": "📋 MANUAL REPORT", "callback_data": "scanner3_manual_report"},
     ])
     keyboard.append([
-        {"text": "🧰 FILTER REPORT", "callback_data": "scanner797_filter_report"},
+        {"text": "🧰 FILTER REPORT", "callback_data": "scanner3_filter_report"},
     ])
     reply_markup = {"inline_keyboard": keyboard}
     try:
         controls_payload = {
             "chat_id": chat_id,
-            "text": "🎛 کنترل‌های اسکنر ۷۹۷ | دکمه‌های گزارش زیر",
+            "text": "🎛 کنترل‌های اسکنر ۳ | دکمه‌های گزارش زیر",
             "disable_web_page_preview": True,
             "reply_markup": reply_markup,
         }

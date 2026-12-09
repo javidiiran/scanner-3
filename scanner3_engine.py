@@ -107,15 +107,17 @@ def _intraday_24h_impulse_quality(daily,h1,change_24h,h4=None):
         return base
 
 
-def build_baskets(instruments,tickers,btc,spot_instruments=None,spot_tickers=None):
+def build_baskets(instruments,tickers,btc,spot_instruments=None,spot_tickers=None,excluded_symbols=None):
     """Build the two original Futures baskets and a cross-market Spot+Futures large-move basket."""
-    futures_candidates=_preferred_instruments(instruments,tickers,btc)
+    excluded={str(x).upper() for x in (excluded_symbols or [])}
+    futures_candidates=[x for x in _preferred_instruments(instruments,tickers,btc) if x not in excluded]
     spot_instruments=spot_instruments or []
     spot_tickers=spot_tickers or {}
     all_tickers={**tickers,**spot_tickers}
     # Bound Spot OHLC traffic to the 250 most liquid USD-quoted pairs by 24h notional.
     spot_ranked=sorted(
-        (row for row in spot_instruments if row.get("symbol") in spot_tickers),
+        (row for row in spot_instruments if row.get("symbol") in spot_tickers
+         and str(row.get("symbol","")).upper() not in excluded),
         key=lambda row: float(spot_tickers[row["symbol"]].get("last") or 0.0)
                       * float(spot_tickers[row["symbol"]].get("volume24h") or 0.0),
         reverse=True,
@@ -567,6 +569,12 @@ def _engine_two(symbol,bundle,daily_metrics=None,asof_ms=None):
 def run_scanner3(manual_report=False):
     state=s.load_state()
     st=state[s.STATE_KEY]
+    # Old pending queues used the prior standard-MACD/ADX-direction route; do not emit them.
+    if st.get("scanner3_signal_architecture_version") != 2:
+        st["scanner3_engine1_pending_1m"]={}
+        st["scanner3_engine2_pending_1m"]={}
+        st.pop("scanner3_engine3_pending_1m",None)
+        st["scanner3_signal_architecture_version"]=2
     now=int(time.time()*1000)
     today=datetime.now(s.REPORT_TIMEZONE).date().isoformat()
     if st.get("daily_signal_history_date_tehran")!=today:
@@ -580,7 +588,8 @@ def run_scanner3(manual_report=False):
     if (st.get("scanner3_basket_hour_utc")!=hour or not st.get("scanner3_baskets_ready")
             or st.get("scanner3_daily_impulse_version") != 3):
         movers,trend,changes,metrics,daily_impulse,discovery_metrics=build_baskets(
-            instruments,tickers,btc,spot_instruments=spot_instruments,spot_tickers=spot_tickers)
+            instruments,tickers,btc,spot_instruments=spot_instruments,spot_tickers=spot_tickers,
+            excluded_symbols=st.get("permanently_excluded_symbols",[]))
         st.update({"scanner3_basket_hour_utc":hour,"scanner3_daily_mover_basket":movers,
             "scanner3_strength_basket":trend,"scanner3_daily_changes":changes,
             "scanner3_strength_metrics":metrics,"scanner3_daily_impulse_basket":daily_impulse,

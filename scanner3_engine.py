@@ -459,11 +459,13 @@ def run_scanner3(manual_report=False):
     try: btc=s.pick_btc_symbol(instruments)
     except Exception: btc="PF_XBTUSD"
     hour=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:00Z")
-    if st.get("scanner3_basket_hour_utc")!=hour or not st.get("scanner3_baskets_ready"):
+    if (st.get("scanner3_basket_hour_utc")!=hour or not st.get("scanner3_baskets_ready")
+            or st.get("scanner3_daily_impulse_version") != 1):
         movers,trend,changes,metrics,daily_impulse=build_baskets(instruments,tickers,btc)
         st.update({"scanner3_basket_hour_utc":hour,"scanner3_daily_mover_basket":movers,
             "scanner3_strength_basket":trend,"scanner3_daily_changes":changes,
             "scanner3_strength_metrics":metrics,"scanner3_daily_impulse_basket":daily_impulse,
+            "scanner3_daily_impulse_version":1,
             "scanner3_baskets_ready":len(movers)==20 and len(trend)==20})
     movers=list(st.get("scanner3_daily_mover_basket",[]))
     trend=list(st.get("scanner3_strength_basket",[]))

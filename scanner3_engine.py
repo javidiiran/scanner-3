@@ -38,7 +38,7 @@ def _intraday_24h_impulse_quality(daily,h1,change_24h):
     base=_daily_impulse_quality(daily)
     try:
         change=float(change_24h)
-        if len(h1)<30 or abs(change)<3.0:
+        if len(h1)<30 or abs(change)<2.0:
             return base
         direction="BUY" if change>0 else "SELL"
         recent=h1[-24:]
@@ -93,7 +93,7 @@ def build_baskets(instruments,tickers,btc):
         setup=_daily_impulse_quality(candles)
         # Catch a large flow event before the daily candle closes: use rolling 24h
         # ticker change and the last 24 closed 1h volumes versus the prior 20 daily bars.
-        if abs(float(ch))>=3.0 or setup.get("score",0)>=50:
+        if abs(float(ch))>=2.0 or setup.get("score",0)>=50:
             try:
                 h1=s.fetch_candles(sym,"1h",60*60*1000)
                 setup=_intraday_24h_impulse_quality(candles,h1,ch)

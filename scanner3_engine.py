@@ -273,6 +273,16 @@ def run_scanner3(manual_report=False):
             try: _,data=f.result()
             except Exception as exc: data={"reason":"fetch_or_analysis_error","error":str(exc)}
             bundles[sym]=data
+    basket_hourly_phases={}
+    for sym in symbols:
+        bundle=bundles.get(sym,{})
+        candles=bundle.get("c1h",[]) if bundle.get("reason")=="ok" else []
+        try:
+            phase=s.analyze_hourly_market_phase(candles) if candles else {"regime":"داده ناکافی","phase":"نامشخص","trend_score":None,"range_score":None,"macd_event":"N/A"}
+        except Exception as exc:
+            LOG.warning("Hourly phase unavailable for %s: %s",sym,exc)
+            phase={"regime":"داده ناکافی","phase":"نامشخص","trend_score":None,"range_score":None,"macd_event":"N/A"}
+        basket_hourly_phases[sym]=phase
     final=[]; reasons={}
     for sym in symbols:
         bundle=bundles.get(sym,{})
@@ -348,7 +358,8 @@ def run_scanner3(manual_report=False):
         weekly_basket=movers,strength_basket=trend,weekly_changes=changes,
         daily_strength_metrics=strength_metrics,daily_mover_basket=[],
         daily_mover_changes={},hourly_basket_metrics={},xaut_symbol=s.XAUT_SYMBOL,
-        xaut_data=bundles.get(s.XAUT_SYMBOL,{}),include_signal_technical_details=True)
+        xaut_data=bundles.get(s.XAUT_SYMBOL,{}),include_signal_technical_details=True,
+        basket_hourly_phases=basket_hourly_phases)
     message=message.replace("Scanner 7.97","Scanner 3")
     message=message.replace("WEEKLY +10","DAILY +10").replace("WEEKLY -10","DAILY -10")
     message+="\n\n🧭 موتور ۱: شکار عمومی دوطرفه | موتور ۲: شکار شروع روند چندروزه هم‌جهت با روزانه"

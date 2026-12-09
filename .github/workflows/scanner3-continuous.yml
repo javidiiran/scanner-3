@@ -48,6 +48,9 @@ jobs:
           pip install "matplotlib>=3.8.0"
           python -c "import matplotlib; print('Matplotlib version:', matplotlib.__version__)"
 
+      - name: Compile Scanner 3 modules
+        run: python -m py_compile scanner.py scanner3_engine.py continuous_runner.py
+
       - name: Test Scanner 3 engine
         run: python -u scanner.py --self-test
 

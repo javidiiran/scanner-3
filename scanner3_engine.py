@@ -670,7 +670,7 @@ def run_scanner3(manual_report=False):
             elif reason2:
                 reasons["engine2_"+reason2]=reasons.get("engine2_"+reason2,0)+1
             if candidate2:
-                candidate2["change24h"]=s.ticker_change_24h(all_tickers.get(sym))
+                candidate2["change24h"]=changes.get(sym)
                 candidate2["change7d"]=None
                 final.append(candidate2)
     # Deduplicate only within the same engine, symbol, direction and closed-candle timestamp.

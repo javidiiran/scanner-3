@@ -397,9 +397,10 @@ def _engine_one(symbol,bundle):
 
 
 def _hourly_phase_blocks_signal(phase):
-    return (not isinstance(phase,dict) or
-        (phase.get("regime")=="رنج" and float(phase.get("range_score") or 0)>=85) or
-        (phase.get("phase")=="انتهای روند / احتمال فرسودگی" and float(phase.get("trend_score") or 0)<35))
+    # A pending setup is dropped if the market later settles into a range;
+    # the initial trend-start gate remains deliberately more permissive.
+    return (not isinstance(phase,dict) or phase.get("regime")=="رنج"
+        or phase.get("phase")=="انتهای روند / احتمال فرسودگی")
 
 
 def _check_pending_one_minute(template):

@@ -937,7 +937,7 @@ def build_report(report_number: int, btc_symbol: str, btc_data: dict[str, Any],
                   include_signal_technical_details: bool = True) -> str:
     """Build the Scanner 3 report using the inherited 7.97 Telegram presentation."""
     digits = str(report_number).translate(str.maketrans("0123456789", "𝟬𝟭𝟮𝟯𝟰𝟱𝟲𝟳𝟴𝟵"))
-    lines = [f"🔷 𝗥𝗘𝗣𝗢𝗥𝗧 #{digits} | Scanner 7.97 | Kraken Futures",
+    lines = [f"🔷 𝗥𝗘𝗣𝗢𝗥𝗧 #{digits} | Scanner 3 | Kraken Futures",
              "Dual independent engines: general two-way scanner + daily-aligned trend-start hunter"]
     btc_direction = btc_data.get("macd_30m_direction") or "N/A"
     btc_has_final_signal = any(item.get("symbol") == btc_symbol for item in signals)

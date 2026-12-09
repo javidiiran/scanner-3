@@ -157,6 +157,10 @@ def build_baskets(instruments,tickers,btc,spot_instruments=None,spot_tickers=Non
         if setup and setup.get("direction") in ("BUY","SELL"):
             metrics.update({"daily_impulse_score":setup.get("score"),
                 "daily_impulse_direction":setup.get("direction"),"daily_impulse":setup,
+                "volume_ratio_4h":setup.get("volume_ratio_4h"),
+                "adx_4h":setup.get("adx_4h"),"er_4h":setup.get("er_4h"),
+                "adx_4h_rising":setup.get("adx_4h_rising"),
+                "er_4h_rising":setup.get("er_4h_rising"),
                 "market":"spot" if sym.startswith("SPOT:") else "futures"})
         return sym,float(change) if change is not None else None,metrics,setup
 

@@ -571,12 +571,19 @@ def _continuation_pullback_setup(c1h,c15,c5):
     candle_range=max(0.0,float(last.high)-float(last.low))
     close_pos=(float(last.close)-float(last.low))/candle_range if candle_range>0 else 0.5
     candle_ok=close_pos>=0.60 if direction=="BUY" else close_pos<=0.40
-    extension=abs(float(last.close)-float(ema20[-1]))/max(atr_now,1e-12)
-    # Weighted evidence; no single soft indicator (RSI/volume/SQZMOM) vetoes a valid turn.
+    ema20_5=s.ema([float(x.close) for x in c5],20)
+    atr5=s.atr_values(c5,14)
+    atr5_now=float(atr5[-1]) if atr5 and atr5[-1] is not None else 0.0
+    extension=abs(float(last.close)-float(ema20_5[-1]))/max(atr5_now,1e-12) if ema20_5[-1] is not None else 99.0
+    sqz=s.sqzmom_histogram(c5)
+    sqz_recovering=False
+    if len(sqz)>=2 and sqz[-1] is not None and sqz[-2] is not None:
+        sqz_recovering=(float(sqz[-1])>float(sqz[-2])) if direction=="BUY" else (float(sqz[-1])<float(sqz[-2]))
+    # Weighted evidence; SQZMOM is a bonus/confirmation, not a hard standalone veto.
     score=(25 if trend_ok else 0)+(10 if adx_now>=20 else 6)+(10 if er1>=0.25 else 5)
     score+=(15 if touched else 0)+(10 if momentum15 else 0)+(5 if rsi_recovery else 0)
-    score+=(15 if swept else 0)+(10 if turn5 else 0)+(5 if volume_ratio>=1.0 else 2 if volume_ratio>=0.75 else 0)
-    score+=(5 if candle_ok else 0)
+    score+=(15 if swept else 0)+(10 if turn5 else 0)+(5 if sqz_recovering else 0)
+    score+=(5 if volume_ratio>=1.0 else 2 if volume_ratio>=0.75 else 0)+(5 if candle_ok else 0)
     if not (swept and turn5 and candle_ok):
         return None,"continuation_5m_reversal_not_confirmed"
     if extension>1.8:
@@ -587,7 +594,7 @@ def _continuation_pullback_setup(c1h,c15,c5):
         "adx_1h":round(adx_now,2),"er_1h":round(float(er1),3),
         "volume_ratio_5m":round(volume_ratio,2),"liquidity_sweep":True,
         "impulse_15m_recovering":momentum15,"rsi_15m_recovering":rsi_recovery,
-        "impulse_5m_turn":turn5,"extension_atr":round(extension,2),
+        "impulse_5m_turn":turn5,"sqzmom_5m_recovering":sqz_recovering,"extension_atr":round(extension,2),
         "hourly_phase":phase},None
 
 

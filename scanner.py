@@ -1,4 +1,12 @@
-#!/usr/bin/env python3
+"""Scanner 3 — Kraken Futures dual-engine scanner.
+
+Engine 1 scans independent daily-mover and ADX+ER baskets in both directions.
+Engine 2 hunts daily-aligned multi-day trend starts after a fresh 1h wave/rest.
+Both engines use a weighted, closed-candle entry score: 15m trend context (45)
+and 5m timing/trigger (55), with a 70/100 minimum. Technical Rating is a
+small supporting bonus, never a mandatory gate. Engine 2 then uses 1m for
+final timing. BTC and XAUT remain permanently monitored. Report numbering
+uses Asia/Tehran.
 """Scanner 3 — independent Kraken Futures scanner.
 
 A closed 5m SQZMOM event enters an independent 30m pending basket for the
@@ -3106,7 +3114,18 @@ def _self_test() -> None:
     assert "Technical Ratings (5m→1d)" not in manual_style_text
     assert "Impulse MACD (5m→1d)" not in manual_style_text
     assert _format_price(0.000000123456) == "1.23456e-07"
-    print("Scanner 7.97 self-tests: OK")
+    # Scanner 3 weighted entry formula must not require 260 bars merely
+    # because the optional Technical Rating has a longer native warm-up.
+    import scanner3_engine as scanner3
+    entry_candles = []
+    for i in range(90):
+        close = 100.0 + i * 0.01 + math.sin(i * 0.35) * 0.015
+        entry_candles.append(Candle(i * 900000, close - 0.01, close + 0.08,
+                                    close - 0.08, close, 100.0))
+    entry_result, entry_reason = scanner3._entry_confirmation(entry_candles, "BUY", "15m")
+    assert entry_reason is None and entry_result["rating"] == "N/A"
+    assert 0 <= entry_result["score"] <= 45
+    print("Scanner 3 self-tests: OK")
 
 
 if __name__ == "__main__":

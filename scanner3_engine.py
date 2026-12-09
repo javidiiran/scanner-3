@@ -135,7 +135,8 @@ def _entry_confirmation(candles, direction, timeframe):
     # 5m is the trigger layer: MACD acceleration, RSI regime, participation,
     # candle close quality, and distance from value (EMA20/ATR).
     rating = s.calculate_technical_rating(candles) if len(candles) >= 260 else "N/A"
-    rating_points = 5 if rating == direction else 0
+    aligned_ratings = ("BUY", "STRONG_BUY") if direction == "BUY" else ("SELL", "STRONG_SELL")
+    rating_points = 5 if rating in aligned_ratings else 0
     rsi_now, rsi_prev = float(rsi[i]), float(rsi[i-1])
     adx_now = float(adx_values[i]) if adx_values and adx_values[i] is not None else 0.0
     dmi_bias = _directional_bias(candles, 14)

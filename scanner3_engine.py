@@ -470,6 +470,11 @@ def _hourly_macd_smc_start(c1h,c15):
             break
     if breakout_index is None:
         return None,"smc_15m_box_not_broken"
+    # Any later candle that trades back into the broken OB invalidates this setup,
+    # even if price subsequently closes outside the box again.
+    for later in c15[breakout_index+1:]:
+        if (direction=="BUY" and float(later.low)<=hi) or (direction=="SELL" and float(later.high)>=lo):
+            return None,"smc_15m_breakout_reentered"
     last_close=float(c15[-1].close)
     still_beyond=(last_close>hi) if direction=="BUY" else (last_close<lo)
     if not still_beyond:
@@ -599,6 +604,7 @@ def run_scanner3(manual_report=False):
     movers=list(st.get("scanner3_daily_mover_basket",[]))
     trend=list(st.get("scanner3_strength_basket",[]))
     daily_impulse=list(st.get("scanner3_daily_impulse_basket",[]))
+    changes=st.get("scanner3_daily_changes",{})
     engine1_symbols=sorted(set(movers)|set(trend)|{btc,s.XAUT_SYMBOL})
     engine2_symbols=sorted(set(daily_impulse))
     symbols=sorted(set(engine1_symbols)|set(engine2_symbols))
@@ -635,14 +641,13 @@ def run_scanner3(manual_report=False):
                 reasons[reject_key]=reasons.get(reject_key,0)+1
                 continue
             if candidate:
-                candidate["change24h"]=s.ticker_change_24h(all_tickers.get(candidate["symbol"]))
+                candidate["change24h"]=changes.get(candidate["symbol"])
                 candidate["change7d"]=None
                 final.append(candidate)
                 pending_confirmed.append((queue,pending_key))
     for queue,pending_key in pending_confirmed:
         queue.pop(pending_key,None)
     pending_symbols={str(item.get("symbol")) for item in pending.values()}
-    pending2_symbols={str(item.get("symbol")) for item in pending2.values()}
     pending2_symbols={str(item.get("symbol")) for item in pending2.values()}
     for sym in symbols:
         bundle=bundles.get(sym,{})
@@ -654,7 +659,7 @@ def run_scanner3(manual_report=False):
             elif reason:
                 reasons["engine1_"+reason]=reasons.get("engine1_"+reason,0)+1
             if candidate:
-                candidate["change24h"]=s.ticker_change_24h(all_tickers.get(sym))
+                candidate["change24h"]=changes.get(sym)
                 candidate["change7d"]=None
                 final.append(candidate)
         if sym in engine2_symbols and sym not in engine1_symbols and sym not in pending2_symbols:

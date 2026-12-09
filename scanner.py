@@ -927,7 +927,8 @@ def build_report(report_number: int, btc_symbol: str, btc_data: dict[str, Any],
                  hourly_basket_metrics: dict[str, dict[str, float | None]] | None = None,
                   xaut_symbol: str = XAUT_SYMBOL,
                   xaut_data: dict[str, Any] | None = None,
-                  include_signal_technical_details: bool = True) -> str:
+                  include_signal_technical_details: bool = True,
+                 basket_hourly_phases: dict[str, dict[str, Any]] | None = None) -> str:
     """Build the Scanner 3 report using the inherited 7.97 Telegram presentation."""
     digits = str(report_number).translate(str.maketrans("0123456789", "𝟬𝟭𝟮𝟯𝟰𝟱𝟲𝟳𝟴𝟵"))
     lines = [f"🔷 𝗥𝗘𝗣𝗢𝗥𝗧 #{digits} | Scanner 3 | Kraken Futures",
@@ -995,7 +996,7 @@ def build_report(report_number: int, btc_symbol: str, btc_data: dict[str, Any],
             phase = item.get("report_hourly_phase", {})
             if phase:
                 lines.append("   وضعیت حرکتی همین ارز (1H): جهت %s | مرحله: %s" % (phase.get("regime", "نامشخص"), phase.get("phase", "نامشخص")))
-                lines.append("   Trend %s/100 | Range %s/100 | MACD: %s | %s" % (phase.get("trend_score", "N/A"), phase.get("range_score", "N/A"), phase.get("macd_event", "نامشخص"), phase.get("detail", "")))
+                lines.append("   Trend %s/100 | Range %s/100 | MACD: %s" % (phase.get("trend_score", "N/A"), phase.get("range_score", "N/A"), phase.get("macd_event", "نامشخص")))
     weekly_basket = [str(x).upper() for x in (weekly_basket or [])]
     strength_basket = [str(x).upper() for x in (strength_basket or [])]
     weekly_changes = weekly_changes or {}
@@ -1056,6 +1057,18 @@ def build_report(report_number: int, btc_symbol: str, btc_data: dict[str, Any],
     for symbol in strength_basket[:20]:
         weekly_value = weekly_changes.get(symbol)
         strength_lines.append(basket_row(symbol, weekly_value))
+    basket_hourly_phases = basket_hourly_phases or {}
+    hourly_phase_lines = []
+    for symbol in sorted(set(weekly_basket) | set(strength_basket) | {str(btc_symbol).upper(), str(xaut_symbol).upper()}):
+        phase = basket_hourly_phases.get(symbol, {})
+        if not isinstance(phase, dict) or phase.get("regime") == "داده ناکافی":
+            hourly_phase_lines.append(f"⚪ {symbol} | داده یک‌ساعته ناکافی")
+            continue
+        hourly_phase_lines.append(
+            f"{symbol} | {phase.get('regime', 'نامشخص')} | {phase.get('phase', 'نامشخص')} | "
+            f"Trend {fmt_num(phase.get('trend_score'))}/100 | Range {fmt_num(phase.get('range_score'))}/100 | "
+            f"MACD: {phase.get('macd_event', 'نامشخص')}"
+        )
     basket_lines = [
         "", "━━ DAILY BASKETS ━━",
         "DAILY +10 — LARGEST GAINERS",
@@ -1074,6 +1087,9 @@ def build_report(report_number: int, btc_symbol: str, btc_data: dict[str, Any],
         "\n".join(daily_mover_row(symbol) for symbol in daily_mover_basket[10:20]) or "N/A",
         "",
         "BTC status charts first; XAUT monitored permanently; each signal has its own 1h Impulse MACD chart.",
+        "",
+        "━━ HOURLY TREND & STRENGTH — ALL SCANNED SYMBOLS ━━",
+        "\\n".join(hourly_phase_lines) if hourly_phase_lines else "N/A",
     ]
     # Keep the report title first, then show all basket lists in the requested
     # order, followed by the complete existing BTC/XAUT status and signal report.

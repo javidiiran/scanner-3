@@ -911,16 +911,16 @@ def build_report(report_number: int, btc_symbol: str, btc_data: dict[str, Any],
                   xaut_symbol: str = XAUT_SYMBOL,
                   xaut_data: dict[str, Any] | None = None,
                   include_signal_technical_details: bool = True) -> str:
-    """Build the complete 7.97 text report. Telegram supports emphasis, not font colors."""
+    """Build the Scanner 3 report using the inherited 7.97 Telegram presentation."""
     digits = str(report_number).translate(str.maketrans("0123456789", "𝟬𝟭𝟮𝟯𝟰𝟱𝟲𝟳𝟴𝟵"))
     lines = [f"🔷 𝗥𝗘𝗣𝗢𝗥𝗧 #{digits} | Scanner 7.97 | Kraken Futures",
-             "SQZMOM 5m → SQZMOM 15m → Impulse MACD 1h → final 1m histogram-color confirmation"]
+             "Dual independent engines: general two-way scanner + daily-aligned trend-start hunter"]
     btc_direction = btc_data.get("macd_30m_direction") or "N/A"
     btc_has_final_signal = any(item.get("symbol") == btc_symbol for item in signals)
     btc_status = "FINAL SIGNAL" if btc_has_final_signal else "NO CONFIRMED SIGNAL"
     lines.extend(["", "━━ BTC STATUS ━━",
                   f"BTC: {btc_symbol} | {btc_status} | SQZMOM 15m latest histogram color: {btc_data.get('sqz15_color','N/A')}",
-                  f"BTC Impulse MACD 1h (own signal filter): {btc_data.get('macd_1h_direction','N/A')}",
+                  f"BTC Impulse MACD 1h (status only): {btc_data.get('macd_1h_direction','N/A')}",
                   f"BTC Impulse MACD 30m (report-only): {btc_direction}",
                   f"BTC ADX 15m: {fmt_num(btc_data.get('adx_15m'))} | ER 15m: {fmt_num(btc_data.get('er_15m'))}",
                   f"RSI 1h: {btc_rsi:.2f}" if btc_rsi is not None else "RSI 1h: N/A"])
@@ -999,7 +999,7 @@ def build_report(report_number: int, btc_symbol: str, btc_data: dict[str, Any],
         prominent_symbol = symbol.translate(bold_symbol_table)
         return (
             f"{circle} {prominent_symbol} | "
-            f"7d {fmt_pct(weekly_value)} | "
+            f"24h {fmt_pct(weekly_value)} | "
             f"24h {fmt_pct(values.get('change24h'))} | "
             f"1h {fmt_pct(values.get('change1h'))} | "
             f"ADX 1d {fmt_num(values.get('adx_1d'))} | "
@@ -1025,7 +1025,7 @@ def build_report(report_number: int, btc_symbol: str, btc_data: dict[str, Any],
             f"Score {fmt_num(metrics.get('daily_score'))}"
         )
     strength_lines = []
-    for symbol in strength_basket[:10]:
+    for symbol in strength_basket[:20]:
         weekly_value = weekly_changes.get(symbol)
         strength_lines.append(basket_row(symbol, weekly_value))
     hourly_ranked = []
@@ -1053,23 +1053,23 @@ def build_report(report_number: int, btc_symbol: str, btc_data: dict[str, Any],
     ]
     basket_lines = [
         "", "━━ DAILY BASKETS ━━",
-        "WEEKLY +10 — LARGEST GAINERS",
+        "DAILY +10 — LARGEST GAINERS",
         fmt_weekly_list(positive),
         "",
-        "WEEKLY -10 — LARGEST LOSERS",
+        "DAILY -10 — LARGEST LOSERS",
         fmt_weekly_list(negative),
         "",
-        "DAILY ADX+ER — TOP 10 (INDEPENDENT)",
+        "DAILY ADX+ER — TOP 20 (INDEPENDENT)",
         "\n".join(strength_lines) if strength_lines else "N/A",
         "",
         "HOURLY ADX+ER — ALL BASKET MEMBERS RANKED BY SCORE (INFO ONLY)",
         "\n".join(hourly_metric_lines) if hourly_metric_lines else "N/A",
         "",
-        "24H +5 — TOP DAILY GAINERS",
-        "\n".join(daily_mover_row(symbol) for symbol in daily_mover_basket[:5]) or "N/A",
+        "24H +10 — TOP DAILY GAINERS",
+        "\n".join(daily_mover_row(symbol) for symbol in daily_mover_basket[:10]) or "N/A",
         "",
-        "24H -5 — TOP DAILY LOSERS",
-        "\n".join(daily_mover_row(symbol) for symbol in daily_mover_basket[5:10]) or "N/A",
+        "24H -10 — TOP DAILY LOSERS",
+        "\n".join(daily_mover_row(symbol) for symbol in daily_mover_basket[10:20]) or "N/A",
         "",
         "BTC status charts first; XAUT monitored permanently; each signal has its own 1h Impulse MACD chart.",
     ]

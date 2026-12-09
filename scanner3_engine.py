@@ -218,9 +218,14 @@ def run_scanner3(manual_report=False):
     btcdata["macd_30m_direction"]=s.impulse_macd_direction(btcdata.get("c30",[])) or "N/A" if btcdata.get("reason")=="ok" else "N/A"
     ordered=sorted(emitted,key=lambda x:(x["engine"],x["symbol"],x["direction"]))
     for item in ordered:
-        item["report_technical_ratings"]={}
-        item["report_impulse_macd"]={}
-        item["report_hourly_phase"]=s.analyze_hourly_market_phase(bundles.get(item["symbol"],{}).get("c1h",[]))
+        symbol_bundle=bundles.get(item["symbol"],{})
+        try:
+            item["report_technical_ratings"],item["report_impulse_macd"]=s.fetch_signal_reporting_indicators(item["symbol"],symbol_bundle)
+        except Exception as exc:
+            LOG.warning("Report indicators unavailable for %s: %s",item["symbol"],exc)
+            item["report_technical_ratings"]={tf:"N/A" for tf in ("5m","15m","30m","1h","4h","1d")}
+            item["report_impulse_macd"]={tf:"N/A" for tf in ("5m","15m","30m","1h","4h","1d")}
+        item["report_hourly_phase"]=s.analyze_hourly_market_phase(symbol_bundle.get("c1h",[]))
     ratings=s.fetch_technical_ratings([btc],bundles=bundles)
     btc_ratings=s.fetch_btc_reporting_technical_ratings(btc,btcdata,ratings.get(btc,{}))
     report_date,report_number=s._next_report_number(st)

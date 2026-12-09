@@ -193,25 +193,46 @@ def _entry_gate(bundle, direction):
     return True,checks,None,round(total,1)
 
 def _engine_one(symbol,bundle):
-    """General engine: both directions, early breakout/continuation/reversal candidates."""
+    """General engine: 1h regime/strength gate -> 15m/5m setup -> 1m final timing."""
     if bundle.get("reason")!="ok": return None,"bad_data"
-    c5,c15=bundle["c5"],bundle["c15"]
+    c5,c15,c1h=bundle["c5"],bundle["c15"],bundle["c1h"]
     d15=_direction(c15)
     if d15 not in ("BUY","SELL"): return None,"15m_direction"
+
+    # The 1h phase analysis is now a hard context gate, not report-only.
+    phase=s.analyze_hourly_market_phase(c1h)
+    expected_regime="روند صعودی" if d15=="BUY" else "روند نزولی"
+    try: trend_score=float(phase.get("trend_score"))
+    except (TypeError,ValueError): trend_score=0.0
+    if (phase.get("regime")!=expected_regime or trend_score<60
+            or float(phase.get("range_score") or 0)>=65
+            or phase.get("phase")=="انتهای روند / احتمال فرسودگی"):
+        return None,"hourly_trend_gate"
+
     entry_ok,entry_checks,entry_reason,entry_score=_entry_gate(bundle,d15)
     if not entry_ok: return None,"entry_"+entry_reason
+
+    # Final entry timing: latest closed 1m Impulse MACD must agree with the setup.
+    c1=s.fetch_candles(symbol,"1m",ONE_MIN_MS)
+    if len(c1)<45 or s.candle_is_stale(c1[-1],ONE_MIN_MS) or _direction(c1)!=d15:
+        return None,"one_minute_timing"
+
     a5=s.adx_values(c5); a15=s.adx_values(c15)
     adx5=a5[-1] if a5 else None; adx15=a15[-1] if a15 else None
     er=s._timeframe_efficiency_ratio(c5,14)
+    entry_checks["1m"]={"confirmed":True,"impulse_macd_direction":d15}
+    entry_checks["1h"]={"confirmed":True,"regime":phase.get("regime"),
+        "phase":phase.get("phase"),"trend_score":trend_score,
+        "range_score":phase.get("range_score")}
     score=entry_score
     return {"symbol":symbol,"direction":d15,"engine":"ENGINE_1_GENERAL",
-        "signal_type":"general_breakout_or_continuation","score":round(score,1),"entry_score":entry_score,
+        "signal_type":"hourly_aligned_breakout_or_continuation","score":round(score,1),"entry_score":entry_score,
         "adx_5m":round(float(adx5),2) if adx5 is not None else None,
         "adx_15m":round(float(adx15),2) if adx15 is not None else None,
         "er_5m":round(float(er),3) if er is not None else None,
-        "entry_checks":entry_checks,
+        "entry_checks":entry_checks,"hourly_phase":phase,
         "change1h":s.change_1h(c15),"change24h":None,
-        "signal_price":float(c5[-1].close),"confirmed_at":int(c5[-1].time)+s.SQZ_INTERVAL_MS},None
+        "signal_price":float(c1[-1].close),"confirmed_at":int(c1[-1].time)+ONE_MIN_MS},None
 
 def _engine_two(symbol,bundle,daily_metrics,asof_ms=None):
     """Trend hunter: daily dominant direction -> fresh 1h wave -> 5m/1m entry."""

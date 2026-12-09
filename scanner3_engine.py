@@ -353,8 +353,33 @@ def run_scanner3(manual_report=False):
     message=message.replace("WEEKLY +10","DAILY +10").replace("WEEKLY -10","DAILY -10")
     message+="\n\n🧭 موتور ۱: شکار عمومی دوطرفه | موتور ۲: شکار شروع روند چندروزه هم‌جهت با روزانه"
     message+=f"\nسبد حرکت روزانه: {len(movers)}/20 | سبد ADX+ER روزانه: {len(trend)}/20"
-    message+="\n\n📊 آمار موتورهای همین چرخه\n"+ "\n".join(f"{k}: {v}" for k,v in counts.items())
     if manual_report:
+        message+="\n\n📊 آمار چرخه و مراحل رد فیلترها\n"
+        summary_keys=("symbols_scanned","data_errors","engine1_candidates","engine2_candidates","engine1_signals","engine2_signals")
+        message+="\n".join(f"{k}: {counts.get(k,0)}" for k in summary_keys)
+        stage_labels={
+            "bad_data":"داده نامعتبر/ناقص",
+            "15m_direction":"جهت ایمپالس ۱۵ دقیقه",
+            "entry_15m_entry_history":"تاریخچه ورود ۱۵ دقیقه",
+            "entry_15m_indicator_warmup":"آماده‌نبودن اندیکاتور ۱۵ دقیقه",
+            "entry_5m_entry_history":"تاریخچه ورود ۵ دقیقه",
+            "entry_5m_indicator_warmup":"آماده‌نبودن اندیکاتور ۵ دقیقه",
+            "entry_score_below_70":"امتیاز ورود کمتر از ۷۰",
+            "entry_5m_overextended":"ورود بیش‌ازحد کشیده در ۵ دقیقه",
+            "daily_data":"داده روزانه ناکافی/قدیمی",
+            "daily_hourly_direction":"ناهم‌جهتی روزانه و ساعتی",
+            "hourly_strength":"قدرت ADX/ER ساعتی ناکافی",
+            "hourly_history":"تاریخچه ساعتی ناکافی",
+            "no_rest_compression":"نبود فشردگی/استراحت پیش از موج",
+            "one_minute_timing":"تأیید نشدن زمان‌بندی یک‌دقیقه",
+        }
+        rejected=[]
+        for key,value in sorted(counts.items()):
+            if key.startswith("engine1_") or key.startswith("engine2_"):
+                engine,stage=key.split("_",1)
+                engine_label="موتور ۱" if engine=="engine1" else "موتور ۲"
+                rejected.append(f"{engine_label} | {stage_labels.get(stage,stage.replace('_',' '))}: {value}")
+        message+="\n\nمراحل رد فیلترها (تعداد نماد):\n"+("\n".join(rejected) if rejected else "در این چرخه موردی رد نشده است.")
         prices={}
         syms=sorted({x["symbol"] for x in history})
         with ThreadPoolExecutor(max_workers=s.WORKERS) as pool:

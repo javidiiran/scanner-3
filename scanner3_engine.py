@@ -37,32 +37,106 @@ def build_baskets(instruments,tickers,btc):
     candidates=_preferred_instruments(instruments,tickers,btc)
     daily_change={}
     strength={}
+    daily_setups={}
     def one(sym):
         candles=s.fetch_candles(sym,"1d",DAILY_MS)
         if len(candles)<35 or s.candle_is_stale(candles[-1],DAILY_MS):
-            return sym,None,None
+            return sym,None,None,None
         ch=s.ticker_change_24h(tickers.get(sym))
         adxs=s.adx_values(candles,s.DAILY_STRENGTH_LENGTH)
         adx=adxs[-1] if adxs else None
         er=s._daily_efficiency_ratio(candles,s.DAILY_STRENGTH_LENGTH)
-        if ch is None or adx is None or er is None: return sym,ch,None
-        return sym,float(ch),{"adx_1d":float(adx),"er_1d":float(er),
+        if ch is None or adx is None or er is None: return sym,ch,None,None
+        metrics={"adx_1d":float(adx),"er_1d":float(er),
              "daily_score":s._daily_strength_score(float(adx),float(er))}
+        setup=_daily_impulse_quality(candles)
+        metrics.update({"daily_impulse_score":setup["score"],
+                        "daily_impulse_direction":setup["direction"],
+                        "daily_impulse":setup})
+        return sym,float(ch),metrics,setup
     with ThreadPoolExecutor(max_workers=s.WORKERS) as pool:
         futures=[pool.submit(one,x) for x in candidates]
         for f in as_completed(futures):
             try:
-                sym,ch,met=f.result()
+                sym,ch,met,setup=f.result()
                 if ch is not None: daily_change[sym]=ch
                 if met: strength[sym]=met
+                if setup and setup.get("score",0)>=65 and setup.get("direction") in ("BUY","SELL"):
+                    daily_setups[sym]=setup
             except Exception as exc: LOG.warning("Daily basket candidate failed: %s",exc)
     gainers=sorted(((k,v) for k,v in daily_change.items() if v>0),key=lambda x:(-x[1],x[0]))[:TOP_GAINERS]
     losers=sorted(((k,v) for k,v in daily_change.items() if v<0),key=lambda x:(x[1],x[0]))[:TOP_LOSERS]
     strength_rank=sorted(((k,v["daily_score"]) for k,v in strength.items()),key=lambda x:(-x[1],x[0]))[:TOP_STRENGTH]
     mover=[x[0] for x in gainers+losers]
     trend=[x[0] for x in strength_rank]
-    LOG.info("Scanner3 baskets built: daily movers %d/20, ADX+ER %d/20",len(mover),len(trend))
-    return mover,trend,daily_change,strength
+    impulse_buys=sorted(((k,v) for k,v in daily_setups.items() if v["direction"]=="BUY"),
+                        key=lambda x:(-x[1]["score"],x[0]))[:10]
+    impulse_sells=sorted(((k,v) for k,v in daily_setups.items() if v["direction"]=="SELL"),
+                         key=lambda x:(-x[1]["score"],x[0]))[:10]
+    impulse=[x[0] for x in impulse_buys+impulse_sells]
+    LOG.info("Scanner3 baskets built: daily movers %d/20, ADX+ER %d/20, daily impulse %d/20",
+             len(mover),len(trend),len(impulse))
+    return mover,trend,daily_change,strength,impulse
+
+def _daily_impulse_quality(candles):
+    """Compare the latest closed daily bar with prior days to detect ALLO-like inflow/outflow."""
+    unavailable={"score":0.0,"direction":None,"volume_ratio":None,"change_1d":None,
+                 "change_5d":None,"adx_rising":False,"er_rising":False,
+                 "structure_break":False,"close_strength":None}
+    if len(candles)<35:
+        return unavailable
+    closes=[float(x.close) for x in candles]
+    highs=[float(x.high) for x in candles]
+    lows=[float(x.low) for x in candles]
+    volumes=[max(0.0,float(x.volume)) for x in candles]
+    last=candles[-1]
+    prev=candles[-2]
+    if prev.close<=0 or closes[-6]<=0:
+        return unavailable
+    change_1d=(last.close/prev.close-1.0)*100.0
+    change_5d=(last.close/closes[-6]-1.0)*100.0
+    avg_volume=sum(volumes[-21:-1])/20.0
+    volume_ratio=volumes[-1]/avg_volume if avg_volume>0 else None
+    day_range=max(0.0,last.high-last.low)
+    close_strength=(last.close-last.low)/day_range if day_range>0 else 0.5
+    direction="BUY" if change_1d>0 else "SELL" if change_1d<0 else None
+    if direction is None:
+        return unavailable
+    directional_close=close_strength if direction=="BUY" else 1.0-close_strength
+    prior_high=max(highs[-21:-1])
+    prior_low=min(lows[-21:-1])
+    structure_break=last.close>prior_high if direction=="BUY" else last.close<prior_low
+    adx=s.adx_values(candles,14)
+    adx_now=float(adx[-1]) if adx and adx[-1] is not None else None
+    adx_prior=float(adx[-4]) if adx and len(adx)>=4 and adx[-4] is not None else None
+    er_now=s._daily_efficiency_ratio(candles,14)
+    er_prior=s._daily_efficiency_ratio(candles[:-3],14) if len(candles)>=18 else None
+    ema20=s.ema(closes,20)
+    ema_aligned=bool(ema20[-1] is not None and
+        ((last.close>ema20[-1] and ema20[-1]>ema20[-4]) if direction=="BUY"
+         else (last.close<ema20[-1] and ema20[-1]<ema20[-4])))
+    # Scores reward unusual participation, directional close, expansion and improving trend quality.
+    move_points=20 if abs(change_1d)>=12 else 16 if abs(change_1d)>=8 else 12 if abs(change_1d)>=5 else 7 if abs(change_1d)>=3 else 0
+    volume_points=25 if volume_ratio is not None and volume_ratio>=3.0 else 20 if volume_ratio is not None and volume_ratio>=2.0 else 14 if volume_ratio is not None and volume_ratio>=1.5 else 7 if volume_ratio is not None and volume_ratio>=1.2 else 0
+    close_points=15 if directional_close>=0.85 else 11 if directional_close>=0.70 else 6 if directional_close>=0.60 else 0
+    range_points=10 if day_range>0 and day_range>=1.5*(sum((x.high-x.low) for x in candles[-21:-1])/20.0) else 5 if day_range>0 and day_range>=1.2*(sum((x.high-x.low) for x in candles[-21:-1])/20.0) else 0
+    structure_points=15 if structure_break else 0
+    adx_rising=adx_now is not None and adx_prior is not None and adx_now>=18 and adx_now>adx_prior
+    adx_points=10 if adx_rising else 5 if adx_now is not None and adx_now>=22 else 0
+    er_rising=er_now is not None and er_prior is not None and er_now>er_prior
+    er_points=5 if er_rising else 0
+    ema_points=5 if ema_aligned else 0
+    score=float(move_points+volume_points+close_points+range_points+structure_points+adx_points+er_points+ema_points)
+    return {"score":min(100.0,score),"direction":direction,
+        "change_1d":round(change_1d,2),"change_5d":round(change_5d,2),
+        "volume_ratio":round(volume_ratio,2) if volume_ratio is not None else None,
+        "close_strength":round(directional_close,3),"structure_break":structure_break,
+        "adx_1d":round(adx_now,2) if adx_now is not None else None,
+        "adx_rising":adx_rising,"er_1d":round(er_now,3) if er_now is not None else None,
+        "er_rising":er_rising,"ema20_aligned":ema_aligned,
+        "score_parts":{"move":move_points,"volume":volume_points,"close":close_points,
+          "range":range_points,"structure":structure_points,"adx":adx_points,
+          "efficiency":er_points,"ema":ema_points}}
 
 def _direction(candles):
     if not candles or len(candles)<45: return None
@@ -254,35 +328,73 @@ def _check_pending_one_minute(template):
         return None
 
 def _engine_two(symbol,bundle,daily_metrics,asof_ms=None):
-    """Trend hunter: daily dominant direction -> fresh 1h wave -> 5m setup -> persistent 1m timing."""
+    """Daily impulse/continuation hunter; 1h is context, never the sole trend horizon."""
     if bundle.get("reason")!="ok": return None,"bad_data",None
     daily=s.fetch_candles(symbol,"1d",DAILY_MS)
-    if len(daily)<45 or s.candle_is_stale(daily[-1],DAILY_MS,now_ms=asof_ms): return None,"daily_data",None
-    daily_dir=_direction(daily)
-    h1=bundle["c1h"]; h1_dir=_direction(h1)
-    if daily_dir not in ("BUY","SELL") or h1_dir!=daily_dir: return None,"daily_hourly_direction",None
-    a1=s.adx_values(h1); adx1=a1[-1] if a1 else None
-    er1=s._timeframe_efficiency_ratio(h1,14)
-    if adx1 is None or adx1<20 or er1 is None or er1<0.30: return None,"hourly_strength",None
-    # Avoid late entries: require recent compression/rest before a fresh 1h expansion.
-    atr=s.atr_values(h1,14)
-    if len(h1)<30 or not atr or atr[-1] is None: return None,"hourly_history",None
-    recent_ranges=[x.high-x.low for x in h1[-8:-1]]
-    prior_ranges=[x.high-x.low for x in h1[-25:-8]]
-    if not prior_ranges or sum(recent_ranges)/len(recent_ranges)>sum(prior_ranges)/len(prior_ranges)*1.25:
-        return None,"no_rest_compression",None
-    entry_ok,entry_checks,entry_reason,entry_score=_entry_gate(bundle,daily_dir)
+    if len(daily)<45 or s.candle_is_stale(daily[-1],DAILY_MS,now_ms=asof_ms):
+        return None,"daily_data",None
+    setup=(daily_metrics or {}).get("daily_impulse") or _daily_impulse_quality(daily)
+    daily_dir=setup.get("direction")
+    adx_series=s.adx_values(daily,14)
+    adx1d=adx_series[-1] if adx_series and adx_series[-1] is not None else None
+    er1d=s._daily_efficiency_ratio(daily,14)
+    daily_score=float((daily_metrics or {}).get("daily_score") or
+                     (s._daily_strength_score(adx1d,er1d) if adx1d is not None and er1d is not None else 0.0))
+    impulse_score=float(setup.get("score") or 0.0)
+    # Either an unusually strong one-day participation event (ALLO-like),
+    # or an established multi-day ADX+ER trend can activate this engine.
+    impulse_active=daily_dir in ("BUY","SELL") and impulse_score>=65
+    trend_dir=_direction(daily)
+    continuation_active=(trend_dir in ("BUY","SELL") and adx1d is not None and adx1d>=20
+                         and er1d is not None and er1d>=0.35 and daily_score>=45)
+    if impulse_active:
+        direction=daily_dir
+        setup_type="daily_inflow_outflow_impulse"
+    elif continuation_active:
+        direction=trend_dir
+        setup_type="multi_day_trend_continuation"
+    else:
+        return None,"daily_trend_quality",None
+    if continuation_active and direction!=daily_dir and impulse_active:
+        return None,"daily_direction_conflict",None
+
+    # 4h confirms the larger structure; 1h may be in a pullback and is not a mandatory direction gate.
+    h4=s.fetch_candles(symbol,"4h",4*60*60*1000)
+    if len(h4)<60 or s.candle_is_stale(h4[-1],4*60*60*1000,now_ms=asof_ms):
+        return None,"four_hour_data",None
+    h4_dir=_direction(h4)
+    h4_closes=[float(x.close) for x in h4]
+    h4_ema=s.ema(h4_closes,20)
+    h4_aligned=bool(h4_ema[-1] is not None and
+        ((h4_closes[-1]>h4_ema[-1] and h4_ema[-1]>h4_ema[-4]) if direction=="BUY"
+         else (h4_closes[-1]<h4_ema[-1] and h4_ema[-1]<h4_ema[-4])))
+    if h4_dir not in (None,direction) and not h4_aligned:
+        return None,"four_hour_opposed",None
+
+    entry_ok,entry_checks,entry_reason,entry_score=_entry_gate(bundle,direction)
     if not entry_ok: return None,"entry_"+entry_reason,None
-    # All daily/hourly and 15m/5m filters have passed. Only 1m timing may remain pending.
-    template={"symbol":symbol,"direction":daily_dir,"engine":"ENGINE_2_TREND_HUNTER",
-        "signal_type":"daily_aligned_multi_day_trend_start","score":round(entry_score,1),
-        "daily_direction":daily_dir,"adx_1h":round(float(adx1),2),
-        "er_1h":round(float(er1),3),"entry_checks":entry_checks,"entry_score":entry_score,
-        "change1h":s.change_1h(bundle["c15"]),"change24h":None,"change7d":None}
+    h1=bundle["c1h"]
+    a1=s.adx_values(h1); adx1h=a1[-1] if a1 and a1[-1] is not None else None
+    er1h=s._timeframe_efficiency_ratio(h1,14)
+    h1_dir=_direction(h1)
+    template={"symbol":symbol,"direction":direction,"engine":"ENGINE_2_TREND_HUNTER",
+        "signal_type":setup_type,"score":round(entry_score,1),
+        "daily_direction":direction,"daily_trend_score":round(daily_score,1),
+        "daily_impulse_score":round(impulse_score,1),"daily_impulse":setup,
+        "adx_1d":round(float(adx1d),2) if adx1d is not None else None,
+        "er_1d":round(float(er1d),3) if er1d is not None else None,
+        "adx_1h":round(float(adx1h),2) if adx1h is not None else None,
+        "er_1h":round(float(er1h),3) if er1h is not None else None,
+        "4h_direction":h4_dir or "N/A","4h_aligned":h4_aligned,
+        "1h_direction":h1_dir or "N/A","entry_checks":entry_checks,
+        "entry_score":entry_score,"change1h":s.change_1h(bundle["c15"]),
+        "change24h":setup.get("change_1d"),"change7d":None}
     c1=s.fetch_candles(symbol,"1m",ONE_MIN_MS)
-    if len(c1)<45 or s.candle_is_stale(c1[-1],ONE_MIN_MS,now_ms=asof_ms) or _direction(c1)!=daily_dir:
+    if len(c1)<45 or s.candle_is_stale(c1[-1],ONE_MIN_MS,now_ms=asof_ms) or _direction(c1)!=direction:
         return None,"one_minute_pending",template
-    template["entry_checks"]["1m"]={"confirmed":True,"impulse_macd_direction":daily_dir}
+    template["entry_checks"]["1m"]={"confirmed":True,"impulse_macd_direction":direction}
+    template["entry_checks"]["daily"]={"confirmed":True,"setup_type":setup_type,
+        "daily_impulse_score":round(impulse_score,1),"daily_trend_score":round(daily_score,1)}
     template["signal_price"]=float(c1[-1].close)
     template["confirmed_at"]=int(c1[-1].time)+ONE_MIN_MS
     return template,None,None
@@ -299,13 +411,15 @@ def run_scanner3(manual_report=False):
     except Exception: btc="PF_XBTUSD"
     hour=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:00Z")
     if st.get("scanner3_basket_hour_utc")!=hour or not st.get("scanner3_baskets_ready"):
-        movers,trend,changes,metrics=build_baskets(instruments,tickers,btc)
+        movers,trend,changes,metrics,daily_impulse=build_baskets(instruments,tickers,btc)
         st.update({"scanner3_basket_hour_utc":hour,"scanner3_daily_mover_basket":movers,
             "scanner3_strength_basket":trend,"scanner3_daily_changes":changes,
-            "scanner3_strength_metrics":metrics,"scanner3_baskets_ready":len(movers)==20 and len(trend)==20})
+            "scanner3_strength_metrics":metrics,"scanner3_daily_impulse_basket":daily_impulse,
+            "scanner3_baskets_ready":len(movers)==20 and len(trend)==20})
     movers=list(st.get("scanner3_daily_mover_basket",[]))
     trend=list(st.get("scanner3_strength_basket",[]))
-    symbols=sorted(set(movers)|set(trend)|{btc,s.XAUT_SYMBOL})
+    daily_impulse=list(st.get("scanner3_daily_impulse_basket",[]))
+    symbols=sorted(set(movers)|set(trend)|set(daily_impulse)|{btc,s.XAUT_SYMBOL})
     bundles={}
     with ThreadPoolExecutor(max_workers=s.WORKERS) as pool:
         futures={pool.submit(s.fetch_symbol_bundle,x):x for x in symbols}
@@ -354,7 +468,7 @@ def run_scanner3(manual_report=False):
                 candidate["change24h"]=s.ticker_change_24h(tickers.get(sym))
                 candidate["change7d"]=None
                 final.append(candidate)
-        if sym in trend and sym not in pending2_symbols:
+        if (sym in trend or sym in daily_impulse) and sym not in pending2_symbols:
             candidate2,reason2,pending_template2=_engine_two(sym,bundle,st.get("scanner3_strength_metrics",{}).get(sym,{}))
             if reason2=="one_minute_pending" and pending_template2:
                 pending_key=f'{sym}:{pending_template2["direction"]}'
@@ -429,8 +543,8 @@ def run_scanner3(manual_report=False):
         basket_hourly_phases=basket_hourly_phases)
     message=message.replace("Scanner 7.97","Scanner 3")
     message=message.replace("WEEKLY +10","DAILY +10").replace("WEEKLY -10","DAILY -10")
-    message+="\n\n🧭 موتور ۱: شکار عمومی دوطرفه | موتور ۲: شکار شروع روند چندروزه هم‌جهت با روزانه"
-    message+=f"\nسبد حرکت روزانه: {len(movers)}/20 | سبد ADX+ER روزانه: {len(trend)}/20"
+    message+="\n\n🧭 موتور ۱: شکار عمومی دوطرفه | موتور ۲: شکار جرقه ورود پول روزانه و ادامه روند چندروزه"
+    message+=f"\nسبد حرکت روزانه: {len(movers)}/20 | سبد ADX+ER روزانه: {len(trend)}/20 | جرقه روزانه: {len(daily_impulse)}/20"
     if manual_report:
         message+="\n\n📊 آمار چرخه و مراحل رد فیلترها\n"
         summary_keys=("symbols_scanned","data_errors","engine1_candidates","engine2_candidates","engine1_signals","engine2_signals")

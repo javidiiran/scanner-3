@@ -540,7 +540,7 @@ def self_test():
     for bar in bars:
         snap=tracker.add(bar)
         assert snap["time_ms"]==bar.time
-    sample=[s.Candle(i*TF_MS["5m"],100,101,99,100,100) for i in range(40)]
+    sample=[s.Candle(i*TF_MS["5m"],100,101,99,100,100) for i in range(320)]
     assert trade_outcome(sample,20,"BUY") is not None
     print("Scanner 3 backtest self-tests: OK")
 

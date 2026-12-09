@@ -113,8 +113,15 @@ def build_baskets(instruments,tickers,btc,spot_instruments=None,spot_tickers=Non
     spot_instruments=spot_instruments or []
     spot_tickers=spot_tickers or {}
     all_tickers={**tickers,**spot_tickers}
+    # Bound Spot OHLC traffic to the 250 most liquid USD-quoted pairs by 24h notional.
+    spot_ranked=sorted(
+        (row for row in spot_instruments if row.get("symbol") in spot_tickers),
+        key=lambda row: float(spot_tickers[row["symbol"]].get("last") or 0.0)
+                      * float(spot_tickers[row["symbol"]].get("volume24h") or 0.0),
+        reverse=True,
+    )[:250]
     discovery_candidates=sorted(set(futures_candidates)|{
-        str(row.get("symbol")) for row in spot_instruments if row.get("symbol")
+        str(row.get("symbol")) for row in spot_ranked if row.get("symbol")
     })
     daily_change={}; strength={}; daily_setups={}; discovery_metrics={}
 
@@ -566,7 +573,7 @@ def run_scanner3(manual_report=False):
     except Exception: btc="PF_XBTUSD"
     hour=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:00Z")
     if (st.get("scanner3_basket_hour_utc")!=hour or not st.get("scanner3_baskets_ready")
-            or st.get("scanner3_daily_impulse_version") != 2):
+            or st.get("scanner3_daily_impulse_version") != 3):
         movers,trend,changes,metrics,daily_impulse,discovery_metrics=build_baskets(
             instruments,tickers,btc,spot_instruments=spot_instruments,spot_tickers=spot_tickers)
         st.update({"scanner3_basket_hour_utc":hour,"scanner3_daily_mover_basket":movers,

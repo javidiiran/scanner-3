@@ -540,7 +540,7 @@ def run_scanner3(manual_report=False):
             "scanner3_strength_metrics":metrics,"scanner3_daily_impulse_basket":daily_impulse,
             "scanner3_daily_discovery_metrics":discovery_metrics,
             "scanner3_daily_impulse_version":3,
-            "scanner3_baskets_ready":len(movers)==42 and len(trend)==20})
+            "scanner3_baskets_ready":bool(movers) and bool(trend)})
     movers=list(st.get("scanner3_daily_mover_basket",[]))
     trend=list(st.get("scanner3_strength_basket",[]))
     daily_impulse=list(st.get("scanner3_daily_impulse_basket",[]))

@@ -33,6 +33,47 @@ def _preferred_instruments(instruments, tickers, btc):
         if pair not in chosen or rank<chosen[pair][0]: chosen[pair]=(rank,sym)
     return sorted(v[1] for v in chosen.values())
 
+def _intraday_24h_impulse_quality(daily,h1,change_24h):
+    """Live rolling-24h participation score, compared with the prior 20 completed daily bars."""
+    base=_daily_impulse_quality(daily)
+    try:
+        change=float(change_24h)
+        if len(h1)<30 or abs(change)<3.0:
+            return base
+        direction="BUY" if change>0 else "SELL"
+        recent=h1[-24:]
+        if len(recent)<24 or h1[-25].close<=0:
+            return base
+        volume_24h=sum(max(0.0,float(x.volume)) for x in recent)
+        prior_daily_volumes=[max(0.0,float(x.volume)) for x in daily[-21:-1]]
+        avg_daily_volume=sum(prior_daily_volumes)/len(prior_daily_volumes) if prior_daily_volumes else 0.0
+        volume_ratio=volume_24h/avg_daily_volume if avg_daily_volume>0 else None
+        high_24h=max(float(x.high) for x in recent)
+        low_24h=min(float(x.low) for x in recent)
+        close=float(recent[-1].close)
+        close_position=(close-low_24h)/(high_24h-low_24h) if high_24h>low_24h else 0.5
+        directional_close=close_position if direction=="BUY" else 1.0-close_position
+        prior_high=max(float(x.high) for x in daily[-21:-1])
+        prior_low=min(float(x.low) for x in daily[-21:-1])
+        structure_break=close>prior_high if direction=="BUY" else close<prior_low
+        move_points=20 if abs(change)>=12 else 16 if abs(change)>=8 else 12 if abs(change)>=5 else 7
+        volume_points=25 if volume_ratio is not None and volume_ratio>=3 else 20 if volume_ratio is not None and volume_ratio>=2 else 14 if volume_ratio is not None and volume_ratio>=1.5 else 7 if volume_ratio is not None and volume_ratio>=1.2 else 0
+        close_points=15 if directional_close>=0.85 else 11 if directional_close>=0.70 else 6 if directional_close>=0.60 else 0
+        structure_points=15 if structure_break else 0
+        adx_points=10 if base.get("adx_rising") else 5 if (base.get("adx_1d") or 0)>=22 else 0
+        er_points=5 if base.get("er_rising") else 0
+        ema_points=5 if base.get("ema20_aligned") and base.get("direction")==direction else 0
+        score=min(100.0,float(move_points+volume_points+close_points+structure_points+adx_points+er_points+ema_points))
+        return {**base,"score":score,"direction":direction,"change_1d":round(change,2),
+            "volume_ratio":round(volume_ratio,2) if volume_ratio is not None else None,
+            "close_strength":round(directional_close,3),"structure_break":structure_break,
+            "score_parts":{"move":move_points,"volume":volume_points,"close":close_points,
+              "structure":structure_points,"adx":adx_points,"efficiency":er_points,"ema":ema_points},
+            "source":"rolling_24h_vs_20d_baseline"}
+    except (TypeError,ValueError,ZeroDivisionError):
+        return base
+
+
 def build_baskets(instruments,tickers,btc):
     candidates=_preferred_instruments(instruments,tickers,btc)
     daily_change={}
@@ -50,6 +91,14 @@ def build_baskets(instruments,tickers,btc):
         metrics={"adx_1d":float(adx),"er_1d":float(er),
              "daily_score":s._daily_strength_score(float(adx),float(er))}
         setup=_daily_impulse_quality(candles)
+        # Catch a large flow event before the daily candle closes: use rolling 24h
+        # ticker change and the last 24 closed 1h volumes versus the prior 20 daily bars.
+        if abs(float(ch))>=3.0 or setup.get("score",0)>=50:
+            try:
+                h1=s.fetch_candles(sym,"1h",60*60*1000)
+                setup=_intraday_24h_impulse_quality(candles,h1,ch)
+            except Exception as exc:
+                LOG.debug("Rolling 24h impulse unavailable for %s: %s",sym,exc)
         metrics.update({"daily_impulse_score":setup["score"],
                         "daily_impulse_direction":setup["direction"],
                         "daily_impulse":setup})

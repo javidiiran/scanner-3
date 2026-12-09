@@ -301,7 +301,7 @@ def _entry_confirmation(candles, direction, timeframe):
 
 
 
-def _hourly_start_quality(candles,direction):
+def _hourly_start_quality(candles,direction,order_block_15m=False):
     out={"score":0.0,"adx":None,"er":None,"phase":{},"smc":{}}
     if len(candles)<80:return out
     closes=[float(x.close) for x in candles]; volumes=[max(0.0,float(x.volume)) for x in candles]
@@ -323,7 +323,8 @@ def _hourly_start_quality(candles,direction):
     points+=10 if rising_er else 5 if er is not None and er>=.20 else 0
     points+=15 if vr>=1.5 else 10 if vr>=1.15 else 0
     points+=10 if close_ok else 0; points+=10 if expansion else 0; points+=10 if bos else 0
-    smc={"bos":bos,"choch":False,"liquidity_sweep":False,"fvg":False,"order_block":False,"score":0}
+    smc={"bos":bos,"choch":False,"liquidity_sweep":False,"fvg":False,
+         "order_block":bool(order_block_15m),"score":0}
     if direction=="BUY":
         smc["liquidity_sweep"]=last.low<min(x.low for x in prior) and last.close>min(x.low for x in prior)
         smc["fvg"]=last.low>candles[-3].high
@@ -332,14 +333,6 @@ def _hourly_start_quality(candles,direction):
         smc["liquidity_sweep"]=last.high>max(x.high for x in prior) and last.close<max(x.high for x in prior)
         smc["fvg"]=last.high<candles[-3].low
         smc["choch"]=last.close<min(x.low for x in candles[-8:-1])
-    try:
-        if len(candles)>=202:
-            atr=s.atr_values(candles,14); a=float(atr[-1] or 0) if atr else 0
-            for _,ob in s._smc_build_all_boxes(candles):
-                lo,hi=s._smc_price_bounds(ob)
-                if ob.bias==(1 if direction=="BUY" else -1) and a>0 and lo-a<=last.close<=hi+a:
-                    smc["order_block"]=True; break
-    except Exception as exc: LOG.debug("Optional SMC unavailable: %s",exc)
     smc["score"]=min(10,2*sum(bool(smc[k]) for k in ("bos","choch","liquidity_sweep","fvg","order_block")))
     points+=smc["score"]
     out.update({"score":round(min(100,points),1),"adx":round(an,2) if an is not None else None,
@@ -435,7 +428,7 @@ def _shared_signal_core(symbol,bundle,engine,direction_override=None,higher_cont
     direction=start_gate["direction"]
     if require_match and direction_override in ("BUY","SELL") and direction!=direction_override:
         return None,"hourly_daily_conflict",None
-    q=_hourly_start_quality(c1h,direction); phase=q.get("phase") or {}
+    q=_hourly_start_quality(c1h,direction,bool(start_gate.get("ob_kind"))); phase=q.get("phase") or {}
     if q["score"]<30:return None,"hourly_start_quality",None
     if phase.get("regime")=="رنج" and float(phase.get("range_score") or 0)>=85:return None,"hourly_range",None
     if phase.get("phase")=="انتهای روند / احتمال فرسودگی" and q["score"]<55:return None,"hourly_exhaustion",None
@@ -482,7 +475,7 @@ def _check_pending_one_minute(template):
             return {"_discard_pending":True,"_discard_reason":start_reason or "hourly_macd_smc_invalid"}
         if start_gate.get("cross_time_ms")!=template.get("hourly_macd_cross_time_ms"):
             return {"_discard_pending":True,"_discard_reason":"hourly_macd_cross_changed"}
-        q=_hourly_start_quality(hourly,template["direction"])
+        q=_hourly_start_quality(hourly,template["direction"],bool(start_gate.get("ob_kind")) )
         if q.get("score",0)<25 or _hourly_phase_blocks_signal(q.get("phase")):
             return {"_discard_pending":True,"_discard_reason":"hourly_trend_invalid"}
         candles=s.fetch_candles(template["symbol"],"1m",ONE_MIN_MS)
@@ -717,6 +710,12 @@ def run_scanner3(manual_report=False):
         stage_labels={
             "bad_data":"داده نامعتبر/ناقص",
             "hourly_direction":"جهت روند یک‌ساعته هنوز مشخص نیست",
+            "hourly_macd_no_cross":"تقاطع تازه MACD یک‌ساعته وجود ندارد",
+            "hourly_macd_cross_expired":"اعتبار چهار کندلی تقاطع MACD یک‌ساعته تمام شده",
+            "smc_15m_history":"تاریخچه کافی برای محاسبه Order Block در ۱۵ دقیقه نیست",
+            "smc_15m_aligned_order_block":"Order Block هم‌جهت پس از تقاطع یک‌ساعته پیدا نشد",
+            "smc_15m_box_not_broken":"قیمت هنوز از باکس Order Block پانزده‌دقیقه عبور نکرده",
+            "smc_15m_breakout_reentered":"قیمت پس از شکست دوباره وارد باکس Order Block شده",
             "entry_15m_entry_history":"تاریخچه ورود ۱۵ دقیقه",
             "entry_15m_indicator_warmup":"آماده‌نبودن اندیکاتور ۱۵ دقیقه",
             "entry_5m_entry_history":"تاریخچه ورود ۵ دقیقه",

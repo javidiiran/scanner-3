@@ -290,7 +290,7 @@ def _entry_confirmation(candles, direction, timeframe):
                    "participation_points":participation_points, "candle_points":candle_points,
                    "extension_points":extension_points, "extension_atr":round(extension,2),
                    "volume_expansion":volume_ok, "structure_break":structure_ok}
-        if extension > 1.5:
+        if extension > 2.0:
             return {"score":score, "rating":rating, "rsi":round(rsi_now,2),
                     "macd_histogram":round(hist_now,8), **details}, "overextended"
 
@@ -300,90 +300,123 @@ def _entry_confirmation(candles, direction, timeframe):
     return details, None
 
 
-def _entry_gate(bundle, direction):
-    checks = {}
-    total = 0.0
-    for tf,key,maximum in (("15m","c15",45),("5m","c5",55)):
-        result,reason = _entry_confirmation(bundle.get(key,[]),direction,tf)
-        checks[tf] = result or {"reason":reason}
-        if reason:
-            return False,checks,f"{tf}_{reason}",total
-        total += float(result["score"])
-    if total < 70:
-        return False,checks,"score_below_70",total
+
+def _hourly_start_quality(candles,direction):
+    out={"score":0.0,"adx":None,"er":None,"phase":{},"smc":{}}
+    if len(candles)<80:return out
+    closes=[float(x.close) for x in candles]; volumes=[max(0.0,float(x.volume)) for x in candles]
+    last=candles[-1]; e20=s.ema(closes,20); e50=s.ema(closes,50); adx=s.adx_values(candles,14)
+    an=float(adx[-1]) if adx and adx[-1] is not None else None
+    ap=float(adx[-4]) if adx and len(adx)>=4 and adx[-4] is not None else None
+    er=s._timeframe_efficiency_ratio(candles,14); ep=s._timeframe_efficiency_ratio(candles[:-3],14)
+    rising_adx=an is not None and ap is not None and an>ap
+    rising_er=er is not None and ep is not None and er>ep
+    ema_ok=(last.close>e20[-1] and e20[-1]>=e20[-4]) if direction=="BUY" else (last.close<e20[-1] and e20[-1]<=e20[-4])
+    avg=sum(volumes[-21:-1])/20.0; vr=volumes[-1]/avg if avg>0 else 0
+    rng=max(0,last.high-last.low); pos=(last.close-last.low)/rng if rng>0 else .5
+    close_ok=pos>=.60 if direction=="BUY" else pos<=.40
+    prior=candles[-21:-1]; bos=last.close>max(x.high for x in prior) if direction=="BUY" else last.close<min(x.low for x in prior)
+    avg_range=sum(x.high-x.low for x in prior)/20; expansion=avg_range>0 and rng>=1.15*avg_range
+    points=20 if _direction(candles)==direction else 0
+    points+=15 if ema_ok else 7 if ((last.close>e20[-1]) if direction=="BUY" else (last.close<e20[-1])) else 0
+    points+=15 if rising_adx else 7 if an is not None and an>=14 else 0
+    points+=10 if rising_er else 5 if er is not None and er>=.20 else 0
+    points+=15 if vr>=1.5 else 10 if vr>=1.15 else 0
+    points+=10 if close_ok else 0; points+=10 if expansion else 0; points+=10 if bos else 0
+    smc={"bos":bos,"choch":False,"liquidity_sweep":False,"fvg":False,"order_block":False,"score":0}
+    if direction=="BUY":
+        smc["liquidity_sweep"]=last.low<min(x.low for x in prior) and last.close>min(x.low for x in prior)
+        smc["fvg"]=last.low>candles[-3].high
+        smc["choch"]=last.close>max(x.high for x in candles[-8:-1])
+    else:
+        smc["liquidity_sweep"]=last.high>max(x.high for x in prior) and last.close<max(x.high for x in prior)
+        smc["fvg"]=last.high<candles[-3].low
+        smc["choch"]=last.close<min(x.low for x in candles[-8:-1])
+    try:
+        if len(candles)>=202:
+            atr=s.atr_values(candles,14); a=float(atr[-1] or 0) if atr else 0
+            for _,ob in s._smc_build_all_boxes(candles):
+                lo,hi=s._smc_price_bounds(ob)
+                if ob.bias==(1 if direction=="BUY" else -1) and a>0 and lo-a<=last.close<=hi+a:
+                    smc["order_block"]=True; break
+    except Exception as exc: LOG.debug("Optional SMC unavailable: %s",exc)
+    smc["score"]=min(10,2*sum(bool(smc[k]) for k in ("bos","choch","liquidity_sweep","fvg","order_block")))
+    points+=smc["score"]
+    out.update({"score":round(min(100,points),1),"adx":round(an,2) if an is not None else None,
+        "er":round(float(er),3) if er is not None else None,"phase":s.analyze_hourly_market_phase(candles),
+        "smc":smc,"volume_ratio":round(vr,2),"structure_break":bos,
+        "adx_rising":rising_adx,"er_rising":rising_er})
+    return out
+
+
+def _entry_gate(bundle,direction):
+    checks={}; total=0.0
+    for tf,key in (("15m","c15"),("5m","c5")):
+        result,reason=_entry_confirmation(bundle.get(key,[]),direction,tf)
+        checks[tf]=result or {"reason":reason}
+        if reason:return False,checks,f"{tf}_{reason}",total
+        total+=float(result["score"])
+    if total<55:return False,checks,"score_below_55",total
     return True,checks,None,round(total,1)
 
-def _engine_one(symbol,bundle):
-    """General engine: 1h regime/strength gate -> 15m/5m setup -> persistent 1m timing."""
-    if bundle.get("reason")!="ok": return None,"bad_data",None
+
+def _shared_signal_core(symbol,bundle,engine,direction_override=None,higher_context=None,require_match=False,asof_ms=None):
+    if bundle.get("reason")!="ok":return None,"bad_data",None
     c5,c15,c1h=bundle["c5"],bundle["c15"],bundle["c1h"]
-    d15=_direction(c15)
-    if d15 not in ("BUY","SELL"): return None,"15m_direction",None
-
-    # The 1h phase analysis is a hard context gate, not report-only.
-    phase=s.analyze_hourly_market_phase(c1h)
-    expected_regime="روند صعودی" if d15=="BUY" else "روند نزولی"
-    try: trend_score=float(phase.get("trend_score"))
-    except (TypeError,ValueError): trend_score=0.0
-    if (phase.get("regime")!=expected_regime or trend_score<60
-            or float(phase.get("range_score") or 0)>=65
-            or phase.get("phase")=="انتهای روند / احتمال فرسودگی"):
-        return None,"hourly_trend_gate",None
-
-    entry_ok,entry_checks,entry_reason,entry_score=_entry_gate(bundle,d15)
-    if not entry_ok: return None,"entry_"+entry_reason,None
-
-    a5=s.adx_values(c5); a15=s.adx_values(c15)
-    adx5=a5[-1] if a5 else None; adx15=a15[-1] if a15 else None
-    er=s._timeframe_efficiency_ratio(c5,14)
-    template={"symbol":symbol,"direction":d15,"engine":"ENGINE_1_GENERAL",
-        "signal_type":"hourly_aligned_breakout_or_continuation","score":round(entry_score,1),
-        "entry_score":entry_score,"adx_5m":round(float(adx5),2) if adx5 is not None else None,
-        "adx_15m":round(float(adx15),2) if adx15 is not None else None,
-        "er_5m":round(float(er),3) if er is not None else None,
-        "entry_checks":entry_checks,"hourly_phase":phase,
+    direction=_direction(c1h)
+    if direction not in ("BUY","SELL"):return None,"hourly_direction",None
+    if require_match and direction_override in ("BUY","SELL") and direction!=direction_override:
+        return None,"hourly_daily_conflict",None
+    q=_hourly_start_quality(c1h,direction); phase=q.get("phase") or {}
+    if q["score"]<30:return None,"hourly_start_quality",None
+    if phase.get("regime")=="رنج" and float(phase.get("range_score") or 0)>=85:return None,"hourly_range",None
+    if phase.get("phase")=="انتهای روند / احتمال فرسودگی" and q["score"]<55:return None,"hourly_exhaustion",None
+    ctx=higher_context or {}; dirs=[ctx.get("4h_direction"),ctx.get("1d_direction")]
+    if sum(1 for x in dirs if x in ("BUY","SELL") and x!=direction)==2:return None,"higher_timeframes_opposed",None
+    ok,checks,why,score=_entry_gate(bundle,direction)
+    if not ok:return None,"entry_"+why,None
+    a5=s.adx_values(c5); a15=s.adx_values(c15); er5=s._timeframe_efficiency_ratio(c5,14)
+    template={"symbol":symbol,"direction":direction,"engine":engine,"signal_type":"shared_hourly_trend_start_entry",
+        "score":round(score,1),"entry_score":score,"hourly_start_quality":q["score"],"hourly_quality":q,
+        "adx_1h":q.get("adx"),"er_1h":q.get("er"),
+        "adx_5m":round(float(a5[-1]),2) if a5 and a5[-1] is not None else None,
+        "adx_15m":round(float(a15[-1]),2) if a15 and a15[-1] is not None else None,
+        "er_5m":round(float(er5),3) if er5 is not None else None,"entry_checks":checks,
+        "hourly_phase":phase,"higher_context":ctx,"smc":q.get("smc"),
         "change1h":s.change_1h(c15),"change24h":None,"change7d":None}
     c1=s.fetch_candles(symbol,"1m",ONE_MIN_MS)
-    if len(c1)<45 or s.candle_is_stale(c1[-1],ONE_MIN_MS) or _direction(c1)!=d15:
+    if len(c1)<45 or s.candle_is_stale(c1[-1],ONE_MIN_MS,now_ms=asof_ms) or _direction(c1)!=direction:
         return None,"one_minute_pending",template
-
-    template["entry_checks"]["1m"]={"confirmed":True,"impulse_macd_direction":d15}
-    template["entry_checks"]["1h"]={"confirmed":True,"regime":phase.get("regime"),
-        "phase":phase.get("phase"),"trend_score":trend_score,
-        "range_score":phase.get("range_score")}
-    template["signal_price"]=float(c1[-1].close)
-    template["confirmed_at"]=int(c1[-1].time)+ONE_MIN_MS
+    template["entry_checks"]["1m"]={"confirmed":True,"impulse_macd_direction":direction}
+    template["signal_price"]=float(c1[-1].close); template["confirmed_at"]=int(c1[-1].time)+ONE_MIN_MS
     return template,None,None
 
 
+def _engine_one(symbol,bundle):
+    return _shared_signal_core(symbol,bundle,"ENGINE_1_GENERAL")
+
+
 def _hourly_phase_blocks_signal(phase):
-    """Reject entries when the current 1h market is ranging or trend-exhausted."""
-    return (not isinstance(phase,dict)
-            or phase.get("regime") == "رنج"
-            or phase.get("phase") == "انتهای روند / احتمال فرسودگی")
+    return (not isinstance(phase,dict) or
+        (phase.get("regime")=="رنج" and float(phase.get("range_score") or 0)>=85) or
+        (phase.get("phase")=="انتهای روند / احتمال فرسودگی" and float(phase.get("trend_score") or 0)<35))
 
 
 def _check_pending_one_minute(template):
-    """Recheck current 1h regime before allowing a pending 1m confirmation."""
     try:
         hourly=s.fetch_candles(template["symbol"],"1h",60*60*1000)
-        phase=s.analyze_hourly_market_phase(hourly)
-        if _hourly_phase_blocks_signal(phase):
-            return {"_discard_pending":True,"_discard_reason":"hourly_range_or_exhaustion"}
+        q=_hourly_start_quality(hourly,template["direction"])
+        if q.get("score",0)<25 or _hourly_phase_blocks_signal(q.get("phase")):
+            return {"_discard_pending":True,"_discard_reason":"hourly_trend_invalid"}
         candles=s.fetch_candles(template["symbol"],"1m",ONE_MIN_MS)
-        if (len(candles)<45 or s.candle_is_stale(candles[-1],ONE_MIN_MS)
-                or _direction(candles)!=template["direction"]):
-            return None
-        item=dict(template)
-        item["entry_checks"]=dict(template.get("entry_checks") or {})
-        item["entry_checks"]["1m"]={"confirmed":True,
-            "impulse_macd_direction":template["direction"],"confirmed_from_pending":True}
-        item["signal_price"]=float(candles[-1].close)
-        item["confirmed_at"]=int(candles[-1].time)+ONE_MIN_MS
+        if len(candles)<45 or s.candle_is_stale(candles[-1],ONE_MIN_MS) or _direction(candles)!=template["direction"]:return None
+        item=dict(template); item["entry_checks"]=dict(template.get("entry_checks") or {})
+        item["entry_checks"]["1m"]={"confirmed":True,"impulse_macd_direction":template["direction"],"confirmed_from_pending":True}
+        item["signal_price"]=float(candles[-1].close); item["confirmed_at"]=int(candles[-1].time)+ONE_MIN_MS
         return item
     except Exception as exc:
-        LOG.warning("Pending 1m confirmation check failed for %s: %s",template.get("symbol"),exc)
-        return None
+        LOG.warning("Pending 1m confirmation failed for %s: %s",template.get("symbol"),exc); return None
+
 
 def _engine_two(symbol,bundle,daily_metrics,asof_ms=None):
     """Daily impulse/continuation hunter; 1h is context, never the sole trend horizon."""

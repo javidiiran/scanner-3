@@ -519,24 +519,26 @@ def run_scanner3(manual_report=False):
     if st.get("daily_signal_history_date_tehran")!=today:
         st["daily_signal_history_date_tehran"]=today; st["daily_signal_history"]=[]
     instruments=s.get_instruments(); tickers=s.get_tickers()
+    spot_instruments=s.get_spot_instruments(); spot_tickers=s.get_spot_tickers(spot_instruments)
+    all_tickers={**tickers,**spot_tickers}
     try: btc=s.pick_btc_symbol(instruments)
     except Exception: btc="PF_XBTUSD"
     hour=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:00Z")
     if (st.get("scanner3_basket_hour_utc")!=hour or not st.get("scanner3_baskets_ready")
             or st.get("scanner3_daily_impulse_version") != 2):
-        movers,trend,changes,metrics,daily_impulse=build_baskets(instruments,tickers,btc)
+        movers,trend,changes,metrics,daily_impulse=build_baskets(
+            instruments,tickers,btc,spot_instruments=spot_instruments,spot_tickers=spot_tickers)
         st.update({"scanner3_basket_hour_utc":hour,"scanner3_daily_mover_basket":movers,
             "scanner3_strength_basket":trend,"scanner3_daily_changes":changes,
             "scanner3_strength_metrics":metrics,"scanner3_daily_impulse_basket":daily_impulse,
-            "scanner3_daily_impulse_version":2,
-            "scanner3_baskets_ready":len(movers)==20 and len(trend)==20})
+            "scanner3_daily_impulse_version":3,
+            "scanner3_baskets_ready":len(movers)==42 and len(trend)==20})
     movers=list(st.get("scanner3_daily_mover_basket",[]))
     trend=list(st.get("scanner3_strength_basket",[]))
     daily_impulse=list(st.get("scanner3_daily_impulse_basket",[]))
-    universe=_preferred_instruments(instruments,tickers,btc)
     engine1_symbols=sorted(set(movers)|set(trend)|{btc,s.XAUT_SYMBOL})
-    engine3_symbols=sorted(set(universe)|{btc,s.XAUT_SYMBOL})
-    symbols=sorted(set(engine1_symbols)|set(engine3_symbols))
+    engine2_symbols=sorted(set(daily_impulse))
+    symbols=sorted(set(engine1_symbols)|set(engine2_symbols))
     bundles={}
     with ThreadPoolExecutor(max_workers=s.WORKERS) as pool:
         futures={pool.submit(s.fetch_symbol_bundle,x):x for x in symbols}
@@ -558,9 +560,10 @@ def run_scanner3(manual_report=False):
     final=[]; reasons={}
     pending=st.setdefault("scanner3_engine1_pending_1m",{})
     pending2=st.setdefault("scanner3_engine2_pending_1m",{})
-    pending3=st.setdefault("scanner3_engine3_pending_1m",{})
+    # Discard obsolete third-engine queue from earlier builds; both routes now share one signal core.
+    st.pop("scanner3_engine3_pending_1m",None)
     pending_confirmed=[]
-    for engine_index,queue in enumerate((pending,pending2,pending3),1):
+    for engine_index,queue in enumerate((pending,pending2),1):
         for pending_key,template in list(queue.items()):
             candidate=_check_pending_one_minute(template)
             if candidate and candidate.get("_discard_pending"):
@@ -569,7 +572,7 @@ def run_scanner3(manual_report=False):
                 reasons[reject_key]=reasons.get(reject_key,0)+1
                 continue
             if candidate:
-                candidate["change24h"]=s.ticker_change_24h(tickers.get(candidate["symbol"]))
+                candidate["change24h"]=s.ticker_change_24h(all_tickers.get(candidate["symbol"]))
                 candidate["change7d"]=None
                 final.append(candidate)
                 pending_confirmed.append((queue,pending_key))
@@ -577,7 +580,7 @@ def run_scanner3(manual_report=False):
         queue.pop(pending_key,None)
     pending_symbols={str(item.get("symbol")) for item in pending.values()}
     pending2_symbols={str(item.get("symbol")) for item in pending2.values()}
-    pending3_symbols={str(item.get("symbol")) for item in pending3.values()}
+    pending2_symbols={str(item.get("symbol")) for item in pending2.values()}
     for sym in symbols:
         bundle=bundles.get(sym,{})
         if sym in engine1_symbols and sym not in pending_symbols:
@@ -588,28 +591,20 @@ def run_scanner3(manual_report=False):
             elif reason:
                 reasons["engine1_"+reason]=reasons.get("engine1_"+reason,0)+1
             if candidate:
-                candidate["change24h"]=s.ticker_change_24h(tickers.get(sym))
+                candidate["change24h"]=s.ticker_change_24h(all_tickers.get(sym))
                 candidate["change7d"]=None
                 final.append(candidate)
-        if sym in trend and sym not in pending2_symbols:
-            candidate2,reason2,pending_template2=_engine_two(sym,bundle,st.get("scanner3_strength_metrics",{}).get(sym,{}))
+        if sym in engine2_symbols and sym not in pending2_symbols:
+            discovery_context=st.get("scanner3_daily_discovery_metrics",{}).get(sym,{})
+            candidate2,reason2,pending_template2=_engine_two(sym,bundle,discovery_context,asof_ms=now)
             if reason2=="one_minute_pending" and pending_template2:
-                pending_key=f'{sym}:{pending_template2["direction"]}'
-                pending2[pending_key]=pending_template2
+                pending2[f'{sym}:{pending_template2["direction"]}']=pending_template2
             elif reason2:
                 reasons["engine2_"+reason2]=reasons.get("engine2_"+reason2,0)+1
             if candidate2:
-                candidate2["change24h"]=s.ticker_change_24h(tickers.get(sym))
+                candidate2["change24h"]=s.ticker_change_24h(all_tickers.get(sym))
                 candidate2["change7d"]=None
                 final.append(candidate2)
-        if sym in engine3_symbols and sym not in pending3_symbols:
-            candidate3,reason3,pending_template3=_engine_three(sym,bundle,asof_ms=now)
-            if reason3=="one_minute_pending" and pending_template3:
-                pending3[f'{sym}:{pending_template3["direction"]}']=pending_template3
-            elif reason3: reasons["engine3_"+reason3]=reasons.get("engine3_"+reason3,0)+1
-            if candidate3:
-                candidate3["change24h"]=s.ticker_change_24h(tickers.get(sym)); candidate3["change7d"]=None
-                final.append(candidate3)
     # Deduplicate only within the same engine, symbol, direction and closed-candle timestamp.
     unique={}
     for item in final:
@@ -634,13 +629,11 @@ def run_scanner3(manual_report=False):
     history=history[-500:]
     st["daily_signal_history"]=history
     counts={"symbols_scanned":len(symbols),"data_errors":sum(1 for x in bundles.values() if x.get("reason")!="ok"),
-        "engine1_pending_1m":len(pending),"engine2_pending_1m":len(pending2),"engine3_pending_1m":len(pending3),
+        "engine1_pending_1m":len(pending),"engine2_pending_1m":len(pending2),
         "engine1_signals":sum(1 for x in emitted if x["engine"]=="ENGINE_1_GENERAL"),
-        "engine2_signals":sum(1 for x in emitted if x["engine"]=="ENGINE_2_ADX_ER"),
-        "engine3_signals":sum(1 for x in emitted if x["engine"]=="ENGINE_3_MULTI_HORIZON"),
+        "engine2_signals":sum(1 for x in emitted if x["engine"]=="ENGINE_2_LARGE_MOVE_DISCOVERY"),
         "engine1_candidates":sum(1 for x in final if x["engine"]=="ENGINE_1_GENERAL"),
-        "engine2_candidates":sum(1 for x in final if x["engine"]=="ENGINE_2_ADX_ER"),
-        "engine3_candidates":sum(1 for x in final if x["engine"]=="ENGINE_3_MULTI_HORIZON"),
+        "engine2_candidates":sum(1 for x in final if x["engine"]=="ENGINE_2_LARGE_MOVE_DISCOVERY"),
         **reasons}
     st["last_cycle_filter_rejections"]=counts; st["last_cycle_filter_rejections_at_ms"]=now
     s.save_state(state)
@@ -676,10 +669,10 @@ def run_scanner3(manual_report=False):
         basket_hourly_phases=basket_hourly_phases)
     message=message.replace("Scanner 7.97","Scanner 3")
     message=message.replace("WEEKLY +10","DAILY +10").replace("WEEKLY -10","DAILY -10")
-    message+="\n\n🧭 موتور ۱: عمومی دوطرفه | موتور ۲: سبد ADX+ER هم‌جهت | موتور ۳: همه فیوچرز با زمینه 4h/1d"
+    message+="\n\n🧭 مسیر ۱: سبد عمومی ۴۲ + سبد ADX+ER ۲۰ با منطق مشترک | مسیر ۲: کشف Spot+Futures و همان منطق سیگنال"
     if manual_report:
-        message+=f"\nسبد حرکت روزانه: {len(movers)}/20 | سبد ADX+ER روزانه: {len(trend)}/20 | کل فیوچرز موتور ۳: {len(engine3_symbols)}"
-    multi_items=[x for x in ordered if x.get("engine") in ("ENGINE_2_ADX_ER","ENGINE_3_MULTI_HORIZON")]
+        message+=f"\nسبد عمومی: {len(movers)}/42 | سبد ADX+ER: {len(trend)}/20 | سبد کشف حرکت بزرگ Spot+Futures: {len(engine2_symbols)}/30"
+    multi_items=[x for x in ordered if x.get("engine")=="ENGINE_2_LARGE_MOVE_DISCOVERY"]
     if multi_items:
         message+="\n\n📈 زمینه چندبازه‌ای و نقطه ورود مشترک"
         for item in multi_items:
@@ -695,8 +688,8 @@ def run_scanner3(manual_report=False):
             )
     if manual_report:
         message+="\n\n📊 آمار چرخه و مراحل رد فیلترها\n"
-        summary_keys=("symbols_scanned","data_errors","engine1_candidates","engine2_candidates","engine3_candidates","engine1_signals","engine2_signals","engine3_signals")
-        message+=f"\nسبد حرکت روزانه: {len(movers)}/20 | سبد ADX+ER روزانه: {len(trend)}/20 | کل فیوچرز موتور ۳: {len(engine3_symbols)}"
+        summary_keys=("symbols_scanned","data_errors","engine1_candidates","engine2_candidates","engine1_signals","engine2_signals")
+        message+=f"\nسبد عمومی: {len(movers)}/42 | سبد ADX+ER: {len(trend)}/20 | سبد کشف حرکت بزرگ Spot+Futures: {len(engine2_symbols)}/30"
         message+="\n".join(f"{k}: {counts.get(k,0)}" for k in summary_keys)
         stage_labels={
             "bad_data":"داده نامعتبر/ناقص",
@@ -734,7 +727,7 @@ def run_scanner3(manual_report=False):
         for key,value in sorted(counts.items()):
             if key.startswith("engine1_") or key.startswith("engine2_") or key.startswith("engine3_"):
                 engine,stage=key.split("_",1)
-                engine_label={"engine1":"موتور ۱","engine2":"موتور ۲","engine3":"موتور ۳"}.get(engine,engine)
+                engine_label={"engine1":"مسیر عمومی","engine2":"مسیر کشف حرکت بزرگ"}.get(engine,engine)
                 rejected.append(f"{engine_label} | {stage_labels.get(stage,stage.replace('_',' '))}: {value}")
         message+="\n\nمراحل رد فیلترها (تعداد نماد):\n"+("\n".join(rejected) if rejected else "در این چرخه موردی رد نشده است.")
         prices={}
@@ -758,7 +751,7 @@ def run_scanner3(manual_report=False):
                 if item["symbol"] in {btc,s.XAUT_SYMBOL}: continue
                 try: images.append((s.create_symbol_1h_chart(item["symbol"],d,item["symbol"]+"_1h.png"),item["symbol"]+" | 1h"))
                 except Exception as exc: LOG.warning("Chart failed for %s: %s",item["symbol"],exc)
-            buttons=list(dict.fromkeys(movers+trend))
+            buttons=list(dict.fromkeys(movers+trend+engine2_symbols))
             delivered=s.send_telegram_report_with_images(message,images,buttons)
     except Exception as exc:
         LOG.exception("Scanner3 report failed: %s",exc); delivered=False

@@ -1096,7 +1096,7 @@ def build_report(report_number: int, btc_symbol: str, btc_data: dict[str, Any],
         ((symbol, weekly_changes.get(symbol)) for symbol in weekly_basket
          if weekly_changes.get(symbol) is not None and float(weekly_changes[symbol]) > 0),
         key=lambda item: float(item[1]), reverse=True,
-     )[:10]
+     )[:21]
     negative = sorted(
         ((symbol, weekly_changes.get(symbol)) for symbol in weekly_basket
          if weekly_changes.get(symbol) is not None and float(weekly_changes[symbol]) < 0),

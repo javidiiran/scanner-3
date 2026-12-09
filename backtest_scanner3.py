@@ -257,9 +257,29 @@ def trade_outcome(candles5, signal_index, direction, atr_value=None):
         mfe = (entry-min(x.low for x in future))/risk
         mae = (entry-max(x.high for x in future))/risk
     realized_r = ((exit_price-entry)/risk) * sign
+    # Independent directional test: compare entry with the close exactly 24h later.
+    # The 24h endpoint is the close of the 5m bar starting 23h55m after entry.
+    directional_index = signal_index + HORIZON_BARS
+    if directional_index >= len(candles5) or candles5[directional_index].time != candles5[signal_index+1].time + 24*60*60*1000 - TF_MS["5m"]:
+        return None
+    price_24h = candles5[directional_index].close
+    directional_return_pct = ((price_24h / entry) - 1.0) * sign * 100.0
+    directional_aligned = "ALIGNED" if directional_return_pct > 0 else ("OPPOSITE" if directional_return_pct < 0 else "FLAT")
     return {"outcome": result, "realized_r": round(realized_r, 4),
             "mfe_r": round(mfe, 4), "mae_r": round(mae, 4),
-            "entry_price": entry, "exit_price": exit_price, "exit_time_ms": exit_time}
+            "entry_price": entry, "exit_price": exit_price, "exit_time_ms": exit_time,
+            "price_24h": price_24h, "directional_24h_return_pct": round(directional_return_pct, 4),
+            "directional_24h_result": directional_aligned}
+
+
+def directional_stats(rows):
+    eligible = [x for x in rows if x.get("directional_24h_result") in ("ALIGNED", "OPPOSITE", "FLAT")]
+    aligned = sum(x["directional_24h_result"] == "ALIGNED" for x in eligible)
+    opposite = sum(x["directional_24h_result"] == "OPPOSITE" for x in eligible)
+    flat = sum(x["directional_24h_result"] == "FLAT" for x in eligible)
+    return {"signals": len(eligible), "aligned": aligned, "opposite": opposite, "flat": flat,
+            "alignment_rate": round(aligned / len(eligible), 4) if eligible else None,
+            "avg_directional_return_pct": round(sum(x["directional_24h_return_pct"] for x in eligible) / len(eligible), 4) if eligible else None}
 
 
 def stats(rows):
@@ -437,6 +457,12 @@ def run(days=30, output="scanner3_backtest.json"):
         "engine_1": stats([x for x in records if x["engine"]=="ENGINE_1_GENERAL"]),
         "engine_2": stats([x for x in records if x["engine"]=="ENGINE_2_TREND_HUNTER"]),
         "combined": stats(records),
+        "directional_24h": {
+            "engine_1": directional_stats([x for x in records if x["engine"]=="ENGINE_1_GENERAL"]),
+            "engine_2": directional_stats([x for x in records if x["engine"]=="ENGINE_2_TREND_HUNTER"]),
+            "combined": directional_stats(records),
+        },
+        "directional_24h_by_asset": {a: directional_stats([x for x in records if x["asset"]==a]) for a in sorted(set(x["asset"] for x in records))},
         "smc_confluence": {
             "all_engine_signals": stats(records),
             "active_ob_direction_match": stats([x for x in records if x["smc_active_ob_match"]]),
@@ -474,6 +500,12 @@ def run(days=30, output="scanner3_backtest.json"):
     for key,label in (("engine_1","Engine 1"),("engine_2","Engine 2"),("combined","Combined")):
         x=report[key]
         md.append(f"| {label} | {x['signals']} | {x['resolved']} | {x['wins']} | {x['losses']} | {x['timeouts']} | {x['win_rate']} | {x['avg_r']} |")
+    md += ["","## 24-hour directional alignment (close vs entry)","",
+        "| Engine | Signals | Aligned | Opposite | Flat | Alignment | Avg signed return |",
+        "|---|---:|---:|---:|---:|---:|---:|"]
+    for key,label in (("engine_1","Engine 1"),("engine_2","Engine 2"),("combined","Combined")):
+        x=report["directional_24h"][key]
+        md.append(f"| {label} | {x['signals']} | {x['aligned']} | {x['opposite']} | {x['flat']} | {x['alignment_rate']} | {x['avg_directional_return_pct']}% |")
     md += ["","## SMC contribution","",
         "| Group | Signals | Resolved | Wins | Losses | Win rate | Avg R |",
         "|---|---:|---:|---:|---:|---:|---:|"]

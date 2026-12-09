@@ -151,6 +151,7 @@ def build_baskets(instruments,tickers,btc,spot_instruments=None,spot_tickers=Non
             try:
                 if h1 is None: h1=s.fetch_candles(sym,"1h",60*60*1000)
                 h4=s.fetch_candles(sym,"4h",4*60*60*1000)
+                if h4 and s.candle_is_stale(h4[-1],4*60*60*1000): h4=None
                 setup=_intraday_24h_impulse_quality(daily,h1,change,h4)
             except Exception as exc:
                 LOG.debug("Rolling 24h impulse unavailable for %s: %s",sym,exc)
@@ -170,7 +171,7 @@ def build_baskets(instruments,tickers,btc,spot_instruments=None,spot_tickers=Non
             try:
                 sym,change,metrics,setup=future.result()
                 if change is not None: daily_change[sym]=change
-                if metrics and not sym.startswith("SPOT:"): strength[sym]=metrics
+                if "daily_score" in metrics and not sym.startswith("SPOT:"): strength[sym]=metrics
                 if metrics: discovery_metrics[sym]=metrics
                 # Early participation is enough to enter discovery; the common signal core
                 # applies the strict 1h/15m/5m/1m entry logic afterwards.

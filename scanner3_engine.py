@@ -715,7 +715,10 @@ def run_scanner3(manual_report=False):
         daily_strength_metrics=strength_metrics,daily_mover_basket=[],
         daily_mover_changes={},xaut_symbol=s.XAUT_SYMBOL,
         xaut_data=bundles.get(s.XAUT_SYMBOL,{}),include_signal_technical_details=True,
-        basket_hourly_phases=basket_hourly_phases)
+        basket_hourly_phases=basket_hourly_phases,
+        discovery_basket=daily_impulse,
+        discovery_metrics=st.get("scanner3_daily_discovery_metrics",{}),
+        discovery_changes=changes)
     message=message.replace("Scanner 7.97","Scanner 3")
     message=message.replace("WEEKLY +10","DAILY +10").replace("WEEKLY -10","DAILY -10")
     message+="\n\n🧭 مسیر ۱: سبد عمومی ۴۲ + سبد ADX+ER ۲۰ با منطق مشترک | مسیر ۲: کشف Spot+Futures و همان منطق سیگنال"

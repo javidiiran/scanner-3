@@ -617,30 +617,29 @@ def run_scanner3(manual_report=False):
     message=message.replace("WEEKLY +10","DAILY +10").replace("WEEKLY -10","DAILY -10")
     message+="\n\n🧭 موتور ۱: عمومی دوطرفه | موتور ۲: سبد ADX+ER هم‌جهت | موتور ۳: همه فیوچرز با زمینه 4h/1d"
     if manual_report:
-        message+=f"\nسبد حرکت روزانه: {len(movers)}/20 | سبد ADX+ER روزانه: {len(trend)}/20 | جرقه روزانه: {len(daily_impulse)}"
-    daily_hunter_items=[x for x in ordered if x.get("engine")=="ENGINE_2_ADX_ER"]
-    if daily_hunter_items:
-        message+="\n\n📈 کیفیت روند بزرگ‌تر از یک‌ساعت و نقطه ورود"
-        for item in daily_hunter_items:
-            q=item.get("daily_impulse") or {}
+        message+=f"\nسبد حرکت روزانه: {len(movers)}/20 | سبد ADX+ER روزانه: {len(trend)}/20 | کل فیوچرز موتور ۳: {len(engine3_symbols)}"
+    multi_items=[x for x in ordered if x.get("engine") in ("ENGINE_2_ADX_ER","ENGINE_3_MULTI_HORIZON")]
+    if multi_items:
+        message+="\n\n📈 زمینه چندبازه‌ای و نقطه ورود مشترک"
+        for item in multi_items:
+            q=item.get("higher_context") or {}
             message+=(
-                f"\n{item['symbol']} {item['direction']} | نوع: {item.get('signal_type')} "
-                f"| امتیاز جرقه روزانه: {item.get('daily_impulse_score',0):.0f}/100 "
-                f"| ADX/ER روزانه: {item.get('adx_1d')} / {item.get('er_1d')} "
-                f"| تغییر ۲۴ساعت: {q.get('change_1d')}% "
-                f"| حجم نسبت به میانگین ۲۰روزه: {q.get('volume_ratio')}x "
-                f"| شکست ساختار: {'بله' if q.get('structure_break') else 'خیر'} "
-                f"| امتیاز ورود ۱۵m/۵m: {item.get('entry_score')} "
+                f"\n{item['symbol']} {item['direction']} | موتور: {item.get('engine')} "
+                f"| کیفیت شروع 1h: {item.get('hourly_start_quality')}/100 "
+                f"| ADX/ER 1h: {item.get('adx_1h')} / {item.get('er_1h')} "
+                f"| جهت 4h/1d: {q.get('4h_direction','N/A')} / {q.get('1d_direction','N/A')} "
+                f"| ADX/ER 4h: {q.get('adx_4h','N/A')} / {q.get('er_4h','N/A')} "
+                f"| امتیاز ورود 15m/5m: {item.get('entry_score')} "
                 f"| قیمت ورود: {item.get('signal_price')}"
             )
     if manual_report:
         message+="\n\n📊 آمار چرخه و مراحل رد فیلترها\n"
         summary_keys=("symbols_scanned","data_errors","engine1_candidates","engine2_candidates","engine3_candidates","engine1_signals","engine2_signals","engine3_signals")
-        message+=f"\nسبد حرکت روزانه: {len(movers)}/20 | سبد ADX+ER روزانه: {len(trend)}/20 | جرقه روزانه: {len(daily_impulse)}"
+        message+=f"\nسبد حرکت روزانه: {len(movers)}/20 | سبد ADX+ER روزانه: {len(trend)}/20 | کل فیوچرز موتور ۳: {len(engine3_symbols)}"
         message+="\n".join(f"{k}: {counts.get(k,0)}" for k in summary_keys)
         stage_labels={
             "bad_data":"داده نامعتبر/ناقص",
-            "15m_direction":"جهت ایمپالس ۱۵ دقیقه",
+            "hourly_direction":"جهت روند یک‌ساعته هنوز مشخص نیست",
             "entry_15m_entry_history":"تاریخچه ورود ۱۵ دقیقه",
             "entry_15m_indicator_warmup":"آماده‌نبودن اندیکاتور ۱۵ دقیقه",
             "entry_5m_entry_history":"تاریخچه ورود ۵ دقیقه",
@@ -648,8 +647,8 @@ def run_scanner3(manual_report=False):
             "entry_score_below_55":"امتیاز ورود کمتر از ۵۵",
             "entry_5m_overextended":"ورود بیش‌ازحد کشیده در ۵ دقیقه",
             "daily_data":"داده روزانه ناکافی/قدیمی",
-            "daily_trend_quality":"کیفیت روند یا جرقه ورود پول روزانه کافی نیست",
-            "daily_direction_conflict":"تعارض جهت جرقه و روند روزانه",
+            "daily_trend_direction":"جهت روند چندروزه مشخص نیست",
+            "hourly_daily_conflict":"تعارض جهت روند یک‌ساعته و چندروزه",
             "four_hour_data":"داده چهارساعته ناکافی/قدیمی",
             "four_hour_opposed":"ساختار چهارساعته مخالف روند روزانه",
             "daily_hourly_direction":"ناهم‌جهتی روزانه و ساعتی",
@@ -658,7 +657,11 @@ def run_scanner3(manual_report=False):
             "no_rest_compression":"نبود فشردگی/استراحت پیش از موج",
             "one_minute_pending":"در انتظار تأیید مکدی یک‌دقیقه (در چرخه‌های بعدی بازبینی می‌شود)",
             "hourly_range_or_exhaustion":"بازار یک‌ساعته رنج یا در مرحله انتهایی روند است",
-            "hourly_trend_gate":"روند ساعتی هم‌جهت/قدرتمند نیست یا بازار رنج/انتهایی است",
+            "hourly_start_quality":"شواهد شروع روند یک‌ساعته کافی نیست",
+            "hourly_range":"رنج بسیار قوی یک‌ساعته",
+            "hourly_exhaustion":"روند یک‌ساعته فرسوده",
+            "higher_timeframes_opposed":"تعارض هم‌زمان زمینه ۴ساعته و روزانه",
+            "hourly_trend_invalid":"اعتبار روند در صف تأیید یک‌دقیقه از بین رفت",
         }
         rejected=[]
         for key,value in sorted(counts.items()):

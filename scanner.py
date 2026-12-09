@@ -969,16 +969,21 @@ def build_report(report_number: int, btc_symbol: str, btc_data: dict[str, Any],
         lines.append("No final BUY/SELL signals in this scan.")
     for item in signals:
         icon = "🟢" if item["direction"] == "BUY" else "🔴"
+        entry = item.get("entry_checks") or {}
+        e15 = entry.get("15m") or {}
+        e5 = entry.get("5m") or {}
         lines.append(f"{icon} {item['symbol']} | {item['direction']} | {item.get('engine', 'ENGINE')} | "
-                     f"{item.get('signal_type', 'signal')} | score {fmt_num(item.get('score'))}/100 | "
+                     f"{item.get('signal_type', 'signal')} | Entry score {fmt_num(item.get('entry_score', item.get('score')))}/100 | "
                      f"Daily ADX+ER: {fmt_num(item.get('daily_score'))} | "
-                     f"15m TR/MACD/RSI: {((item.get('entry_checks') or {}).get('15m') or {}).get('rating','N/A')}/"
-                     f"{'OK' if ((item.get('entry_checks') or {}).get('15m') or {}).get('macd_ok') else 'NO'}/"
-                     f"{fmt_num(((item.get('entry_checks') or {}).get('15m') or {}).get('rsi'))} | "
-                     f"5m TR/MACD/RSI: {((item.get('entry_checks') or {}).get('5m') or {}).get('rating','N/A')}/"
-                     f"{'OK' if ((item.get('entry_checks') or {}).get('5m') or {}).get('macd_ok') else 'NO'}/"
-                     f"{fmt_num(((item.get('entry_checks') or {}).get('5m') or {}).get('rsi'))} | "
                      f"24h: {fmt_pct(item.get('change24h'))} | 1h: {fmt_pct(item.get('change1h'))}")
+        if entry:
+            lines.append("   Entry 15m (max 45): %s/45 | EMA %s | MACD %s | ADX/DI %s | TR %s (+%s)" % (
+                fmt_num(e15.get("score")), e15.get("ema20_points", 0), e15.get("macd_points", 0),
+                e15.get("adx_dmi_points", 0), e15.get("rating", "N/A"), e15.get("rating_points", 0)))
+            lines.append("   Entry 5m (max 55): %s/55 | MACD %s | RSI %s (%s) | Volume/structure %s | Candle %s | EMA distance %s ATR" % (
+                fmt_num(e5.get("score")), e5.get("macd_points", 0), fmt_num(e5.get("rsi")),
+                e5.get("rsi_points", 0), e5.get("participation_points", 0), e5.get("candle_points", 0),
+                fmt_num(e5.get("extension_atr"))))
         if include_signal_technical_details:
             rating_values = item.get("report_technical_ratings", {})
             macd_values = item.get("report_impulse_macd", {})

@@ -80,12 +80,60 @@ def _volume_expansion(candles):
     avg=sum(max(0.0,x.volume) for x in candles[-21:-1])/20.0
     return avg>0 and candles[-1].volume>=1.15*avg
 
+
+def _entry_confirmation(candles, direction):
+    """Closed-bar classic MACD + native Overall Technical Rating + RSI alignment."""
+    if len(candles)<260:
+        return None, "technical_rating_history"
+    if s.candle_is_stale(candles[-1], 5*60*1000 if candles[-1].time > 0 else 0):
+        # The caller validates timeframe-specific freshness; this is only defensive.
+        pass
+    closes=[float(c.close) for c in candles]
+    rating=s.calculate_technical_rating(candles)
+    rsi=s.rsi_values(closes,14)
+    fast=s.ema(closes,12)
+    slow=s.ema(closes,26)
+    macd=[(float(a)-float(b)) if a is not None and b is not None else None
+          for a,b in zip(fast,slow)]
+    signal=s.ema([float(x) if x is not None else 0.0 for x in macd],9)
+    valid=[i for i in range(len(candles)) if macd[i] is not None and signal[i] is not None and rsi[i] is not None]
+    if len(valid)<2:
+        return None,"indicator_warmup"
+    i,j=valid[-1],valid[-2]
+    hist_now=float(macd[i])-float(signal[i])
+    hist_prev=float(macd[j])-float(signal[j])
+    rsi_now=float(rsi[i]); rsi_prev=float(rsi[j])
+    if direction=="BUY":
+        macd_ok=macd[i]>signal[i] and hist_now>hist_prev
+        rsi_ok=50.0<rsi_now<72.0 and rsi_now>=rsi_prev
+    else:
+        macd_ok=macd[i]<signal[i] and hist_now<hist_prev
+        rsi_ok=28.0<rsi_now<50.0 and rsi_now<=rsi_prev
+    rating_ok=rating==direction
+    if not rating_ok: return {"rating":rating,"macd_ok":macd_ok,"rsi":round(rsi_now,2),"rsi_ok":rsi_ok},"technical_rating"
+    if not macd_ok: return {"rating":rating,"macd_ok":False,"rsi":round(rsi_now,2),"rsi_ok":rsi_ok},"macd"
+    if not rsi_ok: return {"rating":rating,"macd_ok":True,"rsi":round(rsi_now,2),"rsi_ok":False},"rsi"
+    return {"rating":rating,"macd_ok":True,"rsi":round(rsi_now,2),"rsi_ok":True,
+            "macd_histogram":round(hist_now,8)},None
+
+
+def _entry_gate(bundle, direction):
+    checks={}
+    for tf,key in (("15m","c15"),("5m","c5")):
+        result,reason=_entry_confirmation(bundle.get(key,[]),direction)
+        checks[tf]=result or {"reason":reason}
+        if reason:
+            return False,checks,f"{tf}_{reason}"
+    return True,checks,None
+
 def _engine_one(symbol,bundle):
     """General engine: both directions, early breakout/continuation/reversal candidates."""
     if bundle.get("reason")!="ok": return None,"bad_data"
     c5,c15=bundle["c5"],bundle["c15"]
     d5,d15=_direction(c5),_direction(c15)
     if d5 not in ("BUY","SELL") or d5!=d15: return None,"multi_tf_direction"
+    entry_ok,entry_checks,entry_reason=_entry_gate(bundle,d5)
+    if not entry_ok: return None,"entry_"+entry_reason
     a5=s.adx_values(c5); a15=s.adx_values(c15)
     adx5=a5[-1] if a5 else None; adx15=a15[-1] if a15 else None
     if adx5 is None or adx15 is None or adx5<18 or adx15<16: return None,"adx"
@@ -101,6 +149,7 @@ def _engine_one(symbol,bundle):
         "signal_type":"general_breakout_or_continuation","score":round(score,1),
         "adx_5m":round(float(adx5),2),"adx_15m":round(float(adx15),2),
         "er_5m":round(float(er),3) if er is not None else None,
+        "entry_checks":entry_checks,
         "change1h":s.change_1h(c15),"change24h":None,
         "signal_price":float(c5[-1].close),"confirmed_at":int(c5[-1].time)+s.SQZ_INTERVAL_MS},None
 
@@ -124,6 +173,8 @@ def _engine_two(symbol,bundle,daily_metrics):
         return None,"no_rest_compression"
     c5=bundle["c5"]
     if _direction(c5)!=daily_dir: return None,"five_minute_entry"
+    entry_ok,entry_checks,entry_reason=_entry_gate(bundle,daily_dir)
+    if not entry_ok: return None,"entry_"+entry_reason
     c1=s.fetch_candles(symbol,"1m",ONE_MIN_MS)
     if len(c1)<45 or s.candle_is_stale(c1[-1],ONE_MIN_MS) or _direction(c1)!=daily_dir:
         return None,"one_minute_timing"
@@ -132,7 +183,7 @@ def _engine_two(symbol,bundle,daily_metrics):
     return {"symbol":symbol,"direction":daily_dir,"engine":"ENGINE_2_TREND_HUNTER",
         "signal_type":"daily_aligned_multi_day_trend_start","score":round(score,1),
         "daily_direction":daily_dir,"adx_1h":round(float(adx1),2),
-        "er_1h":round(float(er1),3),"signal_price":float(c1[-1].close),
+        "er_1h":round(float(er1),3),"entry_checks":entry_checks,"signal_price":float(c1[-1].close),
         "change1h":s.change_1h(bundle["c15"]),"confirmed_at":int(c1[-1].time)+ONE_MIN_MS},None
 
 def run_scanner3(manual_report=False):

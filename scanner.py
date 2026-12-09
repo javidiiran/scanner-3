@@ -3067,7 +3067,7 @@ def _self_test() -> None:
     assert "ADX 1h 31.25 | ER 1h 72.50% | ADX+ER score 51.88" in hourly_test_report
     assert "ADX 1h N/A | ER 1h N/A" in hourly_test_report
     assert report.index("DAILY ADX+ER — TOP 20 (INDEPENDENT)") < report.index("24H +10 — TOP DAILY GAINERS")
-    assert report.index("24H +5 — TOP DAILY GAINERS") < report.index("24H -10 — TOP DAILY LOSERS")
+    assert report.index("24H +10 — TOP DAILY GAINERS") < report.index("24H -10 — TOP DAILY LOSERS")
     history_test = [{"symbol":"PF_TESTUSD", "direction":"BUY",
                      "signal_time_ms":int(datetime(2026,12,9,8,15,tzinfo=timezone.utc).timestamp()*1000),
                      "signal_price":0.00012345}]

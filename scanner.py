@@ -1,4 +1,4 @@
-"""Scanner 3 — Kraken Futures dual-engine scanner.
+"""Scanner 3 — shared signal engine with Futures baskets and Spot+Futures discovery.
 
 Engine 1 scans independent daily-mover and ADX+ER baskets in both directions.
 Engine 2 hunts daily-aligned multi-day trend starts after a fresh 1h wave/rest.
@@ -200,15 +200,20 @@ def get_spot_tickers(instruments: list[dict]) -> dict[str, dict]:
             row = next((v for k,v in raw.items() if k == alt), None)
         if not row:
             continue
+        last = None
         try:
             last = float(row.get("c",[0])[0])
-            opened = float(row.get("o") or 0)
-            change = (last/opened-1.0)*100.0 if opened>0 else None
-        except (TypeError,ValueError,ZeroDivisionError,IndexError):
-            change = None
-        out[item["symbol"]] = {"change24h":change,"last":last if "last" in locals() else None,
-                               "volume24h":float(row.get("v",[0,0])[1] or 0),
-                               "market":"spot","pair":item.get("pair")}
+            # Kraken's ticker "o" is the UTC-day open, not a rolling 24h open.
+            # The exact rolling 24h change is calculated from closed 1h candles.
+        except (TypeError,ValueError,IndexError):
+            pass
+        try:
+            volume_24h = float(row.get("v",[0,0])[1] or 0)
+        except (TypeError,ValueError,IndexError):
+            volume_24h = 0.0
+        out[item["symbol"]] = {"change24h":None,"last":last,
+                               "volume24h":volume_24h,"market":"spot",
+                               "pair":item.get("pair")}
     return out
 
 def fetch_candles(symbol: str, timeframe: str, interval_ms: int) -> list[Candle]:

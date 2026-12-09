@@ -3074,7 +3074,7 @@ def _self_test() -> None:
         basket_hourly_phases={"PF_TEST1USD":{"regime":"روند صعودی","phase":"ابتدای روند",
             "trend_score":72,"range_score":18}},
     )
-    assert "PF_TEST1USD" in no_empty_lists_report
+    assert "𝗣𝗙_𝗧𝗘𝗦𝗧𝟭𝗨𝗦𝗗" in no_empty_lists_report
     assert "بازار روند صعودی / ابتدای روند | Trend 72.00/100 | Range 18.00/100" in no_empty_lists_report
     assert "24H +10 — TOP DAILY GAINERS" not in no_empty_lists_report
     assert "24H -10 — TOP DAILY LOSERS" not in no_empty_lists_report

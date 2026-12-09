@@ -1089,7 +1089,7 @@ def build_report(report_number: int, btc_symbol: str, btc_data: dict[str, Any],
         "BTC status charts first; XAUT monitored permanently; each signal has its own 1h Impulse MACD chart.",
         "",
         "━━ HOURLY TREND & STRENGTH — ALL SCANNED SYMBOLS ━━",
-        "\\n".join(hourly_phase_lines) if hourly_phase_lines else "N/A",
+        "\n".join(hourly_phase_lines) if hourly_phase_lines else "N/A",
     ]
     # Keep the report title first, then show all basket lists in the requested
     # order, followed by the complete existing BTC/XAUT status and signal report.

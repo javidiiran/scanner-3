@@ -356,9 +356,20 @@ def _engine_one(symbol,bundle):
     return template,None,None
 
 
+def _hourly_phase_blocks_signal(phase):
+    """Reject entries when the current 1h market is ranging or trend-exhausted."""
+    return (not isinstance(phase,dict)
+            or phase.get("regime") == "رنج"
+            or phase.get("phase") == "انتهای روند / احتمال فرسودگی")
+
+
 def _check_pending_one_minute(template):
-    """Recheck only the latest closed 1m Impulse MACD for an already-qualified setup."""
+    """Recheck current 1h regime before allowing a pending 1m confirmation."""
     try:
+        hourly=s.fetch_candles(template["symbol"],"1h",60*60*1000)
+        phase=s.analyze_hourly_market_phase(hourly)
+        if _hourly_phase_blocks_signal(phase):
+            return {"_discard_pending":True,"_discard_reason":"hourly_range_or_exhaustion"}
         candles=s.fetch_candles(template["symbol"],"1m",ONE_MIN_MS)
         if (len(candles)<45 or s.candle_is_stale(candles[-1],ONE_MIN_MS)
                 or _direction(candles)!=template["direction"]):
@@ -421,6 +432,9 @@ def _engine_two(symbol,bundle,daily_metrics,asof_ms=None):
     entry_ok,entry_checks,entry_reason,entry_score=_entry_gate(bundle,direction)
     if not entry_ok: return None,"entry_"+entry_reason,None
     h1=bundle["c1h"]
+    hourly_phase=s.analyze_hourly_market_phase(h1)
+    if _hourly_phase_blocks_signal(hourly_phase):
+        return None,"hourly_range_or_exhaustion",None
     a1=s.adx_values(h1); adx1h=a1[-1] if a1 and a1[-1] is not None else None
     er1h=s._timeframe_efficiency_ratio(h1,14)
     h1_dir=_direction(h1)
@@ -495,6 +509,10 @@ def run_scanner3(manual_report=False):
     for queue in (pending,pending2):
         for pending_key,template in list(queue.items()):
             candidate=_check_pending_one_minute(template)
+            if candidate and candidate.get("_discard_pending"):
+                queue.pop(pending_key,None)
+                reasons["pending_"+candidate.get("_discard_reason","rejected")]=reasons.get("pending_"+candidate.get("_discard_reason","rejected"),0)+1
+                continue
             if candidate:
                 candidate["change24h"]=s.ticker_change_24h(tickers.get(candidate["symbol"]))
                 candidate["change7d"]=None
@@ -587,13 +605,14 @@ def run_scanner3(manual_report=False):
     message=s.build_report(report_number,btc,btcdata,ordered,btcdata.get("rsi_1h"),btc_ratings,
         weekly_basket=movers,strength_basket=trend,weekly_changes=changes,
         daily_strength_metrics=strength_metrics,daily_mover_basket=[],
-        daily_mover_changes={},hourly_basket_metrics={},xaut_symbol=s.XAUT_SYMBOL,
+        daily_mover_changes={},xaut_symbol=s.XAUT_SYMBOL,
         xaut_data=bundles.get(s.XAUT_SYMBOL,{}),include_signal_technical_details=True,
         basket_hourly_phases=basket_hourly_phases)
     message=message.replace("Scanner 7.97","Scanner 3")
     message=message.replace("WEEKLY +10","DAILY +10").replace("WEEKLY -10","DAILY -10")
     message+="\n\n🧭 موتور ۱: شکار عمومی دوطرفه | موتور ۲: شکار جرقه ورود پول روزانه و ادامه روند چندروزه"
-    message+=f"\nسبد حرکت روزانه: {len(movers)}/20 | سبد ADX+ER روزانه: {len(trend)}/20 | جرقه روزانه: {len(daily_impulse)}/20"
+    if manual_report:
+        message+=f"\nسبد حرکت روزانه: {len(movers)}/20 | سبد ADX+ER روزانه: {len(trend)}/20 | جرقه روزانه: {len(daily_impulse)}"
     daily_hunter_items=[x for x in ordered if x.get("engine")=="ENGINE_2_TREND_HUNTER"]
     if daily_hunter_items:
         message+="\n\n📈 کیفیت روند بزرگ‌تر از یک‌ساعت و نقطه ورود"
@@ -612,6 +631,7 @@ def run_scanner3(manual_report=False):
     if manual_report:
         message+="\n\n📊 آمار چرخه و مراحل رد فیلترها\n"
         summary_keys=("symbols_scanned","data_errors","engine1_candidates","engine2_candidates","engine1_signals","engine2_signals")
+        message+=f"\nسبد حرکت روزانه: {len(movers)}/20 | سبد ADX+ER روزانه: {len(trend)}/20 | جرقه روزانه: {len(daily_impulse)}"
         message+="\n".join(f"{k}: {counts.get(k,0)}" for k in summary_keys)
         stage_labels={
             "bad_data":"داده نامعتبر/ناقص",

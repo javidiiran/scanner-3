@@ -90,12 +90,15 @@ class TelegramScanControl:
                 data["permanently_excluded_symbols"] = sorted(excluded)
                 mover_basket = [str(x).upper() for x in data.get("scanner3_daily_mover_basket", [])]
                 strength_basket = [str(x).upper() for x in data.get("scanner3_strength_basket", [])]
+                discovery_basket = [str(x).upper() for x in data.get("scanner3_daily_impulse_basket", [])]
                 was_mover = symbol in mover_basket
                 was_strength = symbol in strength_basket
+                was_discovery = symbol in discovery_basket
                 data["scanner3_daily_mover_basket"] = [x for x in mover_basket if x != symbol]
                 data["scanner3_strength_basket"] = [x for x in strength_basket if x != symbol]
-                data["scanner3_baskets_ready"] = False if (was_mover or was_strength) else data.get("scanner3_baskets_ready", False)
-                for key in ("scanner3_daily_changes", "scanner3_strength_metrics"):
+                data["scanner3_daily_impulse_basket"] = [x for x in discovery_basket if x != symbol]
+                data["scanner3_baskets_ready"] = False if (was_mover or was_strength or was_discovery) else data.get("scanner3_baskets_ready", False)
+                for key in ("scanner3_daily_changes", "scanner3_strength_metrics", "scanner3_daily_discovery_metrics"):
                     bucket = data.get(key)
                     if isinstance(bucket, dict):
                         bucket.pop(symbol, None)

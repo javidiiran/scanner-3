@@ -563,7 +563,7 @@ def _impulse_1m_histogram_color_confirmation_time(
             continue
         histogram = float(md[i]) - float(signal[i])
         close_time = int(candle.time) + INTERVAL_1M_MS
-        if previous_histogram is not None and start_ms < close_time <= end_ms:
+        if previous_histogram is not None and int(candle.time) > start_ms and close_time <= end_ms:
             rising = histogram > previous_histogram
             falling = histogram < previous_histogram
             if direction == "BUY" and rising and (histogram < 0.0 or histogram > 0.0):

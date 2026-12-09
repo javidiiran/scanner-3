@@ -490,12 +490,124 @@ def _hourly_macd_smc_start(c1h,c15):
     },None
 
 
+
+def _continuation_pullback_setup(c1h,c15,c5):
+    """Mid-trend continuation: preserve the 1h impulse regime, then buy a defended pullback."""
+    if min(len(c1h),len(c15),len(c5)) < 80:
+        return None,"continuation_history"
+    direction=s.impulse_macd_direction(c1h)
+    if direction not in ("BUY","SELL"):
+        return None,"continuation_hourly_direction"
+    phase=s.analyze_hourly_market_phase(c1h)
+    if not isinstance(phase,dict) or phase.get("regime")=="رنج":
+        return None,"continuation_hourly_range"
+    if phase.get("phase")=="انتهای روند / احتمال فرسودگی":
+        return None,"continuation_hourly_exhaustion"
+
+    close1=[float(x.close) for x in c1h]
+    ema20=s.ema(close1,20); ema50=s.ema(close1,50)
+    adx1=s.adx_values(c1h,14)
+    adx_now=float(adx1[-1]) if adx1 and adx1[-1] is not None else 0.0
+    er1=s._timeframe_efficiency_ratio(c1h,14)
+    if ema20[-1] is None or ema50[-1] is None:
+        return None,"continuation_hourly_warmup"
+    if direction=="BUY":
+        trend_ok=close1[-1]>ema50[-1] and ema20[-1]>ema50[-1] and close1[-1]>=ema20[-1]*0.985
+    else:
+        trend_ok=close1[-1]<ema50[-1] and ema20[-1]<ema50[-1] and close1[-1]<=ema20[-1]*1.015
+    if not trend_ok or adx_now<16 or er1 is None or er1<0.16:
+        return None,"continuation_hourly_trend_weak"
+
+    # Use the exact LuxAlgo SMC Order Block builder already used by the start engine.
+    if len(c15)<max(202,s.SMC_OB_ATR_LENGTH+2):
+        return None,"continuation_smc_history"
+    try:
+        boxes=s._smc_build_all_boxes(c15)
+    except Exception as exc:
+        LOG.warning("Continuation SMC calculation failed: %s",exc)
+        return None,"continuation_smc_calculation"
+    bias=1 if direction=="BUY" else -1
+    aligned=[]
+    for kind,ob in boxes:
+        if ob.bias!=bias: continue
+        lo,hi=s._smc_price_bounds(ob)
+        if math.isfinite(lo) and math.isfinite(hi) and hi>lo:
+            aligned.append((int(ob.created_index),kind,lo,hi))
+    if not aligned:
+        return None,"continuation_smc_order_block"
+    _,ob_kind,ob_low,ob_high=max(aligned,key=lambda x:x[0])
+    atr15=s.atr_values(c15,14)
+    atr_now=float(atr15[-1]) if atr15 and atr15[-1] is not None else 0.0
+    if atr_now<=0: return None,"continuation_atr_unavailable"
+    recent15=c15[-4:]
+    touched=any(float(x.low)<=ob_high+0.20*atr_now and float(x.high)>=ob_low-0.20*atr_now for x in recent15)
+    if not touched: return None,"continuation_pullback_not_at_smc_zone"
+
+    # 15m momentum must turn back with the hourly trend, not merely remain positive/negative.
+    md15,sg15=s.impulse_macd_series(c15)
+    if any(v is None for v in (md15[-1],md15[-2],sg15[-1],sg15[-2])):
+        return None,"continuation_15m_warmup"
+    hnow=float(md15[-1])-float(sg15[-1]); hprev=float(md15[-2])-float(sg15[-2])
+    momentum15=(hnow>hprev) if direction=="BUY" else (hnow<hprev)
+    rsi15=s.rsi_values([float(x.close) for x in c15],14)
+    rsi_recovery=(rsi15[-1] is not None and rsi15[-2] is not None and
+        (float(rsi15[-1])>float(rsi15[-2]) if direction=="BUY" else float(rsi15[-1])<float(rsi15[-2])))
+    if not momentum15 and not rsi_recovery:
+        return None,"continuation_15m_not_recovering"
+
+    # 5m trigger: liquidity sweep of the recent local extreme followed by a reclaim,
+    # with a same-direction Impulse MACD turn and non-declining participation.
+    prior=c5[-13:-1]
+    if len(prior)<8: return None,"continuation_5m_history"
+    last=c5[-1]
+    swept=(float(last.low)<min(float(x.low) for x in prior) and float(last.close)>min(float(x.low) for x in prior)) if direction=="BUY" else (float(last.high)>max(float(x.high) for x in prior) and float(last.close)<max(float(x.high) for x in prior))
+    md5,sg5=s.impulse_macd_series(c5)
+    if any(v is None for v in (md5[-1],md5[-2],sg5[-1],sg5[-2])):
+        return None,"continuation_5m_warmup"
+    h5=float(md5[-1])-float(sg5[-1]); hp5=float(md5[-2])-float(sg5[-2])
+    turn5=(h5>hp5) if direction=="BUY" else (h5<hp5)
+    avgvol=sum(max(0.0,float(x.volume)) for x in c5[-21:-1])/20.0
+    volume_ratio=float(last.volume)/avgvol if avgvol>0 else 0.0
+    candle_range=max(0.0,float(last.high)-float(last.low))
+    close_pos=(float(last.close)-float(last.low))/candle_range if candle_range>0 else 0.5
+    candle_ok=close_pos>=0.60 if direction=="BUY" else close_pos<=0.40
+    extension=abs(float(last.close)-float(ema20[-1]))/max(atr_now,1e-12)
+    # Weighted evidence; no single soft indicator (RSI/volume/SQZMOM) vetoes a valid turn.
+    score=(25 if trend_ok else 0)+(10 if adx_now>=20 else 6)+(10 if er1>=0.25 else 5)
+    score+=(15 if touched else 0)+(10 if momentum15 else 0)+(5 if rsi_recovery else 0)
+    score+=(15 if swept else 0)+(10 if turn5 else 0)+(5 if volume_ratio>=1.0 else 2 if volume_ratio>=0.75 else 0)
+    score+=(5 if candle_ok else 0)
+    if not (swept and turn5 and candle_ok):
+        return None,"continuation_5m_reversal_not_confirmed"
+    if extension>1.8:
+        return None,"continuation_entry_overextended"
+    return {"direction":direction,"setup_type":"mid_trend_continuation",
+        "score":round(min(100.0,score),1),"ob_kind":ob_kind,
+        "ob_low":round(ob_low,12),"ob_high":round(ob_high,12),
+        "adx_1h":round(adx_now,2),"er_1h":round(float(er1),3),
+        "volume_ratio_5m":round(volume_ratio,2),"liquidity_sweep":True,
+        "impulse_15m_recovering":momentum15,"rsi_15m_recovering":rsi_recovery,
+        "impulse_5m_turn":turn5,"extension_atr":round(extension,2),
+        "hourly_phase":phase},None
+
+
 def _shared_signal_core(symbol,bundle,engine,direction_override=None,higher_context=None,require_match=False,asof_ms=None):
     if bundle.get("reason")!="ok":return None,"bad_data",None
     c5,c15,c1h=bundle["c5"],bundle["c15"],bundle["c1h"]
     start_gate,start_reason=_hourly_macd_smc_start(c1h,c15)
-    if not start_gate:return None,start_reason,None
-    direction=start_gate["direction"]
+    setup_type="trend_start"
+    continuation=None
+    if not start_gate:
+        continuation,continuation_reason=_continuation_pullback_setup(c1h,c15,c5)
+        if not continuation:return None,continuation_reason or start_reason,None
+        direction=continuation["direction"]
+        setup_type="mid_trend_continuation"
+        start_gate={"direction":direction,"setup_type":setup_type,
+            "cross_time_ms":int(c1h[-1].time)+60*60*1000,
+            "cross_age_1h_bars":None,"ob_kind":continuation.get("ob_kind"),
+            "ob_low":continuation.get("ob_low"),"ob_high":continuation.get("ob_high")}
+    else:
+        direction=start_gate["direction"]
     if require_match and direction_override in ("BUY","SELL") and direction!=direction_override:
         return None,"hourly_daily_conflict",None
     q=_hourly_start_quality(c1h,direction,bool(start_gate.get("ob_kind"))); phase=q.get("phase") or {}
@@ -504,10 +616,16 @@ def _shared_signal_core(symbol,bundle,engine,direction_override=None,higher_cont
     if phase.get("phase")=="انتهای روند / احتمال فرسودگی" and q["score"]<55:return None,"hourly_exhaustion",None
     ctx=higher_context or {}; dirs=[ctx.get("4h_direction"),ctx.get("1d_direction")]
     if sum(1 for x in dirs if x in ("BUY","SELL") and x!=direction)==2:return None,"higher_timeframes_opposed",None
-    ok,checks,why,score=_entry_gate(bundle,direction)
-    if not ok:return None,"entry_"+why,None
+    if continuation:
+        checks={"continuation":continuation}
+        score=float(continuation["score"])
+        if score<55:return None,"continuation_score_below_55",None
+    else:
+        ok,checks,why,score=_entry_gate(bundle,direction)
+        if not ok:return None,"entry_"+why,None
     a5=s.adx_values(c5); a15=s.adx_values(c15); er5=s._timeframe_efficiency_ratio(c5,14)
-    template={"symbol":symbol,"direction":direction,"engine":engine,"signal_type":"shared_hourly_trend_start_entry",
+    template={"symbol":symbol,"direction":direction,"engine":engine,"signal_type":"mid_trend_continuation_entry" if setup_type=="mid_trend_continuation" else "shared_hourly_trend_start_entry",
+        "setup_type":setup_type,
         "score":round(score,1),"entry_score":score,"hourly_start_quality":q["score"],"hourly_quality":q,
         "adx_1h":q.get("adx"),"er_1h":q.get("er"),
         "adx_5m":round(float(a5[-1]),2) if a5 and a5[-1] is not None else None,
@@ -515,6 +633,7 @@ def _shared_signal_core(symbol,bundle,engine,direction_override=None,higher_cont
         "er_5m":round(float(er5),3) if er5 is not None else None,"entry_checks":checks,
         "hourly_phase":phase,"higher_context":ctx,"smc":q.get("smc"),
         "start_gate":start_gate,"hourly_macd_cross_time_ms":start_gate["cross_time_ms"],
+        "continuation_details":continuation,
         "smc_order_block_15m":start_gate,
         "change1h":s.change_1h(c15),"change24h":None,"change7d":None}
     c1=s.fetch_candles(symbol,"1m",ONE_MIN_MS)

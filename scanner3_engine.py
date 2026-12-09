@@ -360,11 +360,79 @@ def _entry_gate(bundle,direction):
     return True,checks,None,round(total,1)
 
 
+def _hourly_macd_smc_start(c1h,c15):
+    """Require a fresh closed 1h Impulse MACD crossover and the first aligned 15m SMC OB breakout."""
+    if len(c1h)<45:
+        return None,"hourly_macd_history"
+    md,signal_line=s.impulse_macd_series(c1h)
+    transitions=s.impulse_macd_transition_markers(md,signal_line)
+    if not transitions:
+        return None,"hourly_macd_no_cross"
+    cross_index,direction=transitions[-1]
+    age=len(c1h)-1-cross_index
+    if age<0 or age>4:
+        return None,"hourly_macd_cross_expired"
+    cross_close_ms=int(c1h[cross_index].time)+60*60*1000
+    if len(c15)<max(202,s.SMC_OB_ATR_LENGTH+2):
+        return None,"smc_15m_history"
+    try:
+        boxes=s._smc_build_all_boxes(c15)
+    except Exception as exc:
+        LOG.warning("15m SMC Order Block calculation failed: %s",exc)
+        return None,"smc_15m_calculation"
+    expected_bias=1 if direction=="BUY" else -1
+    candidates=[]
+    for kind,ob in boxes:
+        if ob.bias!=expected_bias:
+            continue
+        created_index=int(ob.created_index)
+        if created_index<0 or created_index>=len(c15):
+            continue
+        # The OB must first be confirmed by SMC after the hourly MACD cross.
+        if int(c15[created_index].time)<cross_close_ms:
+            continue
+        lo,hi=s._smc_price_bounds(ob)
+        if not (math.isfinite(lo) and math.isfinite(hi) and hi>lo):
+            continue
+        candidates.append((created_index,0 if kind=="internal" else 1,kind,ob,lo,hi))
+    if not candidates:
+        return None,"smc_15m_aligned_order_block"
+    # Use the first SMC box confirmed in the direction of the hourly crossover.
+    created_index,_,kind,ob,lo,hi=min(candidates,key=lambda x:(x[0],x[1]))
+    breakout_index=None
+    for i in range(created_index,len(c15)):
+        close=float(c15[i].close)
+        if (direction=="BUY" and close>hi) or (direction=="SELL" and close<lo):
+            breakout_index=i
+            break
+    if breakout_index is None:
+        return None,"smc_15m_box_not_broken"
+    last_close=float(c15[-1].close)
+    still_beyond=(last_close>hi) if direction=="BUY" else (last_close<lo)
+    if not still_beyond:
+        return None,"smc_15m_breakout_reentered"
+    return {
+        "direction":direction,
+        "cross_index":cross_index,
+        "cross_time_ms":cross_close_ms,
+        "cross_age_1h_bars":age,
+        "ob_kind":kind,
+        "ob_bias":ob.bias,
+        "ob_low":round(lo,12),
+        "ob_high":round(hi,12),
+        "ob_source_time_ms":int(c15[ob.source_index].time) if 0<=ob.source_index<len(c15) else None,
+        "ob_created_time_ms":int(c15[created_index].time),
+        "ob_breakout_time_ms":int(c15[breakout_index].time)+15*60*1000,
+        "ob_breakout_close":float(c15[breakout_index].close),
+    },None
+
+
 def _shared_signal_core(symbol,bundle,engine,direction_override=None,higher_context=None,require_match=False,asof_ms=None):
     if bundle.get("reason")!="ok":return None,"bad_data",None
     c5,c15,c1h=bundle["c5"],bundle["c15"],bundle["c1h"]
-    direction=_direction(c1h)
-    if direction not in ("BUY","SELL"):return None,"hourly_direction",None
+    start_gate,start_reason=_hourly_macd_smc_start(c1h,c15)
+    if not start_gate:return None,start_reason,None
+    direction=start_gate["direction"]
     if require_match and direction_override in ("BUY","SELL") and direction!=direction_override:
         return None,"hourly_daily_conflict",None
     q=_hourly_start_quality(c1h,direction); phase=q.get("phase") or {}
@@ -383,6 +451,8 @@ def _shared_signal_core(symbol,bundle,engine,direction_override=None,higher_cont
         "adx_15m":round(float(a15[-1]),2) if a15 and a15[-1] is not None else None,
         "er_5m":round(float(er5),3) if er5 is not None else None,"entry_checks":checks,
         "hourly_phase":phase,"higher_context":ctx,"smc":q.get("smc"),
+        "start_gate":start_gate,"hourly_macd_cross_time_ms":start_gate["cross_time_ms"],
+        "smc_order_block_15m":start_gate,
         "change1h":s.change_1h(c15),"change24h":None,"change7d":None}
     c1=s.fetch_candles(symbol,"1m",ONE_MIN_MS)
     if len(c1)<45 or s.candle_is_stale(c1[-1],ONE_MIN_MS,now_ms=asof_ms) or _direction(c1)!=direction:
@@ -406,6 +476,12 @@ def _hourly_phase_blocks_signal(phase):
 def _check_pending_one_minute(template):
     try:
         hourly=s.fetch_candles(template["symbol"],"1h",60*60*1000)
+        fifteen=s.fetch_candles(template["symbol"],"15m",15*60*1000)
+        start_gate,start_reason=_hourly_macd_smc_start(hourly,fifteen)
+        if not start_gate or start_gate.get("direction")!=template.get("direction"):
+            return {"_discard_pending":True,"_discard_reason":start_reason or "hourly_macd_smc_invalid"}
+        if start_gate.get("cross_time_ms")!=template.get("hourly_macd_cross_time_ms"):
+            return {"_discard_pending":True,"_discard_reason":"hourly_macd_cross_changed"}
         q=_hourly_start_quality(hourly,template["direction"])
         if q.get("score",0)<25 or _hourly_phase_blocks_signal(q.get("phase")):
             return {"_discard_pending":True,"_discard_reason":"hourly_trend_invalid"}

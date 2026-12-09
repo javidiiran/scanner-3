@@ -216,14 +216,17 @@ class SMCReplay:
         return snap
 
 
-def trade_outcome(candles5, signal_index, direction):
+def trade_outcome(candles5, signal_index, direction, atr_value=None):
     """Next-5m-open entry; 1 ATR stop / 1.5 ATR target; same-bar collision resolves as stop."""
     if signal_index + 1 >= len(candles5):
         return None
     if candles5[signal_index+1].time != candles5[signal_index].time + TF_MS["5m"]:
         return None
-    atrs = s.atr_values(candles5[:signal_index+1], 14)
-    atr = atrs[-1] if atrs else None
+    if atr_value is None:
+        atrs = s.atr_values(candles5[:signal_index+1], 14)
+        atr = atrs[-1] if atrs else None
+    else:
+        atr = atr_value
     if atr is None or not math.isfinite(float(atr)) or atr <= 0:
         return None
     entry = candles5[signal_index+1].open
@@ -319,7 +322,28 @@ def run(days=30, output="scanner3_backtest.json"):
         for c in series["15m"]:
             smc_snaps.append(tracker.add(c))
         bars5 = series["5m"]
+        atr5_all = s.atr_values(bars5, 14)
         last_signal = {}
+        current_asset = asset
+        direction_cache = {}
+        entry_cache = {}
+        original_direction = engine._direction
+        original_entry = engine._entry_confirmation
+        def cached_direction(candles):
+            key = (current_asset, len(candles), candles[0].time if candles else 0,
+                   candles[-1].time if candles else 0)
+            if key not in direction_cache:
+                direction_cache[key] = original_direction(candles)
+            return direction_cache[key]
+        def cached_entry(candles, direction, timeframe):
+            key = (current_asset, timeframe, direction, len(candles),
+                   candles[0].time if candles else 0, candles[-1].time if candles else 0)
+            if key not in entry_cache:
+                entry_cache[key] = original_entry(candles, direction, timeframe)
+            return entry_cache[key]
+        engine._direction = cached_direction
+        engine._entry_confirmation = cached_entry
+        smc_j = -1
         for i, c5 in enumerate(bars5):
             asof = c5.time + TF_MS["5m"]
             if asof < eval_start or asof > eval_end:
@@ -353,9 +377,9 @@ def run(days=30, output="scanner3_backtest.json"):
                 s.fetch_candles = original_fetch
 
             # Latest closed 15m SMC context; no future candles are read.
-            j = len(smc_snaps)-1
-            while j >= 0 and smc_snaps[j]["time_ms"] + TF_MS["15m"] > asof:
-                j -= 1
+            while smc_j + 1 < len(smc_snaps) and smc_snaps[smc_j+1]["time_ms"] + TF_MS["15m"] <= asof:
+                smc_j += 1
+            j = smc_j
             snap = smc_snaps[j] if j >= 0 else {"active":[],"fresh":[],"retests":[]}
             for candidate in (candidate1, candidate2):
                 if not candidate:
@@ -365,13 +389,16 @@ def run(days=30, output="scanner3_backtest.json"):
                 if asof - last_signal.get(cooldown_key, 0) < s.SIGNAL_COOLDOWN_MS:
                     continue
                 last_signal[cooldown_key] = asof
-                outcome = trade_outcome(bars5, i, direction)
+                outcome = trade_outcome(bars5, i, direction,
+                                        atr5_all[i] if i < len(atr5_all) else None)
                 if not outcome:
                     continue
                 active_match = any(x["direction"] == direction for x in snap["active"])
-                fresh_match = any(x["direction"] == direction and
-                                  0 <= snap["index"]-x["index"] <= 2
-                                  for x in tracker.events)
+                fresh_match = any(
+                    event["direction"] == direction
+                    for prior in smc_snaps[max(0, j-2):j+1]
+                    for event in prior["fresh"]
+                )
                 retest_match = direction in snap["retests"]
                 row = {"asset":asset,"symbol":symbol,"engine":candidate["engine"],
                        "direction":direction,"signal_time_ms":asof,
@@ -382,6 +409,8 @@ def run(days=30, output="scanner3_backtest.json"):
                        "smc_ob_retest_hold":retest_match,
                        "smc_any":active_match or fresh_match or retest_match, **outcome}
                 records.append(row)
+        engine._direction = original_direction
+        engine._entry_confirmation = original_entry
         # Also evaluate SMC breakout events as independent candidate triggers.
         for event in tracker.events:
             if event["time_ms"] < eval_start or event["time_ms"] > eval_end:
@@ -389,7 +418,8 @@ def run(days=30, output="scanner3_backtest.json"):
             idx = next((k for k,x in enumerate(bars5) if x.time >= event["time_ms"]+TF_MS["15m"]), None)
             if idx is None or idx == 0:
                 continue
-            out = trade_outcome(bars5, idx-1, event["direction"])
+            out = trade_outcome(bars5, idx-1, event["direction"],
+                                atr5_all[idx-1] if idx-1 < len(atr5_all) else None)
             if out:
                 smc_records.append({"asset":asset,"symbol":symbol,"direction":event["direction"],
                                     "signal_time_ms":event["time_ms"]+TF_MS["15m"],

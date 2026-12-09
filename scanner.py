@@ -924,7 +924,6 @@ def build_report(report_number: int, btc_symbol: str, btc_data: dict[str, Any],
                  daily_strength_metrics: dict[str, dict[str, float]] | None = None,
                  daily_mover_basket: list[str] | None = None,
                  daily_mover_changes: dict[str, float | None] | None = None,
-                 hourly_basket_metrics: dict[str, dict[str, float | None]] | None = None,
                   xaut_symbol: str = XAUT_SYMBOL,
                   xaut_data: dict[str, Any] | None = None,
                   include_signal_technical_details: bool = True,
@@ -1003,7 +1002,6 @@ def build_report(report_number: int, btc_symbol: str, btc_data: dict[str, Any],
     daily_strength_metrics = daily_strength_metrics or {}
     daily_mover_basket = [str(x).upper() for x in (daily_mover_basket or [])]
     daily_mover_changes = daily_mover_changes or {}
-    hourly_basket_metrics = hourly_basket_metrics or {}
     positive = sorted(
         ((symbol, weekly_changes.get(symbol)) for symbol in weekly_basket
          if weekly_changes.get(symbol) is not None and float(weekly_changes[symbol]) > 0),
@@ -1234,9 +1232,9 @@ def _daily_signal_history_text(history: list[dict[str, Any]], current_prices: di
         if isinstance(phase, dict):
             lines.append("   وضعیت حرکتی همین ارز (1H): جهت %s | مرحله: %s" % (
                 phase.get("regime", "نامشخص"), phase.get("phase", "نامشخص")))
-            lines.append("   Trend %s/100 | Range %s/100 | MACD: %s | %s" % (
+            lines.append("   Trend %s/100 | Range %s/100 | MACD: %s" % (
                 phase.get("trend_score", "N/A"), phase.get("range_score", "N/A"),
-                phase.get("macd_event", "نامشخص"), phase.get("detail", "")))
+                phase.get("macd_event", "نامشخص")))
     return "\n".join(lines)
 
 
@@ -3062,15 +3060,12 @@ def _self_test() -> None:
     assert "24H -10 — TOP DAILY LOSERS" in report
     hourly_test_report = build_report(
         13, "PF_XBTUSD", {"macd_30m_direction":"N/A"}, [], None,
-        hourly_basket_metrics={
-            "PF_TEST1USD": {"adx": 31.25, "er": 72.5, "hourly_score": 51.875},
-            "PF_TEST2USD": {"adx": None, "er": None},
-        },
         weekly_basket=["PF_TEST1USD"], strength_basket=["PF_TEST1USD"],
         daily_mover_basket=["PF_TEST2USD"],
     )
     assert "HOURLY ADX+ER" not in hourly_test_report
     assert "ADX 1h" not in hourly_test_report and "ER 1h" not in hourly_test_report
+    assert "DAILY ADX+ER — TOP 20 (INDEPENDENT)" in hourly_test_report
     assert report.index("DAILY ADX+ER — TOP 20 (INDEPENDENT)") < report.index("24H +10 — TOP DAILY GAINERS")
     assert report.index("24H +10 — TOP DAILY GAINERS") < report.index("24H -10 — TOP DAILY LOSERS")
     history_test = [{"symbol":"PF_TESTUSD", "direction":"BUY",

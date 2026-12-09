@@ -932,6 +932,16 @@ def build_report(report_number: int, btc_symbol: str, btc_data: dict[str, Any],
     digits = str(report_number).translate(str.maketrans("0123456789", "𝟬𝟭𝟮𝟯𝟰𝟱𝟲𝟳𝟴𝟵"))
     lines = [f"🔷 𝗥𝗘𝗣𝗢𝗥𝗧 #{digits} | Scanner 3 | Kraken Futures",
              "Dual independent engines: general two-way scanner + daily-aligned trend-start hunter"]
+    basket_hourly_phases = basket_hourly_phases or {}
+    def market_info(symbol: str, phase_override: dict[str, Any] | None = None) -> str:
+        phase = phase_override if isinstance(phase_override, dict) else basket_hourly_phases.get(str(symbol).upper(), {})
+        if not isinstance(phase, dict):
+            phase = {}
+        return (
+            f" | بازار {phase.get('regime', 'نامشخص')} / {phase.get('phase', 'نامشخص')}"
+            f" | Trend {fmt_num(phase.get('trend_score'))}/100"
+            f" | Range {fmt_num(phase.get('range_score'))}/100"
+        )
     btc_direction = btc_data.get("macd_30m_direction") or "N/A"
     btc_has_final_signal = any(item.get("symbol") == btc_symbol for item in signals)
     btc_status = "FINAL SIGNAL" if btc_has_final_signal else "NO CONFIRMED SIGNAL"
@@ -966,7 +976,8 @@ def build_report(report_number: int, btc_symbol: str, btc_data: dict[str, Any],
         e15 = entry.get("15m") or {}
         e5 = entry.get("5m") or {}
         lines.append(f"{icon} {item['symbol']} | {item['direction']} | {item.get('engine', 'ENGINE')} | "
-                     f"{item.get('signal_type', 'signal')} | Entry score {fmt_num(item.get('entry_score', item.get('score')))}/100 | "
+                     f"{item.get('signal_type', 'signal')} | Entry score {fmt_num(item.get('entry_score', item.get('score')))}/100"
+                     f"{market_info(item['symbol'], item.get('report_hourly_phase'))} | "
                      f"Daily ADX+ER: {fmt_num(item.get('daily_score'))} | "
                      f"24h: {fmt_pct(item.get('change24h'))} | 1h: {fmt_pct(item.get('change1h'))}")
         if entry:
@@ -1032,6 +1043,7 @@ def build_report(report_number: int, btc_symbol: str, btc_data: dict[str, Any],
             f"ADX 1d {fmt_num(values.get('adx_1d'))} | "
             f"ER 1d {fmt_num(values.get('er_1d'))} | "
             f"Score {fmt_num(values.get('daily_score'))}"
+            f"{market_info(symbol)}"
         )
     fmt_weekly_list = lambda rows: "\n".join(
         basket_row(symbol, value) for symbol, value in rows
@@ -1050,23 +1062,12 @@ def build_report(report_number: int, btc_symbol: str, btc_data: dict[str, Any],
             f"ADX 1d {fmt_num(metrics.get('adx_1d'))} | "
             f"ER 1d {fmt_num(metrics.get('er_1d'))} | "
             f"Score {fmt_num(metrics.get('daily_score'))}"
+            f"{market_info(symbol)}"
         )
     strength_lines = []
     for symbol in strength_basket[:20]:
         weekly_value = weekly_changes.get(symbol)
         strength_lines.append(basket_row(symbol, weekly_value))
-    basket_hourly_phases = basket_hourly_phases or {}
-    hourly_phase_lines = []
-    for symbol in sorted(set(weekly_basket) | set(strength_basket) | {str(btc_symbol).upper(), str(xaut_symbol).upper()}):
-        phase = basket_hourly_phases.get(symbol, {})
-        if not isinstance(phase, dict) or phase.get("regime") == "داده ناکافی":
-            hourly_phase_lines.append(f"⚪ {symbol} | داده یک‌ساعته ناکافی")
-            continue
-        hourly_phase_lines.append(
-            f"{symbol} | {phase.get('regime', 'نامشخص')} | {phase.get('phase', 'نامشخص')} | "
-            f"Trend {fmt_num(phase.get('trend_score'))}/100 | Range {fmt_num(phase.get('range_score'))}/100 | "
-            f"MACD: {phase.get('macd_event', 'نامشخص')}"
-        )
     basket_lines = [
         "", "━━ DAILY BASKETS ━━",
         "DAILY +10 — LARGEST GAINERS",
@@ -1078,17 +1079,15 @@ def build_report(report_number: int, btc_symbol: str, btc_data: dict[str, Any],
         "DAILY ADX+ER — TOP 20 (INDEPENDENT)",
         "\n".join(strength_lines) if strength_lines else "N/A",
         "",
-        "24H +10 — TOP DAILY GAINERS",
-        "\n".join(daily_mover_row(symbol) for symbol in daily_mover_basket[:10]) or "N/A",
-        "",
-        "24H -10 — TOP DAILY LOSERS",
-        "\n".join(daily_mover_row(symbol) for symbol in daily_mover_basket[10:20]) or "N/A",
-        "",
         "BTC status charts first; XAUT monitored permanently; each signal has its own 1h Impulse MACD chart.",
-        "",
-        "━━ HOURLY TREND & STRENGTH — ALL SCANNED SYMBOLS ━━",
-        "\n".join(hourly_phase_lines) if hourly_phase_lines else "N/A",
     ]
+    if daily_mover_basket:
+        basket_lines.extend([
+            "", "24H +10 — TOP DAILY GAINERS",
+            "\n".join(daily_mover_row(symbol) for symbol in daily_mover_basket[:10]) or "N/A",
+            "", "24H -10 — TOP DAILY LOSERS",
+            "\n".join(daily_mover_row(symbol) for symbol in daily_mover_basket[10:20]) or "N/A",
+        ])
     # Keep the report title first, then show all basket lists in the requested
     # order, followed by the complete existing BTC/XAUT status and signal report.
     return "\n".join([*lines[:2], *basket_lines, *lines[2:]])

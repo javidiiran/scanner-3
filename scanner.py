@@ -1003,7 +1003,10 @@ def build_report(report_number: int, btc_symbol: str, btc_data: dict[str, Any],
                   xaut_symbol: str = XAUT_SYMBOL,
                   xaut_data: dict[str, Any] | None = None,
                   include_signal_technical_details: bool = True,
-                 basket_hourly_phases: dict[str, dict[str, Any]] | None = None) -> str:
+                 basket_hourly_phases: dict[str, dict[str, Any]] | None = None,
+                 discovery_basket: list[str] | None = None,
+                 discovery_metrics: dict[str, dict[str, Any]] | None = None,
+                 discovery_changes: dict[str, float | None] | None = None) -> str:
     """Build the Scanner 3 report using the inherited 7.97 Telegram presentation."""
     digits = str(report_number).translate(str.maketrans("0123456789", "𝟬𝟭𝟮𝟯𝟰𝟱𝟲𝟳𝟴𝟵"))
     lines = [f"🔷 𝗥𝗘𝗣𝗢𝗥𝗧 #{digits} | Scanner 3 | Kraken Spot + Futures",
@@ -1146,10 +1149,10 @@ def build_report(report_number: int, btc_symbol: str, btc_data: dict[str, Any],
         strength_lines.append(basket_row(symbol, weekly_value))
     basket_lines = [
         "", "━━ DAILY BASKETS ━━",
-        "DAILY +10 — LARGEST GAINERS",
+        "DAILY +21 — LARGEST GAINERS",
         fmt_weekly_list(positive),
         "",
-        "DAILY -10 — LARGEST LOSERS",
+        "DAILY -21 — LARGEST LOSERS",
         fmt_weekly_list(negative),
         "",
         "DAILY ADX+ER — TOP 20 (INDEPENDENT)",
@@ -1164,6 +1167,26 @@ def build_report(report_number: int, btc_symbol: str, btc_data: dict[str, Any],
             "", "24H -10 — TOP DAILY LOSERS",
             "\n".join(daily_mover_row(symbol) for symbol in daily_mover_basket[10:20]) or "N/A",
         ])
+    if discovery_basket:
+        discovery_rows=[]
+        for symbol in discovery_basket[:30]:
+            values=discovery_metrics.get(symbol,{})
+            if not isinstance(values,dict): values={}
+            direction=values.get("daily_impulse_direction","N/A")
+            score=values.get("daily_impulse_score")
+            discovery=values.get("daily_impulse",{})
+            if not isinstance(discovery,dict): discovery={}
+            market="Spot" if symbol.startswith("SPOT:") else "Futures"
+            discovery_rows.append(
+                f"{'🟢' if direction=='BUY' else '🔴' if direction=='SELL' else '⚪'} {symbol} [{market}]"
+                f" | 24h {fmt_pct(discovery_changes.get(symbol))}"
+                f" | کشف {fmt_num(score)}/100 ({direction})"
+                f" | حجم 4h {fmt_num(discovery.get('volume_ratio_4h'))}x"
+                f" | ADX/ER 4h {fmt_num(discovery.get('adx_4h'))}/{fmt_num(discovery.get('er_4h'))}"
+                f"{market_info(symbol)}"
+            )
+        basket_lines.extend(["", "LARGE-MOVE DISCOVERY — SPOT + FUTURES (TOP 30)",
+                             "\n".join(discovery_rows) or "N/A"])
     # Keep the report title first, then show all basket lists in the requested
     # order, followed by the complete existing BTC/XAUT status and signal report.
     return "\n".join([*lines[:2], *basket_lines, *lines[2:]])

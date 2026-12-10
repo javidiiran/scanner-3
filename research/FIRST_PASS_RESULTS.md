@@ -272,3 +272,23 @@ The merged initial research artifact plus Spot entry supplement passed the stric
 - Zero critical issues: no duplicate timestamps, invalid OHLC, negative volume, non-finite required fields, missing files, or coverage row-count mismatches.
 - No irregular timestamp gaps were found in the audited series.
 - Futures 1m data in this initial artifact is only 3 days (4,320 bars per contract), and Futures 5m is 14 days (4,032 bars per contract); the extended collection is still required for the longer replay.
+
+
+## 19. Extended-history entry replay — short-sample 4h edge did not survive
+
+The extended artifact (180d higher-timeframe history, 90d 15m, 30d 5m, 7d 1m) was merged with the Spot 5m/15m supplement and replayed. The audit covered 781 series for the same 100 assets and found zero critical issues or irregular timestamp gaps.
+
+The expanded mature cross catalogue contains 10,308 events:
+- Spot: 1,494 mature 1h and 1,734 mature 4h events.
+- Futures: 5,589 mature 1h and 1,491 mature 4h events.
+
+The asset+BTC daily context remains the strongest trend-start quality filter in all five held-out folds for both venues and both timeframes. However, **the entry results are materially weaker on extended history**:
+
+- The earlier 14-day 4h Futures SQZMOM/15m-Impulse result (+0.332R at 10 bps on 20 daily-aligned entries) did not replicate. On the extended 30-day 5m sample, the 4h post-cross SQZMOM/15m-Impulse route had 140 liquid entries and -0.208R net average at 10 bps with a 1.5 ATR stop. The apparent early SELL edge was regime-specific and is rejected as a general rule.
+- The best 1h Futures early candidate was the first pre-cross 5m SQZMOM trigger within the preceding hour. With a 2 ATR stop it produced 372 entries, 53.8% wins, +0.111R at 10 bps, but -0.121R at 20 bps. BUY averaged +0.230R at 10 bps while SELL was approximately flat; the five asset/time folds were mixed and direction-specific results were unstable.
+- Adding 15m Impulse alignment to that 1h pre-cross candidate produced 353 entries and +0.093R at 10 bps but -0.138R at 20 bps; held-out folds and BUY/SELL splits were inconsistent.
+- The 4h pre-cross first SQZMOM + 15m Impulse candidate produced 128 entries and +0.087R at 10 bps but -0.134R at 20 bps. Its held-out folds were highly variable; no robust BUY or SELL edge survived.
+- The 4h SMC fresh-break route was also weak after costs and unstable across folds.
+- Spot entry statistics remain too short for a meaningful conclusion: the latest Spot 5m supplement covers only about 2.5 days, yielding 99 mature 1h and 8 mature 4h entry events.
+
+**Decision:** none of the tested entry methods is ready for production. The short-sample 4h result is explicitly withdrawn. The research has validated a useful trend-start classification filter, but not yet a reliable point-of-entry rule. Continue with new causal entry families and a genuinely untouched validation window; do not lower standards or promote a negative/near-zero expectancy method just to complete the scanner.

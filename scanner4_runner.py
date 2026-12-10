@@ -178,13 +178,20 @@ def save_state(state: dict[str, Any]) -> None:
                         continue
                     still_active = any(symbol in current.get(key, [])
                                         for key in ("futures_basket", "spot_basket", "movers_basket", "volume_growth_basket"))
+                    prefix = symbol + "|" + membership.split("|", 1)[0] + "|"
+                    for key in list(current.setdefault("candidates", {})):
+                        if key.startswith(prefix):
+                            current["candidates"].pop(key, None)
                     if not still_active:
                         prefix = symbol + "|"
                         for key in list(current.setdefault("candidates", {})):
                             if key.startswith(prefix):
                                 current["candidates"].pop(key, None)
+                        for key in list(current.setdefault("signal_cooldowns_until_ms", {})):
+                            if key.startswith(prefix):
+                                current["signal_cooldowns_until_ms"].pop(key, None)
                 # A delete callback may have replaced a basket member while a scan was running.
-                for basket_key in ("futures_basket", "spot_basket", "movers_basket"):
+                for basket_key in ("futures_basket", "spot_basket", "movers_basket", "volume_growth_basket"):
                     if basket_key in old:
                         current[basket_key] = old[basket_key]
             fd, temp_name = tempfile.mkstemp(prefix="scanner4-state-", suffix=".tmp", dir=str(STATE_PATH.parent))
@@ -1005,9 +1012,6 @@ def run_cycle(manual_report=False) -> int:
                     "error": errors[symbol], "updated_at_ms": now,
                 }
 
-    signals = []
-    reasons = {}
-    candidates = data.setdefault("candidates", {})
     for symbol, bundle in bundles.items():
         metrics = data.setdefault("basket_metrics", {}).setdefault(symbol, {})
         changes = _market_metrics(symbol, bundle["c1d"], bundle["c1h"])
@@ -1070,8 +1074,8 @@ def run_cycle(manual_report=False) -> int:
         }
         for signal_direction in ("BUY", "SELL"):
             for motor_id, spec in trigger_specs.items():
-                candidate_key = f"{symbol}|{motor_id}|{signal_direction}"
-                cooldown_key = f"{symbol}|{motor_id}"
+                candidate_key = f"{symbol}|{basket_id}|{motor_id}|{signal_direction}"
+                cooldown_key = f"{symbol}|{motor_id}|{signal_direction}"
                 candidate_state = candidates.get(candidate_key)
                 trigger_candles = bundle[TF_KEYS[spec["tf"]]]
                 result = engine.advance_motor_candidate(
@@ -1258,6 +1262,10 @@ def handle_remove(basket_id: str, symbol: str) -> tuple[bool, str | None]:
         symbol in data.get(key, [])
         for key in ("futures_basket", "spot_basket", "movers_basket", "volume_growth_basket")
     )
+    membership_prefix = f"{symbol}|{basket_id}|"
+    for key in list(candidates):
+        if key.startswith(membership_prefix):
+            candidates.pop(key, None)
     if not remaining_membership:
         prefix = symbol + "|"
         for key in list(candidates):

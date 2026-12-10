@@ -440,7 +440,7 @@ def main():
             x=item["summary"]
             md.append(f"- {name}: n={x.get('signals',0)}, assets={x.get('assets',0)}, net10={x.get('avg_net_r_10bps')}, net20={x.get('avg_net_r_20bps')}.")
         md.append("")
-        "## Results by timeframe, venue, family and direction",""]
+    md += ["","## Results by timeframe, venue, family and direction",""]
     for tf,venues in report.items():
         md += [f"### {tf}",""]
         for venue,families in venues.items():
@@ -452,7 +452,7 @@ def main():
             md.append("")
     md += ["## Limitations",""]+["- "+x for x in payload["limitations"]]
     out.with_suffix(".md").write_text("\n".join(md)+"\n",encoding="utf-8")
-    print(json.dumps({"raw_candidate_count":len(rows),"deduplicated_candidate_count":len(clustered),"summary":report},indent=2,allow_nan=False))
+    print(json.dumps({"raw_candidate_count":len(rows),"family_deduplicated_candidate_count":len(clustered),"unique_directional_episode_count":len(episodes),"summary":report},indent=2,allow_nan=False))
 
 
 if __name__=="__main__":

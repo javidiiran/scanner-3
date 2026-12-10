@@ -1049,9 +1049,13 @@ def build_report(report_number: int, btc_symbol: str, btc_data: dict[str, Any],
         rank = item.get("daily_rank")
         rank_total = item.get("daily_rank_total")
         rank_text = f"{rank} از {rank_total}" if rank is not None and rank_total else "N/A"
+        higher = item.get("higher_context") or {}
+        one_minute_status = item.get("one_minute_status") or (item.get("entry_checks") or {}).get("1m", {}).get("status")
+        one_minute_label = {"aligned":"هم‌جهت","opposed":"مخالف","unavailable":"ناموجود"}.get(one_minute_status, "N/A")
         lines.append(f"{icon} {item['symbol']} | {market_label} | {item['direction']} | موتور: {item.get('signal_engine_type', 'نامشخص')} "
                      f"| امتیاز ورود: {fmt_num(item.get('entry_score', item.get('score')))}/100"
                      f"{market_info(item['symbol'], item.get('report_hourly_phase'))} | "
+                     f"4h: {higher.get('4h_direction') or 'N/A'} | 1d: {higher.get('1d_direction') or 'N/A'} | 1m: {one_minute_label} | "
                      f"رتبه ADX+ER روزانه در {market_label}: {rank_text} | "
                      f"ADX 1d: {fmt_num(item.get('adx_1d'))} | ER 1d: {fmt_num(item.get('er_1d'))} | "
                      f"امتیاز روزانه: {fmt_num(item.get('daily_score'))} | 24h: {fmt_pct(item.get('change24h'))}")
@@ -2193,13 +2197,14 @@ def _btc_ratings_consensus(ratings: dict[str, str]) -> str | None:
     return None
 
 
-def fetch_symbol_bundle(symbol: str) -> tuple[str, dict[str, Any]]:
+def fetch_symbol_bundle(symbol: str, daily_context: dict[str, Any] | None = None) -> tuple[str, dict[str, Any]]:
     """Fetch closed candles once per symbol for all independent 7.97 stages."""
     try:
         c5 = fetch_candles(symbol, "5m", SQZ_INTERVAL_MS)
         c15 = fetch_candles(symbol, "15m", INTERVAL_15M_MS)
         c30 = fetch_candles(symbol, "30m", 30 * 60 * 1000)
         c1h = fetch_candles(symbol, "1h", INTERVAL_1H_MS)
+        c4h = fetch_candles(symbol, "4h", 4 * 60 * 60 * 1000)
         if min(len(c5), len(c15), len(c30), len(c1h)) < 60:
             return symbol, {"reason": "insufficient_history"}
         for candles, interval, tf in ((c5,SQZ_INTERVAL_MS,"5m"),(c15,INTERVAL_15M_MS,"15m"),
@@ -2210,7 +2215,16 @@ def fetch_symbol_bundle(symbol: str) -> tuple[str, dict[str, Any]]:
         rsi1h = float(h1[-1]) if h1 and h1[-1] is not None else None
         colors15 = histogram_colors(sqzmom_histogram(c15))
         impulse1h = impulse_macd_direction(c1h)
+        from scanner3_engine import _higher_timeframe_context
+        context_4h = c4h if c4h and not candle_is_stale(c4h[-1], 4 * 60 * 60 * 1000) else []
+        higher_context = _higher_timeframe_context(context_4h, [])
+        if isinstance(daily_context, dict):
+            higher_context["1d_direction"] = daily_context.get("daily_direction")
+            higher_context["1d_adx"] = daily_context.get("adx_1d")
+            higher_context["1d_er"] = daily_context.get("er_1d")
+            higher_context["1d_bars"] = daily_context.get("daily_bars")
         return symbol, {"reason":"ok", "c5":c5, "c15":c15, "c30":c30, "c1h":c1h,
+                        "c4h":context_4h, "higher_context":higher_context,
                         "rsi_1h":rsi1h, "sqz5":detect_sqzmom_signal(c5),
                         "sqz15_color": colors15[-1] if colors15 else None,
                         "macd_1h_direction": impulse1h,
@@ -2513,13 +2527,15 @@ def _self_test() -> None:
         "daily_rank":7, "daily_rank_total":200, "adx_1d":24.5, "er_1d":0.42, "daily_score":68.3,
         "report_technical_ratings":{"5m":"BUY","15m":"BUY","30m":"BUY","1h":"SELL","4h":"NEUTRAL","1d":"N/A"},
         "report_impulse_macd":{"5m":"BUY","15m":"SELL","30m":"BUY","1h":"BUY","4h":"SELL","1d":"N/A"},
-        "report_hourly_phase":{"regime":"روند صعودی","phase":"ابتدای روند","trend_score":72,"range_score":20,"macd_event":"تقاطع نزولی نزدیک سقف","detail":"هشدار برگشت/تضعیف صعود"}}
+        "report_hourly_phase":{"regime":"روند صعودی","phase":"ابتدای روند","trend_score":72,"range_score":20,"macd_event":"تقاطع نزولی نزدیک سقف","detail":"هشدار برگشت/تضعیف صعود"},
+        "higher_context":{"4h_direction":"BUY","1d_direction":"SELL"},"one_minute_status":"opposed"}
     report_text = build_report(1, "PF_XBTUSD", {"reason":"unavailable"}, [report_signal_test], None,
                                include_signal_technical_details=True)
     assert "Technical Ratings (5m→1d)" in report_text and "1d: ⚪" in report_text
     assert "Impulse MACD (5m→1d)" in report_text and "4h: 🔴" in report_text
     assert "وضعیت حرکتی همین ارز (1H): جهت روند صعودی | مرحله: ابتدای روند" in report_text
     assert "PF_TESTUSD | FUTURES | BUY" in report_text
+    assert "4h: BUY" in report_text and "1d: SELL" in report_text and "1m: مخالف" in report_text
     assert "رتبه ADX+ER روزانه در FUTURES: 7 از 200" in report_text
     assert "ADX 1d: 24.50 | ER 1d: 0.42" in report_text
     assert "بازار روند صعودی / ابتدای روند" in report_text
@@ -2532,6 +2548,12 @@ def _self_test() -> None:
     # Scanner 3 weighted entry formula must not require 260 bars merely
     # because the optional Technical Rating has a longer native warm-up.
     import scanner3_engine as scanner3
+    rising_context = [Candle(i*4*60*60*1000,100+i,102+i,99+i,101+i,100) for i in range(80)]
+    falling_context = [Candle(i*DAILY_INTERVAL_MS,200-i,201-i,198-i,199-i,100) for i in range(80)]
+    context = scanner3._higher_timeframe_context(rising_context, falling_context)
+    assert context["4h_direction"] == "BUY" and context["1d_direction"] == "SELL"
+    assert scanner3._higher_context_allows("SELL", context)
+    assert not scanner3._higher_context_allows("BUY", {"4h_direction":"SELL","1d_direction":None})
     rank_sample = {
         "SPOT:A":{"market_type":"SPOT","asset_key":"A","daily_score":80.0},
         "SPOT:A_USDT":{"market_type":"SPOT","asset_key":"A","daily_score":75.0},

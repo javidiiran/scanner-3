@@ -45,6 +45,49 @@ def _directional_bias(candles, length=14):
     return 1 if plus > minus else -1
 
 
+def _higher_timeframe_context(c4h, c1d):
+    """Causal 4h/daily directional context; 4h momentum may still be early/opposed."""
+    def direction(candles, require_slope=False):
+        if len(candles) < 25:
+            return None
+        closes = [float(x.close) for x in candles]
+        ema20 = s.ema(closes, 20)
+        if ema20[-1] is None:
+            return None
+        if require_slope and (len(ema20) < 4 or ema20[-4] is None):
+            return None
+        slope_up = not require_slope or float(ema20[-1]) >= float(ema20[-4])
+        slope_down = not require_slope or float(ema20[-1]) <= float(ema20[-4])
+        if closes[-1] > float(ema20[-1]) and slope_up:
+            return "BUY"
+        if closes[-1] < float(ema20[-1]) and slope_down:
+            return "SELL"
+        return None
+
+    adx4 = s.adx_values(c4h, 14) if len(c4h) >= 28 else []
+    adx1d = s.adx_values(c1d, 14) if len(c1d) >= 28 else []
+    adx4_now = float(adx4[-1]) if adx4 and adx4[-1] is not None else None
+    adx1d_now = float(adx1d[-1]) if adx1d and adx1d[-1] is not None else None
+    er4 = s._timeframe_efficiency_ratio(c4h, 14) if len(c4h) >= 15 else None
+    er1d = s._daily_efficiency_ratio(c1d, 14) if len(c1d) >= 15 else None
+    return {
+        "4h_direction": direction(c4h, require_slope=True),
+        "1d_direction": direction(c1d, require_slope=False),
+        "4h_adx": round(adx4_now, 2) if adx4_now is not None else None,
+        "1d_adx": round(adx1d_now, 2) if adx1d_now is not None else None,
+        "4h_er": round(float(er4), 3) if er4 is not None else None,
+        "1d_er": round(float(er1d), 3) if er1d is not None else None,
+        "4h_bars": len(c4h), "1d_bars": len(c1d),
+    }
+
+
+def _higher_context_allows(direction, context):
+    """Require one aligned 4h/daily direction; do not require both to agree."""
+    if not isinstance(context, dict) or direction not in ("BUY", "SELL"):
+        return False
+    return direction in (context.get("4h_direction"), context.get("1d_direction"))
+
+
 def _entry_confirmation(candles, direction, timeframe):
     """Score a closed-candle entry setup; rating is supporting evidence, never a veto."""
     if len(candles) < 60:
@@ -374,8 +417,9 @@ def _shared_signal_core(symbol,bundle,engine,direction_override=None,higher_cont
     if q["score"]<20:return None,"hourly_start_quality",None
     if phase.get("regime")=="رنج" and float(phase.get("range_score") or 0)>=85:return None,"hourly_range",None
     if phase.get("phase")=="انتهای روند / احتمال فرسودگی" and q["score"]<55:return None,"hourly_exhaustion",None
-    ctx=higher_context or {}; dirs=[ctx.get("4h_direction"),ctx.get("1d_direction")]
-    if sum(1 for x in dirs if x in ("BUY","SELL") and x!=direction)==2:return None,"higher_timeframes_opposed",None
+    ctx=higher_context or bundle.get("higher_context") or {}
+    if not _higher_context_allows(direction, ctx):
+        return None,"higher_context_not_aligned",None
     if continuation:
         checks={"continuation":continuation}
         score=float(continuation["score"])
@@ -396,16 +440,33 @@ def _shared_signal_core(symbol,bundle,engine,direction_override=None,higher_cont
         "continuation_details":continuation,
         "smc_order_block_15m":start_gate,
         "change1h":s.change_1h(c15),"change24h":None,"change7d":None}
+    # 1m is a diagnostic confidence input, never a blocking or delaying gate.
     c1=s.fetch_candles(symbol,"1m",ONE_MIN_MS)
-    if len(c1)<45 or s.candle_is_stale(c1[-1],ONE_MIN_MS,now_ms=asof_ms) or _direction(c1)!=direction:
-        return None,"one_minute_pending",template
-    template["entry_checks"]["1m"]={"confirmed":True,"impulse_macd_direction":direction}
-    template["signal_price"]=float(c1[-1].close); template["confirmed_at"]=int(c1[-1].time)+ONE_MIN_MS
+    one_minute_direction=None
+    one_minute_fresh=False
+    if len(c1)>=45:
+        one_minute_fresh=not s.candle_is_stale(c1[-1],ONE_MIN_MS,now_ms=asof_ms)
+        if one_minute_fresh:
+            one_minute_direction=_direction(c1)
+    one_minute_status=("aligned" if one_minute_direction==direction else
+        "opposed" if one_minute_direction in ("BUY","SELL") else "unavailable")
+    template["entry_checks"]["1m"]={
+        "confirmed":one_minute_status=="aligned","required":False,
+        "status":one_minute_status,"impulse_macd_direction":one_minute_direction,
+        "fresh":one_minute_fresh,
+    }
+    template["one_minute_status"]=one_minute_status
+    template["signal_price"]=float(c5[-1].close)
+    template["confirmed_at"]=int(c5[-1].time)+5*60*1000
+    template["entry_timing"]="next_5m_open"
     return template,None,None
 
 
 def _engine_one(symbol,bundle,asof_ms=None):
-    return _shared_signal_core(symbol,bundle,"ENGINE_ALL_MARKETS",asof_ms=asof_ms)
+    context = bundle.get("higher_context") or _higher_timeframe_context(
+        bundle.get("c4h", []), bundle.get("c1d", []))
+    return _shared_signal_core(symbol,bundle,"ENGINE_ALL_MARKETS",
+        higher_context=context,asof_ms=asof_ms)
 
 
 def _hourly_phase_blocks_signal(phase):
@@ -419,6 +480,11 @@ def _check_pending_one_minute(template):
     try:
         hourly=s.fetch_candles(template["symbol"],"1h",60*60*1000)
         fifteen=s.fetch_candles(template["symbol"],"15m",15*60*1000)
+        four_hour=s.fetch_candles(template["symbol"],"4h",4*60*60*1000)
+        daily=s.fetch_candles(template["symbol"],"1d",DAILY_MS)
+        higher_context=_higher_timeframe_context(four_hour,daily)
+        if not _higher_context_allows(template.get("direction"),higher_context):
+            return {"_discard_pending":True,"_discard_reason":"higher_context_not_aligned"}
         if template.get("setup_type")=="mid_trend_continuation":
             five=s.fetch_candles(template["symbol"],"5m",5*60*1000)
             continuation,continuation_reason=_continuation_pullback_setup(hourly,fifteen,five)
@@ -481,6 +547,9 @@ def _build_market_daily_ranks(symbols, tickers):
             er=s._daily_efficiency_ratio(candles,s.DAILY_STRENGTH_LENGTH)
             if adx is None or er is None:
                 return symbol,None
+            daily_ema20=s.ema([float(x.close) for x in candles],20)
+            daily_direction=("BUY" if daily_ema20 and daily_ema20[-1] is not None and float(candles[-1].close)>float(daily_ema20[-1])
+                else "SELL" if daily_ema20 and daily_ema20[-1] is not None and float(candles[-1].close)<float(daily_ema20[-1]) else None)
             market="SPOT" if str(symbol).upper().startswith("SPOT:") else "FUTURES"
             ticker=tickers.get(symbol) or {}
             pair=str(ticker.get("pair") or (symbol.split(":",1)[1] if market=="SPOT" and ":" in symbol else symbol)).upper()
@@ -489,7 +558,7 @@ def _build_market_daily_ranks(symbols, tickers):
             if market=="SPOT" and candles[-2].close>0:
                 change=(float(candles[-1].close)/float(candles[-2].close)-1.0)*100.0
             return symbol,{"market_type":market,"asset_key":asset_key,"adx_1d":round(float(adx),2),
-                "er_1d":round(float(er),3),
+                "er_1d":round(float(er),3),"daily_direction":daily_direction,"daily_bars":len(candles),
                 "daily_score":round(float(s._daily_strength_score(float(adx),float(er))),2),
                 "change24h":round(float(change),2) if change is not None else None}
         except Exception as exc:
@@ -514,12 +583,12 @@ def run_scanner3(manual_report=False):
         "daily_basket","daily_trend_basket","daily_mover_basket","daily_mover_changes",
         "daily_strength_metrics","permanently_excluded_symbols","basket_hour_utc"):
         st.pop(legacy_key,None)
-    if st.get("scanner3_signal_architecture_version")!=3:
+    if st.get("scanner3_signal_architecture_version")!=4:
         st["scanner3_engine1_pending_1m"]={}
         st["scanner3_engine2_pending_1m"]={}
         st.pop("scanner3_engine3_pending_1m",None)
         st["scanner3_all_market_pending_1m"]={}
-        st["scanner3_signal_architecture_version"]=3
+        st["scanner3_signal_architecture_version"]=4
     now=int(time.time()*1000)
     today=datetime.now(s.REPORT_TIMEZONE).date().isoformat()
     if st.get("daily_signal_history_date_tehran")!=today:
@@ -538,13 +607,15 @@ def run_scanner3(manual_report=False):
     if not symbols: raise RuntimeError("Kraken returned no tradable Spot or Futures symbols")
     hour=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:00Z")
     daily_rank_metrics=st.get("scanner3_market_daily_rank_metrics",{})
-    if st.get("scanner3_market_daily_rank_hour_utc")!=hour or not isinstance(daily_rank_metrics,dict) or not daily_rank_metrics:
+    if (st.get("scanner3_market_daily_rank_hour_utc")!=hour
+        or not isinstance(daily_rank_metrics,dict) or not daily_rank_metrics
+        or any(isinstance(v,dict) and "daily_direction" not in v for v in daily_rank_metrics.values())):
         daily_rank_metrics=_build_market_daily_ranks(symbols,all_tickers)
         st["scanner3_market_daily_rank_metrics"]=daily_rank_metrics
         st["scanner3_market_daily_rank_hour_utc"]=hour
     bundles={}
     with ThreadPoolExecutor(max_workers=s.WORKERS) as pool:
-        jobs={pool.submit(s.fetch_symbol_bundle,symbol):symbol for symbol in symbols}
+        jobs={pool.submit(s.fetch_symbol_bundle,symbol,daily_rank_metrics.get(symbol)):symbol for symbol in symbols}
         for future in as_completed(jobs):
             symbol=jobs[future]
             try: _,data=future.result()

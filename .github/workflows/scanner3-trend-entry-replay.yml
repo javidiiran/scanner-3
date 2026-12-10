@@ -1,0 +1,126 @@
+name: Scanner 3 Trend Cross and Entry-Family Research
+on:
+  push:
+    branches: [research/50-asset-start-study]
+    paths:
+      - "research/trend_cross_entry_replay.py"
+      - "research/structural_trend_start_study.py"
+      - "research/structural_entry_timing_replay.py"
+      - ".github/workflows/scanner3-trend-entry-replay.yml"
+  workflow_dispatch:
+    inputs:
+      artifact_id:
+        description: "Frozen 100-asset data artifact ID"
+        required: true
+        default: "16385068385"
+      spot_artifact_id:
+        description: "Latest Spot 5m/15m supplement artifact ID"
+        required: true
+        default: "16384700876"
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: scanner3-trend-entry-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  entry-family:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      PYTHONUNBUFFERED: "1"
+      ARTIFACT_ID: ${{ github.event.inputs.artifact_id || '16385068385' }}
+      SPOT_ARTIFACT_ID: ${{ github.event.inputs.spot_artifact_id || '16384700876' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: research/50-asset-start-study
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install runtime dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Download frozen research artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          curl --fail --location --retry 3 \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" \
+            --output scanner3_research_data.zip
+          mkdir scanner3_research_data
+          unzip -q scanner3_research_data.zip -d scanner3_research_data
+          test -s scanner3_research_data/manifest.json
+      - name: Merge latest Spot 5m/15m supplement
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          curl --fail --location --retry 3 \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$SPOT_ARTIFACT_ID/zip" \
+            --output scanner3_spot_entry_data.zip
+          mkdir scanner3_spot_entry_data
+          unzip -q scanner3_spot_entry_data.zip -d scanner3_spot_entry_data
+          cp scanner3_spot_entry_data/spot/*.csv.gz scanner3_research_data/spot/
+          cp scanner3_spot_entry_data/spot_entry_manifest.json scanner3_research_data/
+          python - <<'PY'
+          import csv
+          from pathlib import Path
+          path=Path("scanner3_research_data/coverage.csv")
+          with path.open(newline="",encoding="utf-8") as f:
+              reader=csv.DictReader(f); fields=reader.fieldnames; rows=list(reader)
+          seen={(r["symbol"],r["venue"],r["timeframe"]) for r in rows}
+          with open("scanner3_spot_entry_data/spot_entry_coverage.csv",newline="",encoding="utf-8") as f:
+              for item in csv.DictReader(f):
+                  key=(item["symbol"],item["venue"],item["timeframe"])
+                  if item.get("file") and int(item.get("rows") or 0)>0 and key not in seen:
+                      rows.append({k:item.get(k,"") for k in fields})
+                      seen.add(key)
+          with path.open("w",newline="",encoding="utf-8") as f:
+              writer=csv.DictWriter(f,fieldnames=fields);writer.writeheader();writer.writerows(rows)
+          print("Merged Spot entry coverage rows:",sum(1 for r in rows if r["venue"]=="spot" and r["timeframe"] in ("5m","15m")))
+          PY
+      - name: Audit merged 100-asset dataset
+        run: |
+          python -u research/audit_research_data.py --data-dir scanner3_research_data --expected-assets 100
+      - name: Replay 1h and 4h crosses with SQZMOM entry families
+        run: |
+          python -u research/trend_cross_entry_replay.py \
+            --data scanner3_research_data \
+            --output scanner3_trend_cross_entry_replay.json
+      - name: Run independent 4h structural trend-start and 1h early-warning study
+        run: |
+          python -m py_compile research/structural_trend_start_study.py
+          python -u research/structural_trend_start_study.py \
+            --data scanner3_research_data \
+            --output scanner3_structural_trend_start.json
+      - name: Replay lower-timeframe entries after the filtered 4h structural start
+        run: |
+          python -m py_compile research/structural_entry_timing_replay.py
+          python -u research/structural_entry_timing_replay.py \
+            --data scanner3_research_data \
+            --output scanner3_structural_entry_timing.json
+      - name: Copy data quality audit into replay artifact
+        run: |
+          cp scanner3_research_data/data_quality_audit.json .
+          cp scanner3_research_data/data_quality_audit.md .
+      - name: Upload trend and entry research outputs
+        uses: actions/upload-artifact@v4
+        with:
+          name: scanner3-trend-entry-replay-${{ github.run_id }}
+          path: |
+            scanner3_trend_cross_entry_replay.json
+            scanner3_trend_cross_entry_replay.csv
+            scanner3_trend_cross_entry_replay.md
+            scanner3_structural_trend_start.json
+            scanner3_structural_trend_start.csv
+            scanner3_structural_trend_start.md
+            scanner3_structural_entry_timing.json
+            scanner3_structural_entry_timing.csv
+            scanner3_structural_entry_timing.md
+            data_quality_audit.json
+            data_quality_audit.md
+          if-no-files-found: warn
+          retention-days: 30

@@ -1,0 +1,80 @@
+name: Scanner 3 Research Engine Replay
+on:
+  push:
+    branches: [research/50-asset-start-study]
+    paths:
+      - "research/replay_100_engine.py"
+      - "scanner.py"
+      - "scanner3_engine.py"
+      - "backtest_scanner3.py"
+      - ".github/workflows/scanner3-research-replay.yml"
+  workflow_dispatch:
+    inputs:
+      artifact_id:
+        description: "GitHub Actions artifact ID containing the frozen 100-asset data"
+        required: true
+        default: "16385068385"
+      days:
+        description: "Matured replay days (extended artifact supports 6)"
+        required: true
+        default: "6"
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: scanner3-engine-replay-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      PYTHONUNBUFFERED: "1"
+      ARTIFACT_ID: ${{ github.event.inputs.artifact_id || '16385068385' }}
+      REPLAY_DAYS: ${{ github.event.inputs.days || '6' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: research/50-asset-start-study
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install repository runtime dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Download frozen research artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          curl --fail --location --retry 3 \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" \
+            --output scanner3_research_data.zip
+          mkdir scanner3_research_data
+          unzip -q scanner3_research_data.zip -d scanner3_research_data
+          test -s scanner3_research_data/manifest.json
+      - name: Audit frozen research dataset
+        run: |
+          python -u research/audit_research_data.py --data-dir scanner3_research_data --expected-assets 100
+      - name: Replay exact production engine on all available Futures contracts
+        run: |
+          python -u research/replay_100_engine.py \
+            --data scanner3_research_data \
+            --days "$REPLAY_DAYS" \
+            --output scanner3_engine_replay_100.json
+      - name: Copy data quality audit into replay artifact
+        run: |
+          cp scanner3_research_data/data_quality_audit.json .
+          cp scanner3_research_data/data_quality_audit.md .
+      - name: Upload replay outputs
+        uses: actions/upload-artifact@v4
+        with:
+          name: scanner3-engine-replay-${{ github.run_id }}
+          path: |
+            scanner3_engine_replay_100.json
+            scanner3_engine_replay_100.csv
+            scanner3_engine_replay_100.md
+            data_quality_audit.json
+            data_quality_audit.md
+          if-no-files-found: warn
+          retention-days: 30

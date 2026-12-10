@@ -31,8 +31,9 @@ TARGETS = {
     "ZRO": "PF_ZROUSD",
 }
 TF_MS = {"1m": 60_000, "5m": 300_000, "15m": 900_000,
-         "1h": 3_600_000, "1d": 86_400_000}
-FETCH_BARS = 4500
+         "1h": 3_600_000, "4h": 14_400_000, "1d": 86_400_000}
+# Kraken Futures chart responses cap at about 2,000 candles; keep a margin.
+FETCH_BARS = 1900
 MAX_HISTORY = 500
 HORIZON_BARS = 288  # 24 hours of 5m bars
 STOP_R = 1.0
@@ -307,7 +308,7 @@ def stats(rows):
 def fetch_asset(symbol, eval_start, eval_end, data_end):
     warmups = {"1m": 500*TF_MS["1m"], "5m": 500*TF_MS["5m"],
                "15m": 500*TF_MS["15m"], "1h": 500*TF_MS["1h"],
-               "1d": 65*TF_MS["1d"]}
+               "4h": 500*TF_MS["4h"], "1d": 65*TF_MS["1d"]}
     result = {}
     for tf, interval in TF_MS.items():
         start = eval_start - warmups[tf]
@@ -370,6 +371,7 @@ def run(days=30, output="scanner3_backtest.json"):
         engine._direction = cached_direction
         engine._entry_confirmation = cached_entry
         smc_j = -1
+        higher_context_cache = {}
         for i, c5 in enumerate(bars5):
             asof = c5.time + TF_MS["5m"]
             if asof < eval_start or asof > eval_end:
@@ -384,11 +386,16 @@ def run(days=30, output="scanner3_backtest.json"):
                     if arr[mid].time + interval <= asof: lo = mid+1
                     else: hi = mid
                 return arr[max(0,lo-MAX_HISTORY):lo]
-            c5s, c15s, c1hs, dailys, c1ms = (closed("5m"), closed("15m"),
-                closed("1h"), closed("1d"), closed("1m"))
+            c5s, c15s, c1hs, c4hs, dailys, c1ms = (closed("5m"), closed("15m"),
+                closed("1h"), closed("4h"), closed("1d"), closed("1m"))
             if min(len(c5s),len(c15s),len(c1hs),len(dailys),len(c1ms)) < 60:
                 continue
-            bundle = {"reason":"ok","c5":c5s,"c15":c15s,"c1h":c1hs,"c30":[]}
+            context_key = (c4hs[-1].time if c4hs else None, dailys[-1].time if dailys else None)
+            if context_key not in higher_context_cache:
+                higher_context_cache[context_key] = engine._higher_timeframe_context(c4hs, dailys)
+            higher_context = higher_context_cache[context_key]
+            bundle = {"reason":"ok","c5":c5s,"c15":c15s,"c1h":c1hs,"c4h":c4hs,
+                      "c1d":dailys,"higher_context":higher_context,"c30":[]}
             # Inject only candles closed at this historical as-of time, then restore.
             original_fetch = s.fetch_candles
             def replay_fetch(requested_symbol, timeframe, interval_ms):
@@ -428,6 +435,10 @@ def run(days=30, output="scanner3_backtest.json"):
                        "direction":direction,"signal_time_ms":asof,
                        "signal_time_utc":utc(asof),"score":candidate.get("score"),
                        "entry_score":candidate.get("entry_score",candidate.get("score")),
+                       "setup_type":candidate.get("setup_type"),
+                       "one_minute_status":candidate.get("one_minute_status"),
+                       "higher_4h_direction":(candidate.get("higher_context") or {}).get("4h_direction"),
+                       "higher_1d_direction":(candidate.get("higher_context") or {}).get("1d_direction"),
                        "smc_active_ob_match":active_match,
                        "smc_fresh_breakout_3x15m":fresh_match,
                        "smc_ob_retest_hold":retest_match,

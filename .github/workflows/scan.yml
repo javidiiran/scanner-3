@@ -24,8 +24,7 @@ jobs:
         run: |
           set -euo pipefail
           echo "Deleting all completed workflow runs from previous executions in this repository..."
-          gh api --paginate --jq '.workflow_runs[].id' \\
-            "repos/${GITHUB_REPOSITORY}/actions/runs?status=completed&per_page=100" |
+          gh api --paginate --jq '.workflow_runs[].id' "repos/${GITHUB_REPOSITORY}/actions/runs?status=completed&per_page=100" |
           while IFS= read -r run_id; do
             [ -n "$run_id" ] || continue
             if [ "$run_id" = "$GITHUB_RUN_ID" ]; then

@@ -407,6 +407,32 @@ def _hourly_start_quality(candles,direction,order_block_15m=False):
     return out
 
 
+def _hourly_regime_matches_direction(phase, direction):
+    """A BUY/SELL is valid only inside the same directional 1h market regime."""
+    expected = "روند صعودی" if direction == "BUY" else "روند نزولی" if direction == "SELL" else None
+    return isinstance(phase, dict) and expected is not None and phase.get("regime") == expected
+
+
+def _hourly_pullback_rest_confirmed(c1h, direction):
+    """Require a completed 1h pause/pullback followed by a fresh candle in trend direction."""
+    if len(c1h) < 8 or direction not in ("BUY", "SELL"):
+        return False
+    recent = c1h[-6:]
+    closes = [float(x.close) for x in recent]
+    if direction == "BUY":
+        counter_move = any(closes[i] < closes[i-1] for i in range(1, len(closes)-1))
+        resumed = float(recent[-1].close) > float(recent[-2].close) and float(recent[-1].close) > float(recent[-1].open)
+    else:
+        counter_move = any(closes[i] > closes[i-1] for i in range(1, len(closes)-1))
+        resumed = float(recent[-1].close) < float(recent[-2].close) and float(recent[-1].close) < float(recent[-1].open)
+    prior_ranges = [max(0.0, float(x.high)-float(x.low)) for x in c1h[-7:-4]]
+    rest_ranges = [max(0.0, float(x.high)-float(x.low)) for x in c1h[-4:-1]]
+    prior_avg = sum(prior_ranges)/len(prior_ranges) if prior_ranges else 0.0
+    rest_avg = sum(rest_ranges)/len(rest_ranges) if rest_ranges else 0.0
+    compressed_rest = prior_avg > 0 and rest_avg <= prior_avg * 0.85
+    return bool(resumed and (counter_move or compressed_rest))
+
+
 def _entry_gate(bundle,direction):
     checks={}; total=0.0
     for tf,key in (("15m","c15"),("5m","c5")):
@@ -499,10 +525,10 @@ def _continuation_pullback_setup(c1h,c15,c5):
     if direction not in ("BUY","SELL"):
         return None,"continuation_hourly_direction"
     phase=s.analyze_hourly_market_phase(c1h)
-    if not isinstance(phase,dict) or phase.get("regime")=="رنج":
-        return None,"continuation_hourly_range"
-    if phase.get("phase")=="انتهای روند / احتمال فرسودگی":
-        return None,"continuation_hourly_exhaustion"
+    if not _hourly_regime_matches_direction(phase,direction):
+        return None,"continuation_hourly_regime_mismatch"
+    if phase.get("phase") in ("بازار خنثی","انتهای روند / احتمال فرسودگی","گذار / نامشخص","نامشخص"):
+        return None,"continuation_hourly_phase"
 
     close1=[float(x.close) for x in c1h]
     ema20=s.ema(close1,20); ema50=s.ema(close1,50)
@@ -517,6 +543,8 @@ def _continuation_pullback_setup(c1h,c15,c5):
         trend_ok=close1[-1]<ema50[-1] and ema20[-1]<ema50[-1] and close1[-1]<=ema20[-1]*1.015
     if not trend_ok or adx_now<16 or er1 is None or er1<0.16:
         return None,"continuation_hourly_trend_weak"
+    if not _hourly_pullback_rest_confirmed(c1h,direction):
+        return None,"continuation_no_hourly_rest_restart"
 
     # Use the exact LuxAlgo SMC Order Block builder already used by the start engine.
     if len(c15)<max(202,s.SMC_OB_ATR_LENGTH+2):
@@ -619,8 +647,8 @@ def _shared_signal_core(symbol,bundle,engine,direction_override=None,higher_cont
         return None,"hourly_daily_conflict",None
     q=_hourly_start_quality(c1h,direction,bool(start_gate.get("ob_kind"))); phase=q.get("phase") or {}
     if q["score"]<30:return None,"hourly_start_quality",None
-    if phase.get("regime")=="رنج" and float(phase.get("range_score") or 0)>=85:return None,"hourly_range",None
-    if phase.get("phase")=="انتهای روند / احتمال فرسودگی" and q["score"]<55:return None,"hourly_exhaustion",None
+    if _hourly_phase_blocks_signal(phase,direction,setup_type,start_gate.get("cross_age_1h_bars")):
+        return None,"hourly_directional_phase",None
     ctx=higher_context or {}; dirs=[ctx.get("4h_direction"),ctx.get("1d_direction")]
     if sum(1 for x in dirs if x in ("BUY","SELL") and x!=direction)==2:return None,"higher_timeframes_opposed",None
     if continuation:
@@ -655,11 +683,26 @@ def _engine_one(symbol,bundle):
     return _shared_signal_core(symbol,bundle,"ENGINE_1_GENERAL")
 
 
-def _hourly_phase_blocks_signal(phase):
-    # A pending setup is dropped if the market later settles into a range;
-    # the initial trend-start gate remains deliberately more permissive.
-    return (not isinstance(phase,dict) or phase.get("regime")=="رنج"
-        or phase.get("phase")=="انتهای روند / احتمال فرسودگی")
+def _hourly_phase_blocks_signal(phase,direction=None,setup_type="trend_start",cross_age=None):
+    """Hard gate: directional market must match; accept a fresh start or proven restart after rest."""
+    if not _hourly_regime_matches_direction(phase,direction):
+        return True
+    phase_name=str(phase.get("phase",""))
+    if phase_name in ("بازار خنثی","انتهای روند / احتمال فرسودگی","گذار / نامشخص","نامشخص"):
+        return True
+    if setup_type=="trend_start":
+        try:
+            age=int(cross_age)
+        except (TypeError,ValueError,OverflowError):
+            return True
+        # The fresh 1h MACD cross plus the first aligned 15m SMC OB breakout
+        # is the definition of a new initial impulse (maximum four closed 1h bars).
+        return age<0 or age>4
+    if setup_type=="mid_trend_continuation":
+        # The continuation route separately requires a real hourly rest/retrace,
+        # SMC retest, 15m recovery and 5m sweep/reversal confirmation.
+        return phase_name not in ("ابتدای روند","میانه روند","روند در حال شکل‌گیری")
+    return True
 
 
 def _check_pending_one_minute(template):
@@ -679,7 +722,9 @@ def _check_pending_one_minute(template):
             if start_gate.get("cross_time_ms")!=template.get("hourly_macd_cross_time_ms"):
                 return {"_discard_pending":True,"_discard_reason":"hourly_macd_cross_changed"}
             q=_hourly_start_quality(hourly,template["direction"],bool(start_gate.get("ob_kind")))
-        if q.get("score",0)<25 or _hourly_phase_blocks_signal(q.get("phase")):
+        if q.get("score",0)<25 or _hourly_phase_blocks_signal(
+                q.get("phase"),template.get("direction"),template.get("setup_type"),
+                (template.get("start_gate") or {}).get("cross_age_1h_bars")):
             return {"_discard_pending":True,"_discard_reason":"hourly_trend_invalid"}
         candles=s.fetch_candles(template["symbol"],"1m",ONE_MIN_MS)
         if len(candles)<45 or s.candle_is_stale(candles[-1],ONE_MIN_MS) or _direction(candles)!=template["direction"]:return None
@@ -855,7 +900,7 @@ def run_scanner3(manual_report=False):
             if sym==str(btc).upper() or sym==str(s.XAUT_SYMBOL).upper():
                 memberships.append("پایش دائمی")
             item["signal_basket_type"]=" + ".join(memberships) if memberships else "عمومی ۴۲"
-        item["signal_engine_type"]="ورود در میانه روند" if item.get("setup_type")=="mid_trend_continuation" else "ورود در ابتدای روند"
+        item["signal_engine_type"]="موج جدید پس از استراحت/پولبک" if item.get("setup_type")=="mid_trend_continuation" else "شروع روند جدید"
     for item in ordered:
         symbol_bundle=bundles.get(item["symbol"],{})
         try:

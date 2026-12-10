@@ -1,0 +1,58 @@
+name: Scanner 3 Research Engine Replay
+on:
+  workflow_dispatch:
+    inputs:
+      artifact_id:
+        description: "GitHub Actions artifact ID containing the frozen 100-asset data"
+        required: true
+        default: "16377447163"
+      days:
+        description: "Matured replay days (first artifact supports 2)"
+        required: true
+        default: "2"
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      PYTHONUNBUFFERED: "1"
+      ARTIFACT_ID: ${{ github.event.inputs.artifact_id }}
+      REPLAY_DAYS: ${{ github.event.inputs.days }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: research/50-asset-start-study
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Download frozen research artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          curl --fail --location --retry 3 \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" \
+            --output scanner3_research_data.zip
+          mkdir scanner3_research_data
+          unzip -q scanner3_research_data.zip -d scanner3_research_data
+          test -s scanner3_research_data/manifest.json
+      - name: Replay exact production engine on all available Futures contracts
+        run: |
+          python -u research/replay_100_engine.py \
+            --data scanner3_research_data \
+            --days "$REPLAY_DAYS" \
+            --output scanner3_engine_replay_100.json
+      - name: Upload replay outputs
+        uses: actions/upload-artifact@v4
+        with:
+          name: scanner3-engine-replay-${{ github.run_id }}
+          path: |
+            scanner3_engine_replay_100.json
+            scanner3_engine_replay_100.csv
+            scanner3_engine_replay_100.md
+          if-no-files-found: warn
+          retention-days: 30

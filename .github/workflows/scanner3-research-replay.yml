@@ -10,7 +10,7 @@ on:
       artifact_id:
         description: "GitHub Actions artifact ID containing the frozen 100-asset data"
         required: true
-        default: "16384779761"
+        default: "16385068385"
       days:
         description: "Matured replay days (extended artifact supports 6)"
         required: true
@@ -27,7 +27,7 @@ jobs:
     timeout-minutes: 300
     env:
       PYTHONUNBUFFERED: "1"
-      ARTIFACT_ID: ${{ github.event.inputs.artifact_id || '16384779761' }}
+      ARTIFACT_ID: ${{ github.event.inputs.artifact_id || '16385068385' }}
       REPLAY_DAYS: ${{ github.event.inputs.days || '6' }}
     steps:
       - uses: actions/checkout@v4

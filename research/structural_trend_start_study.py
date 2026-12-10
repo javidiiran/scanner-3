@@ -6,7 +6,7 @@ It compares structural and momentum event families on closed candles, then simul
 next-bar entries with conservative stops. Research only; never changes production.
 """
 from __future__ import annotations
-import argparse, bisect, csv, gzip, json, math, statistics
+import argparse, bisect, csv, datetime, gzip, json, math, statistics
 from collections import defaultdict
 from pathlib import Path
 import sys
@@ -111,6 +111,7 @@ def build_features(candles):
     for i, c in enumerate(candles):
         prior20 = candles[max(0, i-20):i]
         prior10 = candles[max(0, i-10):i]
+        prior40 = candles[max(0, i-40):i]
         prev_atr = atr[i-1] if i > 0 else None
         tr = max(c.high-c.low, abs(c.high-candles[i-1].close), abs(c.low-candles[i-1].close)) if i else c.high-c.low
         atr_hist = [float(x) for x in atr[max(0, i-60):i] if x is not None and math.isfinite(float(x))]
@@ -127,6 +128,8 @@ def build_features(candles):
         lo20 = min((float(x.low) for x in prior20), default=None)
         hi10 = max((float(x.high) for x in prior10), default=None)
         lo10 = min((float(x.low) for x in prior10), default=None)
+        hi40 = max((float(x.high) for x in prior40), default=None)
+        lo40 = min((float(x.low) for x in prior40), default=None)
         features.append({
             "atr": float(atr[i]) if atr[i] is not None else None,
             "adx": float(adx[i]) if adx[i] is not None else None,
@@ -140,6 +143,7 @@ def build_features(candles):
             "range20_atr": (hi20-lo20)/float(prev_atr) if hi20 is not None and lo20 is not None and prev_atr and prev_atr > 0 else None,
             "prior_high20": hi20, "prior_low20": lo20,
             "prior_high10": hi10, "prior_low10": lo10,
+            "prior_high40": hi40, "prior_low40": lo40,
             "ema20_slope_atr": (float(ema20[i])-float(ema20[i-3]))/float(prev_atr) if i >= 3 and ema20[i] is not None and ema20[i-3] is not None and prev_atr else None,
             "impulse_hist": hist,
             "impulse_hist_change3": hist-hist_prev if hist is not None and hist_prev is not None else None,
@@ -150,10 +154,21 @@ def build_features(candles):
     return features
 
 
-def candidates_for_series(candles, features, timeframe, asset, venue, daily, hourly):
+def candidates_for_series(candles, features, timeframe, asset, venue, daily, hourly, btc_daily=None, btc_same_tf=None):
     interval = TF_MS[timeframe]
     horizon = HORIZON[timeframe]
     rows = []
+    daily_close_times = [x.time + TF_MS["1d"] for x in daily]
+    daily_closes = [float(x.close) for x in daily]
+    daily_ema = s.ema(daily_closes, 20) if daily else []
+    hourly_close_times = [x.time + TF_MS["1h"] for x in hourly]
+    hourly_closes = [float(x.close) for x in hourly]
+    hourly_ema = s.ema(hourly_closes, 20) if hourly else []
+    btc_daily_close_times = [x.time + TF_MS["1d"] for x in (btc_daily or [])]
+    btc_daily_closes = [float(x.close) for x in (btc_daily or [])]
+    btc_daily_ema = s.ema(btc_daily_closes, 20) if btc_daily else []
+    btc_tf_close_times = [x.time + interval for x in (btc_same_tf or [])]
+    btc_tf_closes = [float(x.close) for x in (btc_same_tf or [])]
     for i in range(65, len(candles)-horizon-1):
         f = features[i]
         p = features[i-1]
@@ -165,6 +180,7 @@ def candidates_for_series(candles, features, timeframe, asset, venue, daily, hou
         for window, high_key, low_key in (
             (10, "prior_high10", "prior_low10"),
             (20, "prior_high20", "prior_low20"),
+            (40, "prior_high40", "prior_low40"),
         ):
             high, low = f[high_key], f[low_key]
             prev_high, prev_low = p[high_key], p[low_key]
@@ -173,11 +189,16 @@ def candidates_for_series(candles, features, timeframe, asset, venue, daily, hou
             if low is not None and prev_low is not None and c.close < low and prev.close >= prev_low:
                 families.append((f"range_break_{window}", "SELL"))
         # Liquidity sweep followed by close reclaim of the pre-existing range.
-        low, high = f["prior_low20"], f["prior_high20"]
-        if c.low < low and c.close > low and f["close_location"] >= 0.65:
-            families.append(("sweep_reclaim_20", "BUY"))
-        if c.high > high and c.close < high and f["close_location"] <= 0.35:
-            families.append(("sweep_reclaim_20", "SELL"))
+        for window, low_key, high_key in (
+            (10, "prior_low10", "prior_high10"),
+            (20, "prior_low20", "prior_high20"),
+            (40, "prior_low40", "prior_high40"),
+        ):
+            low, high = f[low_key], f[high_key]
+            if low is not None and c.low < low and c.close > low and f["close_location"] >= 0.65:
+                families.append((f"sweep_reclaim_{window}", "BUY"))
+            if high is not None and c.high > high and c.close < high and f["close_location"] <= 0.35:
+                families.append((f"sweep_reclaim_{window}", "SELL"))
         # Compression-to-expansion: low prior ATR percentile, then directional range expansion.
         if p["atr_rank_60"] is not None and p["atr_rank_60"] <= 0.30 and f["tr_atr_prev"] is not None and f["tr_atr_prev"] >= 1.20:
             if f["close_location"] >= 0.70:
@@ -218,8 +239,13 @@ def candidates_for_series(candles, features, timeframe, asset, venue, daily, hou
                 "family": family, "direction": direction,
                 "signal_time_ms": event_close, "signal_time_utc": __import__("datetime").datetime.fromtimestamp(event_close/1000, __import__("datetime").timezone.utc).isoformat(),
                 "daily_direction": daily_dir, "hourly_direction": hourly_dir,
+                "btc_daily_direction": btc_daily_dir,
                 "daily_aligned": daily_dir == direction if daily_dir else None,
                 "hourly_aligned": hourly_dir == direction if hourly_dir else None,
+                "btc_daily_aligned": btc_daily_dir == direction if btc_daily_dir else None,
+                "relative_roc3_vs_btc": relative_roc3_vs_btc,
+                "relative_daily_roc3_vs_btc": relative_daily_roc3_vs_btc,
+                "relative_daily_roc7_vs_btc": relative_daily_roc7_vs_btc,
                 **{k: f[k] for k in ("atr_rank_60","tr_atr_prev","volume_ratio_20","adx","adx_rising","er","close_location","body_atr","range20_atr","ema20_slope_atr","impulse_hist","impulse_hist_change3","sqzmom","sqzmom_color","roc3")},
                 **result,
             })
@@ -236,6 +262,83 @@ def dedupe(rows):
         kept.append(row)
         last[key]=row["signal_time_ms"]
     return kept
+
+
+def unique_episodes(rows):
+    episodes = []
+    last = {}
+    for row in sorted(rows, key=lambda x: (x["asset"], x["venue"], x["timeframe"], x["direction"], x["signal_time_ms"])):
+        key = (row["asset"], row["venue"], row["timeframe"], row["direction"])
+        cooldown = 42 * TF_MS[row["timeframe"]]
+        previous = last.get(key)
+        if previous is not None and row["signal_time_ms"] - previous["signal_time_ms"] <= cooldown:
+            previous["families"].add(row["family"])
+            previous["last_time_ms"] = row["signal_time_ms"]
+        else:
+            episode = {"asset": row["asset"], "venue": row["venue"], "timeframe": row["timeframe"],
+                       "direction": row["direction"], "signal_time_ms": row["signal_time_ms"],
+                       "last_time_ms": row["signal_time_ms"], "families": {row["family"]}}
+            episodes.append(episode)
+            last[key] = episode
+    for episode in episodes:
+        episode["families"] = sorted(episode["families"])
+    return episodes
+
+
+def early_warning_linkage(episodes):
+    structural_families = {"range_break_20", "sweep_reclaim_20", "sweep_reclaim_40", "compression_release"}
+    early_families = {"range_break_10", "range_break_20", "sweep_reclaim_10", "sweep_reclaim_20", "sweep_reclaim_40", "compression_release"}
+    four_hour = [e for e in episodes if e["timeframe"] == "4h" and set(e["families"]) & structural_families]
+    one_hour = [e for e in episodes if e["timeframe"] == "1h" and set(e["families"]) & early_families]
+    by_key = defaultdict(list)
+    for event in four_hour:
+        by_key[(event["asset"], event["venue"], event["direction"])].append(event["signal_time_ms"])
+    result = {}
+    for venue in ("spot", "futures"):
+        result[venue] = {}
+        for side in ("BUY", "SELL"):
+            sample = [e for e in one_hour if e["venue"] == venue and e["direction"] == side]
+            leads = []
+            for event in sample:
+                future = [t for t in by_key[(event["asset"], venue, side)] if 0 <= t - event["signal_time_ms"] <= 24 * 3_600_000]
+                if future:
+                    leads.append((min(future) - event["signal_time_ms"]) / 60_000)
+            result[venue][side] = {
+                "one_hour_early_episodes": len(sample),
+                "matched_to_4h_structural_start_within_24h": len(leads),
+                "unmatched_within_24h": len(sample) - len(leads),
+                "match_rate": len(leads) / len(sample) if sample else None,
+                "median_lead_minutes": statistics.median(leads) if leads else None,
+                "mean_lead_minutes": statistics.mean(leads) if leads else None,
+            }
+    return result
+
+
+def candidate_filter_report(rows):
+    variants = {
+        "daily_aligned": lambda r: r.get("daily_aligned") is True,
+        "daily_aligned_atr_rank_le_25pct": lambda r: r.get("daily_aligned") is True and r.get("atr_rank_60") is not None and r["atr_rank_60"] <= 0.25,
+        "plus_adx_not_rising": lambda r: r.get("daily_aligned") is True and r.get("atr_rank_60") is not None and r["atr_rank_60"] <= 0.25 and not r.get("adx_rising", False),
+        "plus_adx_not_rising_volume_lt4": lambda r: r.get("daily_aligned") is True and r.get("atr_rank_60") is not None and r["atr_rank_60"] <= 0.25 and not r.get("adx_rising", False) and r.get("volume_ratio_20") is not None and r["volume_ratio_20"] < 4.0,
+        "plus_btc_daily_bearish": lambda r: r.get("daily_aligned") is True and r.get("atr_rank_60") is not None and r["atr_rank_60"] <= 0.25 and r.get("btc_daily_direction") == "SELL",
+        "plus_relative_4h_or_1h_weakness": lambda r: r.get("daily_aligned") is True and r.get("atr_rank_60") is not None and r["atr_rank_60"] <= 0.25 and r.get("relative_roc3_vs_btc") is not None and r["relative_roc3_vs_btc"] < 0,
+        "plus_relative_daily_7d_weakness": lambda r: r.get("daily_aligned") is True and r.get("atr_rank_60") is not None and r["atr_rank_60"] <= 0.25 and r.get("relative_daily_roc7_vs_btc") is not None and r["relative_daily_roc7_vs_btc"] < 0,
+    }
+    out = {}
+    for venue in ("spot", "futures"):
+        out[venue] = {}
+        base = [r for r in rows if r["timeframe"] == "4h" and r["venue"] == venue and r["family"] == "sweep_reclaim_20" and r["direction"] == "SELL"]
+        for name, predicate in variants.items():
+            selected = [r for r in base if predicate(r)]
+            monthly = defaultdict(list)
+            for row in selected:
+                month = datetime.datetime.fromtimestamp(row["signal_time_ms"] / 1000, datetime.timezone.utc).strftime("%Y-%m")
+                monthly[month].append(row)
+            out[venue][name] = {
+                "summary": summarize(selected),
+                "monthly": {m: summarize(v) for m, v in sorted(monthly.items())},
+            }
+    return out
 
 
 def summarize(rows):
@@ -269,6 +372,7 @@ def main():
     assets=sorted({k[0] for k in coverage})
     rows=[]
     for venue in ("spot","futures"):
+        btc_daily=load_candles(data,coverage.get(("BTC",venue,"1d")))
         for asset in assets:
             daily=load_candles(data,coverage.get((asset,venue,"1d")))
             hourly=load_candles(data,coverage.get((asset,venue,"1h")))
@@ -276,9 +380,13 @@ def main():
                 candles=load_candles(data,coverage.get((asset,venue,tf)))
                 if len(candles)<100:
                     continue
+                btc_same_tf=load_candles(data,coverage.get(("BTC",venue,tf)))
                 features=build_features(candles)
-                rows.extend(candidates_for_series(candles,features,tf,asset,venue,daily,hourly))
+                rows.extend(candidates_for_series(candles,features,tf,asset,venue,daily,hourly,btc_daily,btc_same_tf))
     clustered=dedupe(rows)
+    episodes=unique_episodes(rows)
+    linkage=early_warning_linkage(episodes)
+    filters=candidate_filter_report(clustered)
     report={}
     for tf in ("4h","1h"):
         report[tf]={}
@@ -293,8 +401,16 @@ def main():
     payload={
         "dataset":{"assets":len(assets),"coverage_rows":len(coverage),"spot_assets":len({k[0] for k in coverage if k[1]=="spot"}),"futures_assets":len({k[0] for k in coverage if k[1]=="futures"})},
         "method":"Independent causal structural candidates on closed 4h and 1h candles; next-bar open entries; 1.5 ATR stop; 1.5R target; conservative same-bar stop first; full-horizon MFE/MAE excluded from trade-lifetime metrics.",
-        "candidate_families":["range_break_10","range_break_20","volume_range_break_10","volume_range_break_20","sweep_reclaim_20","compression_release","impulse_transition"],
-        "raw_candidate_count":len(rows),"deduplicated_candidate_count":len(clustered),
+        "candidate_families":["range_break_10","range_break_20","range_break_40","volume_range_break_10","volume_range_break_20","volume_range_break_40","sweep_reclaim_10","sweep_reclaim_20","sweep_reclaim_40","compression_release","impulse_transition"],
+        "raw_candidate_count":len(rows),
+        "family_deduplicated_candidate_count":len(clustered),
+        "unique_directional_episode_count":len(episodes),
+        "unique_directional_episodes_by_timeframe_venue":{
+            tf:{venue:sum(e["timeframe"]==tf and e["venue"]==venue for e in episodes) for venue in ("spot","futures")}
+            for tf in ("4h","1h")
+        },
+        "early_warning_linkage":linkage,
+        "candidate_filter_report":filters,
         "summary":report,"records":rows,
         "limitations":[
             "The 4h structural candidates are research labels, not production-approved trend signals.",
@@ -309,10 +425,21 @@ def main():
         with out.with_suffix(".csv").open("w",newline="",encoding="utf-8") as f:
             w=csv.DictWriter(f,fieldnames=list(rows[0].keys()));w.writeheader();w.writerows(rows)
     md=["# Scanner 3 — structural 4h trend-start and 1h early-warning study","",
-        f"- Frozen assets: {payload['dataset']['assets']}; raw candidates: {len(rows)}; de-duplicated: {len(clustered)}.",
-        "- Trend candidates are generated from prior-range breakouts, sweep/reclaims, compression releases and exact Impulse-MACD transitions.",
+        f"- Frozen assets: {payload['dataset']['assets']}; raw candidates: {len(rows)}; family-deduplicated candidates: {len(clustered)}; unique directional episodes across families: {len(episodes)}.",
+        "- Trend candidates include 10/20/40-bar range breaks and liquidity sweeps, compression releases and exact Impulse-MACD transitions.",
         "- Impulse-MACD is one control family, not the sole trend-start definition.",
         "- All features use closed candles; entries use the next bar open; future candles are used only for trade outcomes.","",
+        "## 1h early-warning linkage to a 4h structural start",""]
+    for venue, sides in linkage.items():
+        for side, item in sides.items():
+            md.append(f"- {venue} {side}: {item['one_hour_early_episodes']} 1h episodes; {item['matched_to_4h_structural_start_within_24h']} matched to a same-direction 4h structural event within 24h; median lead {item['median_lead_minutes']} minutes.")
+    md += ["","## 4h bearish sweep/reclaim context ablation",""]
+    for venue, variants in filters.items():
+        md.append(f"### {venue}")
+        for name, item in variants.items():
+            x=item["summary"]
+            md.append(f"- {name}: n={x.get('signals',0)}, assets={x.get('assets',0)}, net10={x.get('avg_net_r_10bps')}, net20={x.get('avg_net_r_20bps')}.")
+        md.append("")
         "## Results by timeframe, venue, family and direction",""]
     for tf,venues in report.items():
         md += [f"### {tf}",""]

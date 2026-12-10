@@ -5,6 +5,7 @@ on:
     branches:
       - main
     paths:
+      - "scanner.py"
       - "scanner4_engine.py"
       - "scanner4_runner.py"
       - "scanner4_continuous.py"
@@ -21,7 +22,7 @@ jobs:
   validate:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout Scanner 4 build branch
+      - name: Checkout Scanner 4 main
         uses: actions/checkout@v4
         with:
           ref: ${{ github.ref_name }}

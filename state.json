@@ -40274,7 +40274,7 @@
       "motor3:waiting_four_candle_window_conditions": 20,
       "data_unavailable": 9
     },
-    "last_cycle_filter_rejections_at_ms": 1796930181308,
+    "last_cycle_filter_rejections_at_ms": 1796930557727,
     "report_date_tehran": "2026-12-10",
     "report_counter_tehran": 3,
     "initial_status_report_sent": true,
@@ -40309,7 +40309,7 @@
         "change1d": 5.618,
         "change7d": -16.198,
         "change1h": -2.084,
-        "updated_at_ms": 1796930181308,
+        "updated_at_ms": 1796930557727,
         "report_technical_ratings": {
           "5m": "BUY",
           "15m": "BUY",
@@ -40329,12 +40329,12 @@
       },
       "PF_XAUTUSD": {
         "symbol": "PF_XAUTUSD",
-        "price": 3694.8,
+        "price": 3691.8,
         "direction": "SELL",
         "change1d": 1.952,
         "change7d": 4.717,
         "change1h": -0.345,
-        "updated_at_ms": 1796930181308,
+        "updated_at_ms": 1796930557727,
         "report_technical_ratings": {
           "5m": "SELL",
           "15m": "SELL",

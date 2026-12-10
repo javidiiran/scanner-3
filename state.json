@@ -26929,7 +26929,7 @@
   },
   "scanner4_live_v1": {
     "scanner4_version": 1,
-    "basket_rebuild_hour_utc": "2026-12-10T15:00Z",
+    "basket_rebuild_hour_utc": "2026-12-10T18:00Z",
     "futures_basket": [
       "PF_WLFIUSD",
       "PF_OURAXUSD",
@@ -26987,8 +26987,9 @@
         "daily_rank_total": 194,
         "change1h": -0.19287403044506712,
         "daily_direction": "BUY",
-        "change24h": -5.34,
-        "change24h_updated_at_ms": 1796914835822
+        "change24h": -6.48,
+        "change24h_updated_at_ms": 1796925628356,
+        "volume_change24h": 8.78
       },
       "PF_ETHUSD": {
         "market_type": "FUTURES",
@@ -27000,8 +27001,9 @@
         "change7d": -8.24,
         "daily_rank": 45,
         "daily_rank_total": 194,
-        "change24h": -3.9,
-        "change24h_updated_at_ms": 1796914835817
+        "change24h": -2.41,
+        "change24h_updated_at_ms": 1796925628368,
+        "volume_change24h": 71.53
       },
       "PF_ADAUSD": {
         "market_type": "FUTURES",
@@ -27013,8 +27015,9 @@
         "change7d": -9.03,
         "daily_rank": 62,
         "daily_rank_total": 194,
-        "change24h": -3.3,
-        "change24h_updated_at_ms": 1796914835804
+        "change24h": -1.7,
+        "change24h_updated_at_ms": 1796925628364,
+        "volume_change24h": -25.68
       },
       "PF_XRPUSD": {
         "market_type": "FUTURES",
@@ -27026,8 +27029,9 @@
         "change7d": -12.0,
         "daily_rank": 58,
         "daily_rank_total": 194,
-        "change24h": -3.37,
-        "change24h_updated_at_ms": 1796914835812
+        "change24h": -1.56,
+        "change24h_updated_at_ms": 1796925628375,
+        "volume_change24h": 1.25
       },
       "PF_SOLUSD": {
         "market_type": "FUTURES",
@@ -27039,8 +27043,9 @@
         "change7d": -11.51,
         "daily_rank": 84,
         "daily_rank_total": 194,
-        "change24h": -5.29,
-        "change24h_updated_at_ms": 1796914835804
+        "change24h": -4.43,
+        "change24h_updated_at_ms": 1796925628371,
+        "volume_change24h": 0.98
       },
       "PF_UNIUSD": {
         "market_type": "FUTURES",
@@ -27052,8 +27057,9 @@
         "change7d": -16.74,
         "daily_rank": 56,
         "daily_rank_total": 194,
-        "change24h": -2.36,
-        "change24h_updated_at_ms": 1796914835809
+        "change24h": -1.46,
+        "change24h_updated_at_ms": 1796925628378,
+        "volume_change24h": -10.56
       },
       "PF_ATOMUSD": {
         "market_type": "FUTURES",
@@ -27065,8 +27071,9 @@
         "change7d": -12.0,
         "daily_rank": 53,
         "daily_rank_total": 194,
-        "change24h": -1.75,
-        "change24h_updated_at_ms": 1796914835809
+        "change24h": 0.3,
+        "change24h_updated_at_ms": 1796925628665,
+        "volume_change24h": -12.98
       },
       "PF_BCHUSD": {
         "market_type": "FUTURES",
@@ -27078,8 +27085,9 @@
         "change7d": -12.11,
         "daily_rank": 110,
         "daily_rank_total": 194,
-        "change24h": -4.62,
-        "change24h_updated_at_ms": 1796914835815
+        "change24h": -1.7,
+        "change24h_updated_at_ms": 1796925628360,
+        "volume_change24h": 9.93
       },
       "PF_DOTUSD": {
         "market_type": "FUTURES",
@@ -27091,8 +27099,9 @@
         "change7d": -18.25,
         "daily_rank": 35,
         "daily_rank_total": 194,
-        "change24h": 0.39,
-        "change24h_updated_at_ms": 1796914836000
+        "change24h": 0.19,
+        "change24h_updated_at_ms": 1796925628593,
+        "volume_change24h": -6.05
       },
       "PF_FILUSD": {
         "market_type": "FUTURES",
@@ -27104,10 +27113,11 @@
         "change7d": -21.552564852740396,
         "daily_rank": 4,
         "daily_rank_total": 194,
-        "change1h": 0.44720496894408157,
+        "change1h": 0.04999999999999449,
         "daily_direction": "SELL",
-        "change24h": -1.96,
-        "change24h_updated_at_ms": 1796914835996
+        "change24h": -0.32,
+        "change24h_updated_at_ms": 1796925628557,
+        "volume_change24h": 45.76
       },
       "PF_LINKUSD": {
         "market_type": "FUTURES",
@@ -27119,8 +27129,9 @@
         "change7d": -14.38,
         "daily_rank": 51,
         "daily_rank_total": 194,
-        "change24h": -4.19,
-        "change24h_updated_at_ms": 1796914836021
+        "change24h": -1.7,
+        "change24h_updated_at_ms": 1796925628569,
+        "volume_change24h": -15.45
       },
       "PF_LTCUSD": {
         "market_type": "FUTURES",
@@ -27132,8 +27143,9 @@
         "change7d": -13.84,
         "daily_rank": 55,
         "daily_rank_total": 194,
-        "change24h": -2.41,
-        "change24h_updated_at_ms": 1796914835984
+        "change24h": -0.53,
+        "change24h_updated_at_ms": 1796925628562,
+        "volume_change24h": 5.2
       },
       "PF_AVAXUSD": {
         "market_type": "FUTURES",
@@ -27145,8 +27157,9 @@
         "change7d": -9.29,
         "daily_rank": 63,
         "daily_rank_total": 194,
-        "change24h": -3.99,
-        "change24h_updated_at_ms": 1796914836002
+        "change24h": -2.4,
+        "change24h_updated_at_ms": 1796925628554,
+        "volume_change24h": 12.95
       },
       "PF_XMRUSD": {
         "market_type": "FUTURES",
@@ -27158,12 +27171,13 @@
         "change7d": -7.9600453094429096,
         "daily_rank": 40,
         "daily_rank_total": 194,
-        "change24h": -5.88,
-        "change24h_updated_at_ms": 1796914835991,
+        "change24h": -3.78,
+        "change24h_updated_at_ms": 1796925628583,
         "movers_rank": 8,
         "movers_side": "TOP_LOSER",
         "change1h": -0.8577239366875822,
-        "daily_direction": "BUY"
+        "daily_direction": "BUY",
+        "volume_change24h": 39.89
       },
       "PF_LUNA2USD": {
         "market_type": "FUTURES",
@@ -27175,8 +27189,9 @@
         "change7d": -11.79,
         "daily_rank": 65,
         "daily_rank_total": 194,
-        "change24h": 0.49,
-        "change24h_updated_at_ms": 1796914835987
+        "change24h": 0.82,
+        "change24h_updated_at_ms": 1796925628565,
+        "volume_change24h": 684.02
       },
       "PF_OPUSD": {
         "market_type": "FUTURES",
@@ -27188,8 +27203,9 @@
         "change7d": -13.09,
         "daily_rank": 86,
         "daily_rank_total": 194,
-        "change24h": -1.03,
-        "change24h_updated_at_ms": 1796914836008
+        "change24h": 2.86,
+        "change24h_updated_at_ms": 1796925628743,
+        "volume_change24h": 115.59
       },
       "PF_NEARUSD": {
         "market_type": "FUTURES",
@@ -27201,12 +27217,13 @@
         "change7d": -10.60167361354164,
         "daily_rank": 164,
         "daily_rank_total": 194,
-        "change24h": -8.5,
-        "change24h_updated_at_ms": 1796914836163,
+        "change24h": -4.79,
+        "change24h_updated_at_ms": 1796925628754,
         "movers_rank": 5,
         "movers_side": "TOP_LOSER",
         "change1h": -0.7094778970347382,
-        "daily_direction": "BUY"
+        "daily_direction": "BUY",
+        "volume_change24h": -13.12
       },
       "PF_APEUSD": {
         "market_type": "FUTURES",
@@ -27218,12 +27235,13 @@
         "change7d": -13.5623869801085,
         "daily_rank": 17,
         "daily_rank_total": 194,
-        "change1h": 9.799999999999986,
+        "change1h": -3.3395176252319136,
         "daily_direction": "BUY",
-        "change24h": 19.09,
-        "change24h_updated_at_ms": 1796914836156,
-        "movers_rank": 1,
-        "movers_side": "TOP_GAINER"
+        "change24h": 13.51,
+        "change24h_updated_at_ms": 1796925628750,
+        "movers_rank": 2,
+        "movers_side": "TOP_GAINER",
+        "volume_change24h": 138.32
       },
       "PF_DOGEUSD": {
         "market_type": "FUTURES",
@@ -27235,8 +27253,9 @@
         "change7d": -14.39,
         "daily_rank": 74,
         "daily_rank_total": 194,
-        "change24h": -5.01,
-        "change24h_updated_at_ms": 1796914836184
+        "change24h": -2.26,
+        "change24h_updated_at_ms": 1796925628765,
+        "volume_change24h": 3.79
       },
       "PF_TRXUSD": {
         "market_type": "FUTURES",
@@ -27248,8 +27267,9 @@
         "change7d": -6.62,
         "daily_rank": 75,
         "daily_rank_total": 194,
-        "change24h": 0.1,
-        "change24h_updated_at_ms": 1796914836176
+        "change24h": -0.55,
+        "change24h_updated_at_ms": 1796925628747,
+        "volume_change24h": -11.3
       },
       "PF_MANAUSD": {
         "market_type": "FUTURES",
@@ -27257,12 +27277,16 @@
         "adx_1d": 43.25,
         "er_1d": 0.246,
         "daily_score": 33.93,
-        "change1d": -1.02,
-        "change7d": -8.6,
+        "change1d": -1.0232192050373845,
+        "change7d": -8.595311648191906,
         "daily_rank": 83,
         "daily_rank_total": 194,
-        "change24h": -1.02,
-        "change24h_updated_at_ms": 1796914836180
+        "change24h": -0.28,
+        "change24h_updated_at_ms": 1796925628771,
+        "volume_change24h": 769.64,
+        "volume_growth_rank": 10,
+        "change1h": 0.0,
+        "daily_direction": "SELL"
       },
       "PF_CRVUSD": {
         "market_type": "FUTURES",
@@ -27274,10 +27298,11 @@
         "change7d": -21.247792819305467,
         "daily_rank": 9,
         "daily_rank_total": 194,
-        "change1h": -0.3793626707132014,
+        "change1h": -0.45731707317074877,
         "daily_direction": "BUY",
-        "change24h": -1.2,
-        "change24h_updated_at_ms": 1796914836187
+        "change24h": -0.31,
+        "change24h_updated_at_ms": 1796925628776,
+        "volume_change24h": 13.26
       },
       "PF_AAVEUSD": {
         "market_type": "FUTURES",
@@ -27289,8 +27314,9 @@
         "change7d": -1.68,
         "daily_rank": 154,
         "daily_rank_total": 194,
-        "change24h": 1.26,
-        "change24h_updated_at_ms": 1796914836197
+        "change24h": 2.17,
+        "change24h_updated_at_ms": 1796925628848,
+        "volume_change24h": 21.16
       },
       "PF_SNXUSD": {
         "market_type": "FUTURES",
@@ -27302,8 +27328,9 @@
         "change7d": -15.41,
         "daily_rank": 99,
         "daily_rank_total": 194,
-        "change24h": -1.09,
-        "change24h_updated_at_ms": 1796914836200
+        "change24h": 1.63,
+        "change24h_updated_at_ms": 1796925628932,
+        "volume_change24h": 17.28
       },
       "PF_XTZUSD": {
         "market_type": "FUTURES",
@@ -27315,8 +27342,9 @@
         "change7d": -11.52,
         "daily_rank": 163,
         "daily_rank_total": 194,
-        "change24h": -1.57,
-        "change24h_updated_at_ms": 1796914836400
+        "change24h": -2.42,
+        "change24h_updated_at_ms": 1796925628964,
+        "volume_change24h": 301.77
       },
       "PF_XLMUSD": {
         "market_type": "FUTURES",
@@ -27328,8 +27356,9 @@
         "change7d": 1.68,
         "daily_rank": 104,
         "daily_rank_total": 194,
-        "change24h": -4.9,
-        "change24h_updated_at_ms": 1796914836389
+        "change24h": -4.13,
+        "change24h_updated_at_ms": 1796925628945,
+        "volume_change24h": -16.64
       },
       "PF_ALGOUSD": {
         "market_type": "FUTURES",
@@ -27341,8 +27370,9 @@
         "change7d": 18.71,
         "daily_rank": 124,
         "daily_rank_total": 194,
-        "change24h": -4.21,
-        "change24h_updated_at_ms": 1796914836412
+        "change24h": 1.39,
+        "change24h_updated_at_ms": 1796925628940,
+        "volume_change24h": -46.46
       },
       "PF_SANDUSD": {
         "market_type": "FUTURES",
@@ -27354,8 +27384,9 @@
         "change7d": -13.32,
         "daily_rank": 102,
         "daily_rank_total": 194,
-        "change24h": -0.92,
-        "change24h_updated_at_ms": 1796914836452
+        "change24h": -0.73,
+        "change24h_updated_at_ms": 1796925628995,
+        "volume_change24h": 453.44
       },
       "PF_COMPUSD": {
         "market_type": "FUTURES",
@@ -27367,10 +27398,11 @@
         "change7d": -38.245750472169746,
         "daily_rank": 5,
         "daily_rank_total": 194,
-        "change1h": 0.23677260723067306,
+        "change1h": -0.3129026320633055,
         "daily_direction": "BUY",
-        "change24h": -1.22,
-        "change24h_updated_at_ms": 1796914836441
+        "change24h": -2.2,
+        "change24h_updated_at_ms": 1796925628952,
+        "volume_change24h": 295.9
       },
       "PF_YFIUSD": {
         "market_type": "FUTURES",
@@ -27382,8 +27414,9 @@
         "change7d": -12.3,
         "daily_rank": 36,
         "daily_rank_total": 194,
-        "change24h": -1.25,
-        "change24h_updated_at_ms": 1796914836436
+        "change24h": -0.42,
+        "change24h_updated_at_ms": 1796925628974,
+        "volume_change24h": -54.67
       },
       "PF_CHZUSD": {
         "market_type": "FUTURES",
@@ -27395,10 +27428,11 @@
         "change7d": -17.6361743957442,
         "daily_rank": 14,
         "daily_rank_total": 194,
-        "change1h": 0.028417163967042747,
+        "change1h": 0.1159924604900553,
         "daily_direction": "SELL",
-        "change24h": -1.96,
-        "change24h_updated_at_ms": 1796914836455
+        "change24h": -2.87,
+        "change24h_updated_at_ms": 1796925629052,
+        "volume_change24h": 163.2
       },
       "PF_LPTUSD": {
         "market_type": "FUTURES",
@@ -27410,8 +27444,9 @@
         "change7d": -13.87,
         "daily_rank": 92,
         "daily_rank_total": 194,
-        "change24h": -2.58,
-        "change24h_updated_at_ms": 1796914836457
+        "change24h": 0.42,
+        "change24h_updated_at_ms": 1796925629116,
+        "volume_change24h": 69.09
       },
       "PF_BATUSD": {
         "market_type": "FUTURES",
@@ -27423,10 +27458,11 @@
         "change7d": -19.475021168501282,
         "daily_rank": 12,
         "daily_rank_total": 194,
-        "change1h": -0.19291476674850871,
+        "change1h": 0.03542330853700815,
         "daily_direction": "SELL",
-        "change24h": -2.23,
-        "change24h_updated_at_ms": 1796914836630
+        "change24h": -1.38,
+        "change24h_updated_at_ms": 1796925629120,
+        "volume_change24h": 6.25
       },
       "PF_AXSUSD": {
         "market_type": "FUTURES",
@@ -27438,8 +27474,9 @@
         "change7d": -16.59,
         "daily_rank": 37,
         "daily_rank_total": 194,
-        "change24h": -0.3,
-        "change24h_updated_at_ms": 1796914836620
+        "change24h": -0.06,
+        "change24h_updated_at_ms": 1796925629128,
+        "volume_change24h": 82.63
       },
       "PF_GALAUSD": {
         "market_type": "FUTURES",
@@ -27451,8 +27488,9 @@
         "change7d": -13.13,
         "daily_rank": 148,
         "daily_rank_total": 194,
-        "change24h": -1.51,
-        "change24h_updated_at_ms": 1796914836617
+        "change24h": -0.69,
+        "change24h_updated_at_ms": 1796925629141,
+        "volume_change24h": 37.15
       },
       "PF_ETCUSD": {
         "market_type": "FUTURES",
@@ -27464,10 +27502,11 @@
         "change7d": -14.371366279069765,
         "daily_rank": 15,
         "daily_rank_total": 194,
-        "change1h": -0.08624407072013174,
+        "change1h": 0.0,
         "daily_direction": "BUY",
-        "change24h": -3.44,
-        "change24h_updated_at_ms": 1796914836630
+        "change24h": -0.86,
+        "change24h_updated_at_ms": 1796925629190,
+        "volume_change24h": 12.73
       },
       "PF_GRTUSD": {
         "market_type": "FUTURES",
@@ -27479,8 +27518,9 @@
         "change7d": -4.22,
         "daily_rank": 141,
         "daily_rank_total": 194,
-        "change24h": -2.68,
-        "change24h_updated_at_ms": 1796914836636
+        "change24h": -2.92,
+        "change24h_updated_at_ms": 1796925629168,
+        "volume_change24h": 111.48
       },
       "PF_FLOWUSD": {
         "market_type": "FUTURES",
@@ -27492,10 +27532,11 @@
         "change7d": -11.062590975254738,
         "daily_rank": 19,
         "daily_rank_total": 194,
-        "change1h": 0.6595218466611819,
+        "change1h": 0.8237232289950436,
         "daily_direction": "BUY",
-        "change24h": -1.13,
-        "change24h_updated_at_ms": 1796914836647
+        "change24h": 0.49,
+        "change24h_updated_at_ms": 1796925629171,
+        "volume_change24h": 29.59
       },
       "PF_ZECUSD": {
         "market_type": "FUTURES",
@@ -27507,8 +27548,9 @@
         "change7d": 3.34,
         "daily_rank": 188,
         "daily_rank_total": 194,
-        "change24h": -0.99,
-        "change24h_updated_at_ms": 1796914836641
+        "change24h": -0.35,
+        "change24h_updated_at_ms": 1796925629239,
+        "volume_change24h": 41.78
       },
       "PF_QTUMUSD": {
         "market_type": "FUTURES",
@@ -27520,8 +27562,9 @@
         "change7d": -12.45,
         "daily_rank": 127,
         "daily_rank_total": 194,
-        "change24h": -2.0,
-        "change24h_updated_at_ms": 1796914836644
+        "change24h": -1.94,
+        "change24h_updated_at_ms": 1796925629325,
+        "volume_change24h": 108.28
       },
       "PF_DASHUSD": {
         "market_type": "FUTURES",
@@ -27533,8 +27576,9 @@
         "change7d": -14.53,
         "daily_rank": 25,
         "daily_rank_total": 194,
-        "change24h": -2.18,
-        "change24h_updated_at_ms": 1796914836861
+        "change24h": -1.37,
+        "change24h_updated_at_ms": 1796925629311,
+        "volume_change24h": -14.21
       },
       "PF_SUSHIUSD": {
         "market_type": "FUTURES",
@@ -27546,12 +27590,14 @@
         "change7d": -15.327481431465229,
         "daily_rank": 52,
         "daily_rank_total": 194,
-        "change24h": 6.1,
-        "change24h_updated_at_ms": 1796914836851,
-        "movers_rank": 10,
+        "change24h": 9.08,
+        "change24h_updated_at_ms": 1796925629340,
+        "movers_rank": 4,
         "movers_side": "TOP_GAINER",
-        "change1h": -0.6019563581640242,
-        "daily_direction": "BUY"
+        "change1h": -0.37678975131876236,
+        "daily_direction": "BUY",
+        "volume_change24h": 1100.34,
+        "volume_growth_rank": 8
       },
       "PF_RUNEUSD": {
         "market_type": "FUTURES",
@@ -27563,8 +27609,9 @@
         "change7d": -17.64,
         "daily_rank": 126,
         "daily_rank_total": 194,
-        "change24h": -3.05,
-        "change24h_updated_at_ms": 1796914836864
+        "change24h": -3.19,
+        "change24h_updated_at_ms": 1796925629328,
+        "volume_change24h": 59.28
       },
       "PF_EGLDUSD": {
         "market_type": "FUTURES",
@@ -27576,8 +27623,9 @@
         "change7d": -14.71,
         "daily_rank": 26,
         "daily_rank_total": 194,
-        "change24h": -0.05,
-        "change24h_updated_at_ms": 1796914836933
+        "change24h": -2.3,
+        "change24h_updated_at_ms": 1796925629370,
+        "volume_change24h": -34.23
       },
       "PF_DYDXUSD": {
         "market_type": "FUTURES",
@@ -27589,8 +27637,9 @@
         "change7d": -23.83,
         "daily_rank": 21,
         "daily_rank_total": 194,
-        "change24h": 0.35,
-        "change24h_updated_at_ms": 1796914836867
+        "change24h": 1.0,
+        "change24h_updated_at_ms": 1796925629402,
+        "volume_change24h": 100.38
       },
       "PF_ICPUSD": {
         "market_type": "FUTURES",
@@ -27602,8 +27651,9 @@
         "change7d": -18.61,
         "daily_rank": 44,
         "daily_rank_total": 194,
-        "change24h": -0.43,
-        "change24h_updated_at_ms": 1796914836874
+        "change24h": 0.7,
+        "change24h_updated_at_ms": 1796925629389,
+        "volume_change24h": 54.89
       },
       "PF_ALICEUSD": {
         "market_type": "FUTURES",
@@ -27611,12 +27661,16 @@
         "adx_1d": 43.94,
         "er_1d": 0.289,
         "daily_score": 36.44,
-        "change1d": 0.8,
-        "change7d": -17.02,
+        "change1d": 0.7966662581198714,
+        "change7d": -17.021491272323686,
         "daily_rank": 68,
         "daily_rank_total": 194,
-        "change24h": 0.43,
-        "change24h_updated_at_ms": 1796914836876
+        "change24h": -0.6,
+        "change24h_updated_at_ms": 1796925629430,
+        "volume_change24h": 1809.33,
+        "volume_growth_rank": 5,
+        "change1h": -1.2417823228634162,
+        "daily_direction": "BUY"
       },
       "PF_ENSUSD": {
         "market_type": "FUTURES",
@@ -27630,8 +27684,9 @@
         "daily_rank_total": 194,
         "change1h": 0.0,
         "daily_direction": "BUY",
-        "change24h": -1.34,
-        "change24h_updated_at_ms": 1796914836880
+        "change24h": -1.95,
+        "change24h_updated_at_ms": 1796925629500,
+        "volume_change24h": 255.76
       },
       "PF_QNTUSD": {
         "market_type": "FUTURES",
@@ -27643,8 +27698,9 @@
         "change7d": -14.77,
         "daily_rank": 100,
         "daily_rank_total": 194,
-        "change24h": -1.81,
-        "change24h_updated_at_ms": 1796914837031
+        "change24h": -0.34,
+        "change24h_updated_at_ms": 1796925629534,
+        "volume_change24h": 14.17
       },
       "PF_IMXUSD": {
         "market_type": "FUTURES",
@@ -27656,8 +27712,9 @@
         "change7d": -20.29,
         "daily_rank": 78,
         "daily_rank_total": 194,
-        "change24h": -1.72,
-        "change24h_updated_at_ms": 1796914837076
+        "change24h": -1.33,
+        "change24h_updated_at_ms": 1796925629520,
+        "volume_change24h": 438.49
       },
       "PF_APTUSD": {
         "market_type": "FUTURES",
@@ -27669,8 +27726,9 @@
         "change7d": -5.21,
         "daily_rank": 112,
         "daily_rank_total": 194,
-        "change24h": -1.61,
-        "change24h_updated_at_ms": 1796914837082
+        "change24h": -1.1,
+        "change24h_updated_at_ms": 1796925629529,
+        "volume_change24h": 38.92
       },
       "PF_LDOUSD": {
         "market_type": "FUTURES",
@@ -27682,8 +27740,9 @@
         "change7d": -17.32,
         "daily_rank": 43,
         "daily_rank_total": 194,
-        "change24h": -2.76,
-        "change24h_updated_at_ms": 1796914837082
+        "change24h": 0.63,
+        "change24h_updated_at_ms": 1796925629604,
+        "volume_change24h": -13.27
       },
       "PF_USDCUSD": {
         "market_type": "FUTURES",
@@ -27696,7 +27755,8 @@
         "daily_rank": 129,
         "daily_rank_total": 194,
         "change24h": -0.01,
-        "change24h_updated_at_ms": 1796914837096
+        "change24h_updated_at_ms": 1796925629570,
+        "volume_change24h": 631.09
       },
       "PF_USDTUSD": {
         "market_type": "FUTURES",
@@ -27708,8 +27768,9 @@
         "change7d": 0.03,
         "daily_rank": 194,
         "daily_rank_total": 194,
-        "change24h": 0.04,
-        "change24h_updated_at_ms": 1796914837084
+        "change24h": 0.05,
+        "change24h_updated_at_ms": 1796925629601,
+        "volume_change24h": null
       },
       "PF_ARBUSD": {
         "market_type": "FUTURES",
@@ -27721,8 +27782,9 @@
         "change7d": -10.73,
         "daily_rank": 138,
         "daily_rank_total": 194,
-        "change24h": -3.25,
-        "change24h_updated_at_ms": 1796914837087
+        "change24h": -0.89,
+        "change24h_updated_at_ms": 1796925629618,
+        "volume_change24h": 28.47
       },
       "PF_FETUSD": {
         "market_type": "FUTURES",
@@ -27734,12 +27796,13 @@
         "change7d": -26.906318082788673,
         "daily_rank": 69,
         "daily_rank_total": 194,
-        "change24h": 9.32,
-        "change24h_updated_at_ms": 1796914837115,
-        "movers_rank": 4,
+        "change24h": 8.37,
+        "change24h_updated_at_ms": 1796925629677,
+        "movers_rank": 5,
         "movers_side": "TOP_GAINER",
-        "change1h": 0.7590544350466244,
-        "daily_direction": "SELL"
+        "change1h": 0.33560800984451244,
+        "daily_direction": "SELL",
+        "volume_change24h": 9.98
       },
       "PF_STXUSD": {
         "market_type": "FUTURES",
@@ -27751,8 +27814,9 @@
         "change7d": -17.32,
         "daily_rank": 106,
         "daily_rank_total": 194,
-        "change24h": -4.84,
-        "change24h_updated_at_ms": 1796914837248
+        "change24h": -2.19,
+        "change24h_updated_at_ms": 1796925629710,
+        "volume_change24h": 32.39
       },
       "PF_CVXUSD": {
         "market_type": "FUTURES",
@@ -27764,8 +27828,9 @@
         "change7d": -19.28,
         "daily_rank": 29,
         "daily_rank_total": 194,
-        "change24h": -1.25,
-        "change24h_updated_at_ms": 1796914837259
+        "change24h": 1.52,
+        "change24h_updated_at_ms": 1796925629730,
+        "volume_change24h": -32.35
       },
       "PF_JASMYUSD": {
         "market_type": "FUTURES",
@@ -27778,7 +27843,8 @@
         "daily_rank": 122,
         "daily_rank_total": 194,
         "change24h": -0.45,
-        "change24h_updated_at_ms": 1796914837252
+        "change24h_updated_at_ms": 1796925629727,
+        "volume_change24h": 28.96
       },
       "PF_INJUSD": {
         "market_type": "FUTURES",
@@ -27790,8 +27856,9 @@
         "change7d": -12.1,
         "daily_rank": 179,
         "daily_rank_total": 194,
-        "change24h": -0.42,
-        "change24h_updated_at_ms": 1796914837283
+        "change24h": -0.66,
+        "change24h_updated_at_ms": 1796925629756,
+        "volume_change24h": 11.59
       },
       "PF_SUIUSD": {
         "market_type": "FUTURES",
@@ -27803,8 +27870,9 @@
         "change7d": -8.78,
         "daily_rank": 67,
         "daily_rank_total": 194,
-        "change24h": -2.31,
-        "change24h_updated_at_ms": 1796914837272
+        "change24h": -1.41,
+        "change24h_updated_at_ms": 1796925629802,
+        "volume_change24h": 3.35
       },
       "PF_PEPEUSD": {
         "market_type": "FUTURES",
@@ -27816,8 +27884,9 @@
         "change7d": 9.56,
         "daily_rank": 191,
         "daily_rank_total": 194,
-        "change24h": -1.44,
-        "change24h_updated_at_ms": 1796914837860
+        "change24h": -1.91,
+        "change24h_updated_at_ms": 1796925629795,
+        "volume_change24h": 53.38
       },
       "PF_SHIBUSD": {
         "market_type": "FUTURES",
@@ -27829,8 +27898,9 @@
         "change7d": -8.24,
         "daily_rank": 96,
         "daily_rank_total": 194,
-        "change24h": -3.23,
-        "change24h_updated_at_ms": 1796914837286
+        "change24h": -1.44,
+        "change24h_updated_at_ms": 1796925629841,
+        "volume_change24h": 15.67
       },
       "PF_WLDUSD": {
         "market_type": "FUTURES",
@@ -27842,8 +27912,9 @@
         "change7d": -12.45,
         "daily_rank": 61,
         "daily_rank_total": 194,
-        "change24h": -3.02,
-        "change24h_updated_at_ms": 1796914837297
+        "change24h": 0.15,
+        "change24h_updated_at_ms": 1796925629892,
+        "volume_change24h": -4.81
       },
       "PF_CFXUSD": {
         "market_type": "FUTURES",
@@ -27855,8 +27926,9 @@
         "change7d": -12.89,
         "daily_rank": 97,
         "daily_rank_total": 194,
-        "change24h": 0.0,
-        "change24h_updated_at_ms": 1796914837440
+        "change24h": 1.25,
+        "change24h_updated_at_ms": 1796925629911,
+        "volume_change24h": -80.61
       },
       "PF_PAXGUSD": {
         "market_type": "FUTURES",
@@ -27868,8 +27940,9 @@
         "change7d": 4.62,
         "daily_rank": 87,
         "daily_rank_total": 194,
-        "change24h": -0.62,
-        "change24h_updated_at_ms": 1796914837450
+        "change24h": -1.37,
+        "change24h_updated_at_ms": 1796925629924,
+        "volume_change24h": 508.76
       },
       "PF_SEIUSD": {
         "market_type": "FUTURES",
@@ -27881,8 +27954,9 @@
         "change7d": -10.98,
         "daily_rank": 159,
         "daily_rank_total": 194,
-        "change24h": -3.53,
-        "change24h_updated_at_ms": 1796914837436
+        "change24h": -1.72,
+        "change24h_updated_at_ms": 1796925629927,
+        "volume_change24h": 46.32
       },
       "PF_BNBUSD": {
         "market_type": "FUTURES",
@@ -27894,8 +27968,9 @@
         "change7d": -17.96,
         "daily_rank": 22,
         "daily_rank_total": 194,
-        "change24h": -3.34,
-        "change24h_updated_at_ms": 1796914837467
+        "change24h": -3.47,
+        "change24h_updated_at_ms": 1796925629962,
+        "volume_change24h": 3.92
       },
       "PF_PYTHUSD": {
         "market_type": "FUTURES",
@@ -27907,8 +27982,9 @@
         "change7d": -11.52,
         "daily_rank": 125,
         "daily_rank_total": 194,
-        "change24h": 1.54,
-        "change24h_updated_at_ms": 1796914837476
+        "change24h": 2.67,
+        "change24h_updated_at_ms": 1796925630025,
+        "volume_change24h": -48.32
       },
       "PF_TIAUSD": {
         "market_type": "FUTURES",
@@ -27920,8 +27996,9 @@
         "change7d": -23.87,
         "daily_rank": 24,
         "daily_rank_total": 194,
-        "change24h": 0.76,
-        "change24h_updated_at_ms": 1796914837479
+        "change24h": 1.32,
+        "change24h_updated_at_ms": 1796925629995,
+        "volume_change24h": 83.01
       },
       "PF_JTOUSD": {
         "market_type": "FUTURES",
@@ -27933,12 +28010,14 @@
         "change7d": -32.450331125827816,
         "daily_rank": 11,
         "daily_rank_total": 194,
-        "change1h": 2.391171060698971,
+        "change1h": -5.359246171967014,
         "daily_direction": "SELL",
-        "change24h": 6.44,
-        "change24h_updated_at_ms": 1796914837523,
-        "movers_rank": 7,
-        "movers_side": "TOP_GAINER"
+        "change24h": 7.78,
+        "change24h_updated_at_ms": 1796925630039,
+        "movers_rank": 6,
+        "movers_side": "TOP_GAINER",
+        "volume_change24h": 1929.32,
+        "volume_growth_rank": 4
       },
       "PF_BONKUSD": {
         "market_type": "FUTURES",
@@ -27950,8 +28029,9 @@
         "change7d": -8.92,
         "daily_rank": 117,
         "daily_rank_total": 194,
-        "change24h": -2.86,
-        "change24h_updated_at_ms": 1796914837671
+        "change24h": -1.52,
+        "change24h_updated_at_ms": 1796925630078,
+        "volume_change24h": 33.29
       },
       "PF_KASUSD": {
         "market_type": "FUTURES",
@@ -27963,8 +28043,9 @@
         "change7d": 2.35,
         "daily_rank": 187,
         "daily_rank_total": 194,
-        "change24h": -5.23,
-        "change24h_updated_at_ms": 1796914837701
+        "change24h": -3.77,
+        "change24h_updated_at_ms": 1796925630114,
+        "volume_change24h": -21.93
       },
       "PF_WIFUSD": {
         "market_type": "FUTURES",
@@ -27976,8 +28057,9 @@
         "change7d": -15.63,
         "daily_rank": 136,
         "daily_rank_total": 194,
-        "change24h": 3.26,
-        "change24h_updated_at_ms": 1796914837712
+        "change24h": 3.51,
+        "change24h_updated_at_ms": 1796925630120,
+        "volume_change24h": 1.78
       },
       "PF_ORDIUSD": {
         "market_type": "FUTURES",
@@ -27985,12 +28067,17 @@
         "adx_1d": 40.68,
         "er_1d": 0.261,
         "daily_score": 33.41,
-        "change1d": -0.36,
-        "change7d": -16.29,
+        "change1d": -0.35650623885917776,
+        "change7d": -16.286035192811667,
         "daily_rank": 90,
         "daily_rank_total": 194,
-        "change24h": -2.03,
-        "change24h_updated_at_ms": 1796914837715
+        "change24h": -4.39,
+        "change24h_updated_at_ms": 1796925630142,
+        "volume_change24h": 594.19,
+        "movers_rank": 10,
+        "movers_side": "TOP_LOSER",
+        "change1h": -2.662454873646214,
+        "daily_direction": "SELL"
       },
       "PF_JUPUSD": {
         "market_type": "FUTURES",
@@ -28002,8 +28089,9 @@
         "change7d": -11.81,
         "daily_rank": 171,
         "daily_rank_total": 194,
-        "change24h": -3.33,
-        "change24h_updated_at_ms": 1796914837748
+        "change24h": -0.35,
+        "change24h_updated_at_ms": 1796925630158,
+        "volume_change24h": 217.79
       },
       "PF_STRKUSD": {
         "market_type": "FUTURES",
@@ -28011,12 +28099,17 @@
         "adx_1d": 32.4,
         "er_1d": 0.166,
         "daily_score": 24.47,
-        "change1d": -12.03,
-        "change7d": 73.05,
+        "change1d": -12.0253164556962,
+        "change7d": 73.05220883534137,
         "daily_rank": 130,
         "daily_rank_total": 194,
-        "change24h": -4.71,
-        "change24h_updated_at_ms": 1796914837751
+        "change24h": 7.44,
+        "change24h_updated_at_ms": 1796925630185,
+        "volume_change24h": -12.7,
+        "movers_rank": 7,
+        "movers_side": "TOP_GAINER",
+        "change1h": 4.423164614683084,
+        "daily_direction": "SELL"
       },
       "PF_WUSD": {
         "market_type": "FUTURES",
@@ -28028,8 +28121,9 @@
         "change7d": -17.59,
         "daily_rank": 172,
         "daily_rank_total": 194,
-        "change24h": -2.54,
-        "change24h_updated_at_ms": 1796914837812
+        "change24h": -0.25,
+        "change24h_updated_at_ms": 1796925630234,
+        "volume_change24h": 72.91
       },
       "PF_ONDOUSD": {
         "market_type": "FUTURES",
@@ -28041,8 +28135,9 @@
         "change7d": -15.86,
         "daily_rank": 31,
         "daily_rank_total": 194,
-        "change24h": -3.21,
-        "change24h_updated_at_ms": 1796914838022
+        "change24h": -1.53,
+        "change24h_updated_at_ms": 1796925630230,
+        "volume_change24h": -68.29
       },
       "PF_SAGAUSD": {
         "market_type": "FUTURES",
@@ -28054,8 +28149,9 @@
         "change7d": -7.25,
         "daily_rank": 178,
         "daily_rank_total": 194,
-        "change24h": -2.99,
-        "change24h_updated_at_ms": 1796914838044
+        "change24h": -1.05,
+        "change24h_updated_at_ms": 1796925630305,
+        "volume_change24h": -80.19
       },
       "PF_BOMEUSD": {
         "market_type": "FUTURES",
@@ -28067,8 +28163,9 @@
         "change7d": -18.24,
         "daily_rank": 134,
         "daily_rank_total": 194,
-        "change24h": -4.39,
-        "change24h_updated_at_ms": 1796914838059
+        "change24h": -2.64,
+        "change24h_updated_at_ms": 1796925630360,
+        "volume_change24h": -46.17
       },
       "PF_ENAUSD": {
         "market_type": "FUTURES",
@@ -28080,12 +28177,13 @@
         "change7d": -4.057804574600432,
         "daily_rank": 168,
         "daily_rank_total": 194,
-        "change24h": -5.67,
-        "change24h_updated_at_ms": 1796914838064,
+        "change24h": -3.11,
+        "change24h_updated_at_ms": 1796925630310,
         "movers_rank": 10,
         "movers_side": "TOP_LOSER",
         "change1h": -1.146584956014618,
-        "daily_direction": "SELL"
+        "daily_direction": "SELL",
+        "volume_change24h": -41.43
       },
       "PF_SUPERUSD": {
         "market_type": "FUTURES",
@@ -28097,8 +28195,9 @@
         "change7d": -10.39,
         "daily_rank": 70,
         "daily_rank_total": 194,
-        "change24h": -2.04,
-        "change24h_updated_at_ms": 1796914838249
+        "change24h": -2.0,
+        "change24h_updated_at_ms": 1796925630355,
+        "volume_change24h": -52.9
       },
       "PF_BICOUSD": {
         "market_type": "FUTURES",
@@ -28110,8 +28209,9 @@
         "change7d": -28.18,
         "daily_rank": 50,
         "daily_rank_total": 194,
-        "change24h": -3.7,
-        "change24h_updated_at_ms": 1796914838082
+        "change24h": -2.98,
+        "change24h_updated_at_ms": 1796925630351,
+        "volume_change24h": 228.02
       },
       "PF_ETHFIUSD": {
         "market_type": "FUTURES",
@@ -28123,8 +28223,9 @@
         "change7d": -23.42,
         "daily_rank": 76,
         "daily_rank_total": 194,
-        "change24h": -2.12,
-        "change24h_updated_at_ms": 1796914838124
+        "change24h": -0.2,
+        "change24h_updated_at_ms": 1796925630379,
+        "volume_change24h": 14.9
       },
       "PF_MOVRUSD": {
         "market_type": "FUTURES",
@@ -28136,12 +28237,13 @@
         "change7d": -44.89594877478144,
         "daily_rank": 41,
         "daily_rank_total": 194,
-        "change24h": -10.21,
-        "change24h_updated_at_ms": 1796914838144,
-        "movers_rank": 3,
+        "change24h": -13.68,
+        "change24h_updated_at_ms": 1796925630413,
+        "movers_rank": 1,
         "movers_side": "TOP_LOSER",
-        "change1h": -1.1665425663936468,
-        "daily_direction": "SELL"
+        "change1h": -3.422152560083591,
+        "daily_direction": "SELL",
+        "volume_change24h": 58.71
       },
       "PF_FLOKIUSD": {
         "market_type": "FUTURES",
@@ -28153,8 +28255,9 @@
         "change7d": -7.88,
         "daily_rank": 60,
         "daily_rank_total": 194,
-        "change24h": -1.97,
-        "change24h_updated_at_ms": 1796914838229
+        "change24h": -2.19,
+        "change24h_updated_at_ms": 1796925630449,
+        "volume_change24h": 665.96
       },
       "PF_C98USD": {
         "market_type": "FUTURES",
@@ -28166,8 +28269,9 @@
         "change7d": -17.22,
         "daily_rank": 33,
         "daily_rank_total": 194,
-        "change24h": -1.23,
-        "change24h_updated_at_ms": 1796914838236
+        "change24h": -2.21,
+        "change24h_updated_at_ms": 1796925630507,
+        "volume_change24h": -14.31
       },
       "PF_PENDLEUSD": {
         "market_type": "FUTURES",
@@ -28179,8 +28283,9 @@
         "change7d": -15.05,
         "daily_rank": 27,
         "daily_rank_total": 194,
-        "change24h": -1.52,
-        "change24h_updated_at_ms": 1796914838255
+        "change24h": -5.06,
+        "change24h_updated_at_ms": 1796925630504,
+        "volume_change24h": 15.04
       },
       "PF_CTSIUSD": {
         "market_type": "FUTURES",
@@ -28192,8 +28297,9 @@
         "change7d": -14.93,
         "daily_rank": 30,
         "daily_rank_total": 194,
-        "change24h": 0.0,
-        "change24h_updated_at_ms": 1796914838252
+        "change24h": -0.83,
+        "change24h_updated_at_ms": 1796925630537,
+        "volume_change24h": 60.57
       },
       "PF_TURBOUSD": {
         "market_type": "FUTURES",
@@ -28205,8 +28311,9 @@
         "change7d": -10.78,
         "daily_rank": 57,
         "daily_rank_total": 194,
-        "change24h": -0.76,
-        "change24h_updated_at_ms": 1796914838288
+        "change24h": -0.26,
+        "change24h_updated_at_ms": 1796925630558,
+        "volume_change24h": 122.77
       },
       "PF_TLMUSD": {
         "market_type": "FUTURES",
@@ -28214,12 +28321,16 @@
         "adx_1d": 16.09,
         "er_1d": 0.307,
         "daily_score": 23.42,
-        "change1d": -1.32,
-        "change7d": -18.22,
+        "change1d": -1.324503311258285,
+        "change7d": -18.22173435784852,
         "daily_rank": 139,
         "daily_rank_total": 194,
-        "change24h": 2.19,
-        "change24h_updated_at_ms": 1796914838338
+        "change24h": -0.14,
+        "change24h_updated_at_ms": 1796925630562,
+        "volume_change24h": 579.85,
+        "volume_growth_rank": 8,
+        "change1h": -2.0053475935828735,
+        "daily_direction": "SELL"
       },
       "PF_BRETTUSD": {
         "market_type": "FUTURES",
@@ -28231,8 +28342,9 @@
         "change7d": -14.53,
         "daily_rank": 109,
         "daily_rank_total": 194,
-        "change24h": -0.39,
-        "change24h_updated_at_ms": 1796914838329
+        "change24h": 0.81,
+        "change24h_updated_at_ms": 1796925630569,
+        "volume_change24h": 3.92
       },
       "PF_POPCATUSD": {
         "market_type": "FUTURES",
@@ -28244,8 +28356,9 @@
         "change7d": -8.69,
         "daily_rank": 140,
         "daily_rank_total": 194,
-        "change24h": -4.51,
-        "change24h_updated_at_ms": 1796914838409
+        "change24h": -2.77,
+        "change24h_updated_at_ms": 1796925630668,
+        "volume_change24h": 66.64
       },
       "PF_MEWUSD": {
         "market_type": "FUTURES",
@@ -28257,8 +28370,9 @@
         "change7d": -12.04,
         "daily_rank": 142,
         "daily_rank_total": 194,
-        "change24h": -3.36,
-        "change24h_updated_at_ms": 1796914838402
+        "change24h": -2.56,
+        "change24h_updated_at_ms": 1796925630623,
+        "volume_change24h": 171.85
       },
       "PF_TRBUSD": {
         "market_type": "FUTURES",
@@ -28270,8 +28384,9 @@
         "change7d": -9.48,
         "daily_rank": 165,
         "daily_rank_total": 194,
-        "change24h": -0.57,
-        "change24h_updated_at_ms": 1796914838420
+        "change24h": 0.41,
+        "change24h_updated_at_ms": 1796925630697,
+        "volume_change24h": 86.44
       },
       "PF_ZROUSD": {
         "market_type": "FUTURES",
@@ -28283,8 +28398,9 @@
         "change7d": -33.94,
         "daily_rank": 79,
         "daily_rank_total": 194,
-        "change24h": -3.02,
-        "change24h_updated_at_ms": 1796914838424
+        "change24h": 0.96,
+        "change24h_updated_at_ms": 1796925630718,
+        "volume_change24h": -33.57
       },
       "PF_PORTALUSD": {
         "market_type": "FUTURES",
@@ -28292,12 +28408,17 @@
         "adx_1d": 51.58,
         "er_1d": 0.07,
         "daily_score": 29.27,
-        "change1d": 2.27,
-        "change7d": 39.76,
+        "change1d": 2.2740524781341254,
+        "change7d": 39.7609561752988,
         "daily_rank": 107,
         "daily_rank_total": 194,
-        "change24h": 0.0,
-        "change24h_updated_at_ms": 1796914838430
+        "change24h": 3.7,
+        "change24h_updated_at_ms": 1796925630737,
+        "volume_change24h": -35.69,
+        "movers_rank": 7,
+        "movers_side": "TOP_GAINER",
+        "change1h": 3.4659090909090917,
+        "daily_direction": "BUY"
       },
       "PF_HBARUSD": {
         "market_type": "FUTURES",
@@ -28309,8 +28430,9 @@
         "change7d": -2.12,
         "daily_rank": 119,
         "daily_rank_total": 194,
-        "change24h": -1.45,
-        "change24h_updated_at_ms": 1796914838498
+        "change24h": -1.54,
+        "change24h_updated_at_ms": 1796925630784,
+        "volume_change24h": -4.11
       },
       "PF_TAOUSD": {
         "market_type": "FUTURES",
@@ -28322,8 +28444,9 @@
         "change7d": -17.25,
         "daily_rank": 28,
         "daily_rank_total": 194,
-        "change24h": -2.69,
-        "change24h_updated_at_ms": 1796914838529
+        "change24h": -2.26,
+        "change24h_updated_at_ms": 1796925630751,
+        "volume_change24h": -11.46
       },
       "PF_NOTUSD": {
         "market_type": "FUTURES",
@@ -28335,8 +28458,9 @@
         "change7d": -17.37,
         "daily_rank": 82,
         "daily_rank_total": 194,
-        "change24h": -0.5,
-        "change24h_updated_at_ms": 1796914838519
+        "change24h": -1.45,
+        "change24h_updated_at_ms": 1796925630781,
+        "volume_change24h": 301.64
       },
       "PF_MNTUSD": {
         "market_type": "FUTURES",
@@ -28348,12 +28472,13 @@
         "change7d": -32.834252692408725,
         "daily_rank": 47,
         "daily_rank_total": 194,
-        "change24h": -6.34,
-        "change24h_updated_at_ms": 1796914838579,
-        "movers_rank": 7,
+        "change24h": -2.45,
+        "change24h_updated_at_ms": 1796925630807,
+        "movers_rank": 5,
         "movers_side": "TOP_LOSER",
-        "change1h": -1.1613936724068963,
-        "daily_direction": "SELL"
+        "change1h": -1.1750405186385704,
+        "daily_direction": "SELL",
+        "volume_change24h": -72.17
       },
       "PF_RENDERUSD": {
         "market_type": "FUTURES",
@@ -28365,8 +28490,9 @@
         "change7d": -11.01,
         "daily_rank": 103,
         "daily_rank_total": 194,
-        "change24h": -0.83,
-        "change24h_updated_at_ms": 1796914838588
+        "change24h": -0.49,
+        "change24h_updated_at_ms": 1796925630901,
+        "volume_change24h": 198.69
       },
       "PF_ZKUSD": {
         "market_type": "FUTURES",
@@ -28378,8 +28504,9 @@
         "change7d": 0.29,
         "daily_rank": 150,
         "daily_rank_total": 194,
-        "change24h": -1.39,
-        "change24h_updated_at_ms": 1796914838596
+        "change24h": 1.23,
+        "change24h_updated_at_ms": 1796925630890,
+        "volume_change24h": -11.76
       },
       "PF_MOGUSD": {
         "market_type": "FUTURES",
@@ -28391,8 +28518,9 @@
         "change7d": -15.54,
         "daily_rank": 105,
         "daily_rank_total": 194,
-        "change24h": -4.86,
-        "change24h_updated_at_ms": 1796914838608
+        "change24h": -1.27,
+        "change24h_updated_at_ms": 1796925630933,
+        "volume_change24h": -91.37
       },
       "PF_SYNUSD": {
         "market_type": "FUTURES",
@@ -28404,12 +28532,14 @@
         "change7d": -35.92796693564259,
         "daily_rank": 7,
         "daily_rank_total": 194,
-        "change1h": 9.560761346998525,
+        "change1h": -0.5994005994005902,
         "daily_direction": "BUY",
-        "change24h": 15.59,
-        "change24h_updated_at_ms": 1796914838605,
-        "movers_rank": 2,
-        "movers_side": "TOP_GAINER"
+        "change24h": 27.38,
+        "change24h_updated_at_ms": 1796925630925,
+        "movers_rank": 1,
+        "movers_side": "TOP_GAINER",
+        "volume_change24h": 1621.33,
+        "volume_growth_rank": 6
       },
       "PF_POLUSD": {
         "market_type": "FUTURES",
@@ -28421,8 +28551,9 @@
         "change7d": -15.78,
         "daily_rank": 23,
         "daily_rank_total": 194,
-        "change24h": -0.88,
-        "change24h_updated_at_ms": 1796914838672
+        "change24h": -0.31,
+        "change24h_updated_at_ms": 1796925630951,
+        "volume_change24h": -15.78
       },
       "PF_RSRUSD": {
         "market_type": "FUTURES",
@@ -28434,8 +28565,9 @@
         "change7d": -10.8,
         "daily_rank": 91,
         "daily_rank_total": 194,
-        "change24h": -0.24,
-        "change24h_updated_at_ms": 1796914838699
+        "change24h": -0.82,
+        "change24h_updated_at_ms": 1796925630984,
+        "volume_change24h": -85.77
       },
       "PF_EIGENUSD": {
         "market_type": "FUTURES",
@@ -28447,10 +28579,11 @@
         "change7d": -32.91746641074855,
         "daily_rank": 8,
         "daily_rank_total": 194,
-        "change1h": 0.14641288433383526,
+        "change1h": -0.5865102639296182,
         "daily_direction": "BUY",
-        "change24h": 1.18,
-        "change24h_updated_at_ms": 1796914838704
+        "change24h": 1.04,
+        "change24h_updated_at_ms": 1796925630969,
+        "volume_change24h": 118.08
       },
       "PF_NEIROUSD": {
         "market_type": "FUTURES",
@@ -28458,12 +28591,16 @@
         "adx_1d": 30.35,
         "er_1d": 0.308,
         "daily_score": 30.58,
-        "change1d": -0.93,
-        "change7d": -19.67,
+        "change1d": -0.9275507646026582,
+        "change7d": -19.674796747967484,
         "daily_rank": 101,
         "daily_rank_total": 194,
-        "change24h": -1.39,
-        "change24h_updated_at_ms": 1796914838754
+        "change24h": -2.81,
+        "change24h_updated_at_ms": 1796925630998,
+        "volume_change24h": 1937.68,
+        "volume_growth_rank": 3,
+        "change1h": 0.0,
+        "daily_direction": "SELL"
       },
       "PF_CATIUSD": {
         "market_type": "FUTURES",
@@ -28475,12 +28612,13 @@
         "change7d": -3.8978863573977396,
         "daily_rank": 160,
         "daily_rank_total": 194,
-        "change24h": -17.52,
-        "change24h_updated_at_ms": 1796914838770,
-        "movers_rank": 1,
+        "change24h": -12.4,
+        "change24h_updated_at_ms": 1796925631114,
+        "movers_rank": 3,
         "movers_side": "TOP_LOSER",
         "change1h": 0.0,
-        "daily_direction": "BUY"
+        "daily_direction": "BUY",
+        "volume_change24h": -22.31
       },
       "PF_RAYUSD": {
         "market_type": "FUTURES",
@@ -28492,8 +28630,9 @@
         "change7d": -7.98,
         "daily_rank": 146,
         "daily_rank_total": 194,
-        "change24h": -3.39,
-        "change24h_updated_at_ms": 1796914838774
+        "change24h": -1.36,
+        "change24h_updated_at_ms": 1796925631096,
+        "volume_change24h": 0.26
       },
       "PF_ROSEUSD": {
         "market_type": "FUTURES",
@@ -28501,12 +28640,16 @@
         "adx_1d": 45.96,
         "er_1d": 0.282,
         "daily_score": 37.06,
-        "change1d": 2.93,
-        "change7d": -15.41,
+        "change1d": 2.925150559219958,
+        "change7d": -15.413622436954988,
         "daily_rank": 66,
         "daily_rank_total": 194,
-        "change24h": -3.22,
-        "change24h_updated_at_ms": 1796914838784
+        "change24h": -2.48,
+        "change24h_updated_at_ms": 1796925631117,
+        "volume_change24h": 779.38,
+        "volume_growth_rank": 9,
+        "change1h": 0.028636884306987298,
+        "daily_direction": "BUY"
       },
       "PF_GOATUSD": {
         "market_type": "FUTURES",
@@ -28518,8 +28661,9 @@
         "change7d": -12.52,
         "daily_rank": 176,
         "daily_rank_total": 194,
-        "change24h": -2.77,
-        "change24h_updated_at_ms": 1796914838794
+        "change24h": -5.08,
+        "change24h_updated_at_ms": 1796925631170,
+        "volume_change24h": 576.45
       },
       "PF_MOODENGUSD": {
         "market_type": "FUTURES",
@@ -28531,8 +28675,9 @@
         "change7d": -9.31,
         "daily_rank": 170,
         "daily_rank_total": 194,
-        "change24h": -0.83,
-        "change24h_updated_at_ms": 1796914838850
+        "change24h": -1.41,
+        "change24h_updated_at_ms": 1796925631131,
+        "volume_change24h": 264.88
       },
       "PF_KAIAUSD": {
         "market_type": "FUTURES",
@@ -28544,8 +28689,9 @@
         "change7d": -12.04,
         "daily_rank": 98,
         "daily_rank_total": 194,
-        "change24h": -2.53,
-        "change24h_updated_at_ms": 1796914838907
+        "change24h": -2.33,
+        "change24h_updated_at_ms": 1796925631161,
+        "volume_change24h": -8.22
       },
       "PF_GRASSUSD": {
         "market_type": "FUTURES",
@@ -28553,12 +28699,17 @@
         "adx_1d": 28.11,
         "er_1d": 0.38,
         "daily_score": 33.04,
-        "change1d": 0.32,
-        "change7d": -21.49,
+        "change1d": 0.3197158081705176,
+        "change7d": -21.490130664442596,
         "daily_rank": 94,
         "daily_rank_total": 194,
-        "change24h": 1.23,
-        "change24h_updated_at_ms": 1796914838883
+        "change24h": 7.29,
+        "change24h_updated_at_ms": 1796925631215,
+        "volume_change24h": 17.12,
+        "movers_rank": 9,
+        "movers_side": "TOP_GAINER",
+        "change1h": 0.8825526137135276,
+        "daily_direction": "BUY"
       },
       "PF_CAKEUSD": {
         "market_type": "FUTURES",
@@ -28570,8 +28721,9 @@
         "change7d": -10.89,
         "daily_rank": 71,
         "daily_rank_total": 194,
-        "change24h": -1.55,
-        "change24h_updated_at_ms": 1796914838936
+        "change24h": -1.88,
+        "change24h_updated_at_ms": 1796925631201,
+        "volume_change24h": 28.12
       },
       "PF_MORPHOUSD": {
         "market_type": "FUTURES",
@@ -28579,12 +28731,17 @@
         "adx_1d": 41.42,
         "er_1d": 0.37,
         "daily_score": 39.21,
-        "change1d": 2.63,
-        "change7d": -16.63,
+        "change1d": 2.6311580294305914,
+        "change7d": -16.630936139803797,
         "daily_rank": 54,
         "daily_rank_total": 194,
-        "change24h": 2.34,
-        "change24h_updated_at_ms": 1796914838942
+        "change24h": 3.9,
+        "change24h_updated_at_ms": 1796925631311,
+        "volume_change24h": 199.52,
+        "movers_rank": 10,
+        "movers_side": "TOP_GAINER",
+        "change1h": 0.8173966687230028,
+        "daily_direction": "BUY"
       },
       "PF_ZENUSD": {
         "market_type": "FUTURES",
@@ -28596,8 +28753,9 @@
         "change7d": -10.56,
         "daily_rank": 64,
         "daily_rank_total": 194,
-        "change24h": -3.56,
-        "change24h_updated_at_ms": 1796914838946
+        "change24h": -0.7,
+        "change24h_updated_at_ms": 1796925631285,
+        "volume_change24h": 58.71
       },
       "PF_CSPRUSD": {
         "market_type": "FUTURES",
@@ -28605,12 +28763,17 @@
         "adx_1d": 7.62,
         "er_1d": 0.136,
         "daily_score": 10.61,
-        "change1d": -2.61,
-        "change7d": -9.73,
+        "change1d": -2.609802673456396,
+        "change7d": -9.734513274336287,
         "daily_rank": 193,
         "daily_rank_total": 194,
-        "change24h": -4.89,
-        "change24h_updated_at_ms": 1796914838955
+        "change24h": -6.14,
+        "change24h_updated_at_ms": 1796925631317,
+        "volume_change24h": -49.92,
+        "movers_rank": 10,
+        "movers_side": "TOP_LOSER",
+        "change1h": -0.9352037408149716,
+        "daily_direction": "SELL"
       },
       "PF_IOTXUSD": {
         "market_type": "FUTURES",
@@ -28622,12 +28785,13 @@
         "change7d": 80.35010940919034,
         "daily_rank": 32,
         "daily_rank_total": 194,
-        "change24h": -15.31,
-        "change24h_updated_at_ms": 1796914839152,
-        "movers_rank": 2,
+        "change24h": -4.27,
+        "change24h_updated_at_ms": 1796925631328,
+        "movers_rank": 4,
         "movers_side": "TOP_LOSER",
-        "change1h": -0.8611691022964552,
-        "daily_direction": "BUY"
+        "change1h": -0.3948407475651394,
+        "daily_direction": "BUY",
+        "volume_change24h": -50.52
       },
       "PF_SPXUSD": {
         "market_type": "FUTURES",
@@ -28639,8 +28803,9 @@
         "change7d": -4.2,
         "daily_rank": 156,
         "daily_rank_total": 194,
-        "change24h": -2.93,
-        "change24h_updated_at_ms": 1796914839028
+        "change24h": -1.71,
+        "change24h_updated_at_ms": 1796925631361,
+        "volume_change24h": 2.62
       },
       "PF_CROUSD": {
         "market_type": "FUTURES",
@@ -28652,8 +28817,9 @@
         "change7d": -1.46,
         "daily_rank": 59,
         "daily_rank_total": 194,
-        "change24h": 2.88,
-        "change24h_updated_at_ms": 1796914839054
+        "change24h": -3.2,
+        "change24h_updated_at_ms": 1796925631357,
+        "volume_change24h": 92.79
       },
       "PF_PENGUUSD": {
         "market_type": "FUTURES",
@@ -28665,10 +28831,11 @@
         "change7d": -23.529411764705877,
         "daily_rank": 13,
         "daily_rank_total": 194,
-        "change1h": -0.2680965147453196,
+        "change1h": 0.7871631849833527,
         "daily_direction": "SELL",
-        "change24h": -1.59,
-        "change24h_updated_at_ms": 1796914839090
+        "change24h": 1.71,
+        "change24h_updated_at_ms": 1796925631402,
+        "volume_change24h": 6.62
       },
       "PF_CHILLGUYUSD": {
         "market_type": "FUTURES",
@@ -28680,12 +28847,13 @@
         "change7d": -10.798722044728438,
         "daily_rank": 182,
         "daily_rank_total": 194,
-        "change24h": 6.13,
-        "change24h_updated_at_ms": 1796914839109,
-        "movers_rank": 9,
+        "change24h": 5.18,
+        "change24h_updated_at_ms": 1796925631408,
+        "movers_rank": 10,
         "movers_side": "TOP_GAINER",
-        "change1h": 0.0,
-        "daily_direction": "SELL"
+        "change1h": -0.15027322404370658,
+        "daily_direction": "SELL",
+        "volume_change24h": 149.23
       },
       "PF_TRUMPUSD": {
         "market_type": "FUTURES",
@@ -28697,8 +28865,9 @@
         "change7d": -0.65,
         "daily_rank": 135,
         "daily_rank_total": 194,
-        "change24h": -1.44,
-        "change24h_updated_at_ms": 1796914839118
+        "change24h": 0.67,
+        "change24h_updated_at_ms": 1796925631471,
+        "volume_change24h": 323.37
       },
       "PF_MELANIAUSD": {
         "market_type": "FUTURES",
@@ -28710,8 +28879,9 @@
         "change7d": -5.15,
         "daily_rank": 189,
         "daily_rank_total": 194,
-        "change24h": 1.14,
-        "change24h_updated_at_ms": 1796914839127
+        "change24h": -0.94,
+        "change24h_updated_at_ms": 1796925631518,
+        "volume_change24h": -18.31
       },
       "PF_FARTCOINUSD": {
         "market_type": "FUTURES",
@@ -28723,10 +28893,13 @@
         "change7d": -29.91556091676719,
         "daily_rank": 20,
         "daily_rank_total": 194,
-        "change1h": -0.5119453924914752,
+        "change1h": 0.0,
         "daily_direction": "SELL",
-        "change24h": 1.04,
-        "change24h_updated_at_ms": 1796914839129
+        "change24h": 3.94,
+        "change24h_updated_at_ms": 1796925631523,
+        "volume_change24h": 123.55,
+        "movers_rank": 9,
+        "movers_side": "TOP_GAINER"
       },
       "PF_VIRTUALUSD": {
         "market_type": "FUTURES",
@@ -28738,10 +28911,11 @@
         "change7d": -23.43308865047996,
         "daily_rank": 10,
         "daily_rank_total": 194,
-        "change1h": -0.4106009705113989,
+        "change1h": -1.1194029850746245,
         "daily_direction": "SELL",
-        "change24h": -2.45,
-        "change24h_updated_at_ms": 1796914839205
+        "change24h": -0.67,
+        "change24h_updated_at_ms": 1796925631527,
+        "volume_change24h": 20.16
       },
       "PF_HYPEUSD": {
         "market_type": "FUTURES",
@@ -28753,8 +28927,9 @@
         "change7d": 0.24,
         "daily_rank": 180,
         "daily_rank_total": 194,
-        "change24h": -1.05,
-        "change24h_updated_at_ms": 1796914839230
+        "change24h": -2.83,
+        "change24h_updated_at_ms": 1796925631540,
+        "volume_change24h": -1.37
       },
       "PF_ARCUSD": {
         "market_type": "FUTURES",
@@ -28766,12 +28941,13 @@
         "change7d": 12.394149345650508,
         "daily_rank": 161,
         "daily_rank_total": 194,
-        "change24h": -6.4,
-        "change24h_updated_at_ms": 1796914839318,
-        "movers_rank": 6,
+        "change24h": -6.35,
+        "change24h_updated_at_ms": 1796925631544,
+        "movers_rank": 9,
         "movers_side": "TOP_LOSER",
-        "change1h": -1.1798355380765013,
-        "daily_direction": "SELL"
+        "change1h": 0.14754703061601315,
+        "daily_direction": "SELL",
+        "volume_change24h": 26.92
       },
       "PF_BIOUSD": {
         "market_type": "FUTURES",
@@ -28779,12 +28955,16 @@
         "adx_1d": 38.85,
         "er_1d": 0.293,
         "daily_score": 34.07,
-        "change1d": 1.83,
-        "change7d": -12.29,
+        "change1d": 1.834130781499188,
+        "change7d": -12.293956043956044,
         "daily_rank": 81,
         "daily_rank_total": 194,
-        "change24h": -0.16,
-        "change24h_updated_at_ms": 1796914839287
+        "change24h": -3.35,
+        "change24h_updated_at_ms": 1796925631595,
+        "volume_change24h": 10666.5,
+        "volume_growth_rank": 1,
+        "change1h": 0.0,
+        "daily_direction": "BUY"
       },
       "PF_COOKIEUSD": {
         "market_type": "FUTURES",
@@ -28796,8 +28976,9 @@
         "change7d": -20.19,
         "daily_rank": 108,
         "daily_rank_total": 194,
-        "change24h": -1.04,
-        "change24h_updated_at_ms": 1796914839295
+        "change24h": -2.56,
+        "change24h_updated_at_ms": 1796925631590,
+        "volume_change24h": 476.07
       },
       "PF_DEXEUSD": {
         "market_type": "FUTURES",
@@ -28809,8 +28990,9 @@
         "change7d": -20.97,
         "daily_rank": 80,
         "daily_rank_total": 194,
-        "change24h": -2.07,
-        "change24h_updated_at_ms": 1796914839301
+        "change24h": 0.22,
+        "change24h_updated_at_ms": 1796925631661,
+        "volume_change24h": -34.0
       },
       "PF_KAITOUSD": {
         "market_type": "FUTURES",
@@ -28822,8 +29004,9 @@
         "change7d": -25.44,
         "daily_rank": 39,
         "daily_rank_total": 194,
-        "change24h": -1.12,
-        "change24h_updated_at_ms": 1796914839307
+        "change24h": 1.68,
+        "change24h_updated_at_ms": 1796925631698,
+        "volume_change24h": 227.39
       },
       "PF_GPSUSD": {
         "market_type": "FUTURES",
@@ -28835,8 +29018,9 @@
         "change7d": -20.74,
         "daily_rank": 42,
         "daily_rank_total": 194,
-        "change24h": -5.63,
-        "change24h_updated_at_ms": 1796914839329
+        "change24h": -2.74,
+        "change24h_updated_at_ms": 1796925631719,
+        "volume_change24h": 103.07
       },
       "PF_EURUSD": {
         "market_type": "FUTURES",
@@ -28849,7 +29033,8 @@
         "daily_rank": 121,
         "daily_rank_total": 194,
         "change24h": -0.0,
-        "change24h_updated_at_ms": 1796914839393
+        "change24h_updated_at_ms": 1796925631729,
+        "volume_change24h": null
       },
       "PF_GBPUSD": {
         "market_type": "FUTURES",
@@ -28861,12 +29046,13 @@
         "change7d": -8.18802122820318,
         "daily_rank": 46,
         "daily_rank_total": 194,
-        "change24h": 7.44,
-        "change24h_updated_at_ms": 1796914839432,
-        "movers_rank": 5,
+        "change24h": 7.35,
+        "change24h_updated_at_ms": 1796925631722,
+        "movers_rank": 8,
         "movers_side": "TOP_GAINER",
         "change1h": 0.0,
-        "daily_direction": null
+        "daily_direction": null,
+        "volume_change24h": -89.36
       },
       "PF_CHFUSD": {
         "market_type": "FUTURES",
@@ -28879,11 +29065,12 @@
         "daily_rank": 143,
         "daily_rank_total": 194,
         "change24h": 9.61,
-        "change24h_updated_at_ms": 1796914839498,
+        "change24h_updated_at_ms": 1796925631736,
         "movers_rank": 3,
         "movers_side": "TOP_GAINER",
         "change1h": 0.0,
-        "daily_direction": null
+        "daily_direction": null,
+        "volume_change24h": -74.63
       },
       "PF_SYRUPUSD": {
         "market_type": "FUTURES",
@@ -28895,8 +29082,9 @@
         "change7d": 4.35,
         "daily_rank": 72,
         "daily_rank_total": 194,
-        "change24h": -2.47,
-        "change24h_updated_at_ms": 1796914839474
+        "change24h": -0.8,
+        "change24h_updated_at_ms": 1796925631787,
+        "volume_change24h": 179.02
       },
       "PF_MUBARAKUSD": {
         "market_type": "FUTURES",
@@ -28908,8 +29096,9 @@
         "change7d": 11.65,
         "daily_rank": 132,
         "daily_rank_total": 194,
-        "change24h": -4.12,
-        "change24h_updated_at_ms": 1796914839477
+        "change24h": -3.61,
+        "change24h_updated_at_ms": 1796925631783,
+        "volume_change24h": 37.3
       },
       "PF_SPKUSD": {
         "market_type": "FUTURES",
@@ -28917,12 +29106,16 @@
         "adx_1d": 14.97,
         "er_1d": 0.084,
         "daily_score": 11.66,
-        "change1d": 3.58,
-        "change7d": -9.67,
+        "change1d": 3.583617747440271,
+        "change7d": -9.672619047619058,
         "daily_rank": 190,
         "daily_rank_total": 194,
-        "change24h": -2.28,
-        "change24h_updated_at_ms": 1796914839484
+        "change24h": -3.57,
+        "change24h_updated_at_ms": 1796925631840,
+        "volume_change24h": 105.09,
+        "volume_growth_rank": 10,
+        "change1h": 0.0,
+        "daily_direction": "BUY"
       },
       "PF_PUMPUSD": {
         "market_type": "FUTURES",
@@ -28934,8 +29127,9 @@
         "change7d": -11.27,
         "daily_rank": 169,
         "daily_rank_total": 194,
-        "change24h": -1.06,
-        "change24h_updated_at_ms": 1796914839491
+        "change24h": -1.05,
+        "change24h_updated_at_ms": 1796925631871,
+        "volume_change24h": -37.3
       },
       "PF_WLFIUSD": {
         "market_type": "FUTURES",
@@ -28947,10 +29141,13 @@
         "change7d": -40.52388289676425,
         "daily_rank": 1,
         "daily_rank_total": 194,
-        "change1h": 0.8356545961002881,
+        "change1h": -0.2797202797202858,
         "daily_direction": "BUY",
-        "change24h": -3.08,
-        "change24h_updated_at_ms": 1796914839537
+        "change24h": -8.0,
+        "change24h_updated_at_ms": 1796925631926,
+        "volume_change24h": -33.2,
+        "movers_rank": 4,
+        "movers_side": "TOP_LOSER"
       },
       "PF_XAUTUSD": {
         "market_type": "FUTURES",
@@ -28962,10 +29159,11 @@
         "change7d": 4.716539552300447,
         "daily_rank": 89,
         "daily_rank_total": 194,
-        "change1h": -0.42427938797697795,
+        "change1h": -0.1747640685075158,
         "daily_direction": "SELL",
-        "change24h": -0.5,
-        "change24h_updated_at_ms": 1796914839565
+        "change24h": -1.4,
+        "change24h_updated_at_ms": 1796925631930,
+        "volume_change24h": 216.13
       },
       "PF_SOONUSD": {
         "market_type": "FUTURES",
@@ -28977,8 +29175,9 @@
         "change7d": -13.85,
         "daily_rank": 174,
         "daily_rank_total": 194,
-        "change24h": -2.55,
-        "change24h_updated_at_ms": 1796914839645
+        "change24h": 0.0,
+        "change24h_updated_at_ms": 1796925631953,
+        "volume_change24h": -87.92
       },
       "PF_ASTERUSD": {
         "market_type": "FUTURES",
@@ -28990,8 +29189,9 @@
         "change7d": -14.97,
         "daily_rank": 48,
         "daily_rank_total": 194,
-        "change24h": 1.24,
-        "change24h_updated_at_ms": 1796914839700
+        "change24h": -0.25,
+        "change24h_updated_at_ms": 1796925631922,
+        "volume_change24h": 6.74
       },
       "PF_XPLUSD": {
         "market_type": "FUTURES",
@@ -29003,10 +29203,11 @@
         "change7d": -45.6708526107072,
         "daily_rank": 6,
         "daily_rank_total": 194,
-        "change1h": -0.16757436112274648,
+        "change1h": 2.262057191634659,
         "daily_direction": "BUY",
-        "change24h": -4.1,
-        "change24h_updated_at_ms": 1796914839665
+        "change24h": -0.5,
+        "change24h_updated_at_ms": 1796925631977,
+        "volume_change24h": -27.13
       },
       "PF_OPENUSD": {
         "market_type": "FUTURES",
@@ -29018,8 +29219,9 @@
         "change7d": -11.94,
         "daily_rank": 77,
         "daily_rank_total": 194,
-        "change24h": -1.36,
-        "change24h_updated_at_ms": 1796914839686
+        "change24h": -0.46,
+        "change24h_updated_at_ms": 1796925631966,
+        "volume_change24h": -2.11
       },
       "PF_RIVERUSD": {
         "market_type": "FUTURES",
@@ -29031,8 +29233,9 @@
         "change7d": -25.61,
         "daily_rank": 137,
         "daily_rank_total": 194,
-        "change24h": -2.69,
-        "change24h_updated_at_ms": 1796914839684
+        "change24h": 3.11,
+        "change24h_updated_at_ms": 1796925632029,
+        "volume_change24h": -38.37
       },
       "PF_NIGHTUSD": {
         "market_type": "FUTURES",
@@ -29044,8 +29247,9 @@
         "change7d": -5.13,
         "daily_rank": 184,
         "daily_rank_total": 194,
-        "change24h": -3.38,
-        "change24h_updated_at_ms": 1796914839671
+        "change24h": -2.17,
+        "change24h_updated_at_ms": 1796925632049,
+        "volume_change24h": 4.27
       },
       "PF_GLDXUSD": {
         "market_type": "FUTURES",
@@ -29057,8 +29261,9 @@
         "change7d": 4.9,
         "daily_rank": 34,
         "daily_rank_total": 194,
-        "change24h": 0.2,
-        "change24h_updated_at_ms": 1796914839722
+        "change24h": -1.9,
+        "change24h_updated_at_ms": 1796925632106,
+        "volume_change24h": 127.84
       },
       "PF_QQQXUSD": {
         "market_type": "FUTURES",
@@ -29070,8 +29275,9 @@
         "change7d": -0.67,
         "daily_rank": 175,
         "daily_rank_total": 194,
-        "change24h": 0.54,
-        "change24h_updated_at_ms": 1796914839749
+        "change24h": -1.97,
+        "change24h_updated_at_ms": 1796925632269,
+        "volume_change24h": 316.82
       },
       "PF_SPYXUSD": {
         "market_type": "FUTURES",
@@ -29083,8 +29289,9 @@
         "change7d": -1.13,
         "daily_rank": 183,
         "daily_rank_total": 194,
-        "change24h": -0.8,
-        "change24h_updated_at_ms": 1796914839867
+        "change24h": -2.12,
+        "change24h_updated_at_ms": 1796925632113,
+        "volume_change24h": 201.9
       },
       "PF_MONUSD": {
         "market_type": "FUTURES",
@@ -29096,10 +29303,11 @@
         "change7d": -18.121546961325976,
         "daily_rank": 3,
         "daily_rank_total": 194,
-        "change1h": -0.9615384615384581,
+        "change1h": -0.9859154929577563,
         "daily_direction": "SELL",
-        "change24h": -2.57,
-        "change24h_updated_at_ms": 1796914839853
+        "change24h": -2.09,
+        "change24h_updated_at_ms": 1796925632288,
+        "volume_change24h": -20.2
       },
       "PF_ZIGUSD": {
         "market_type": "FUTURES",
@@ -29111,8 +29319,9 @@
         "change7d": 3.25,
         "daily_rank": 192,
         "daily_rank_total": 194,
-        "change24h": -1.54,
-        "change24h_updated_at_ms": 1796914839849
+        "change24h": -2.04,
+        "change24h_updated_at_ms": 1796925632275,
+        "volume_change24h": -83.84
       },
       "PF_TSLAXUSD": {
         "market_type": "FUTURES",
@@ -29124,8 +29333,9 @@
         "change7d": -16.3,
         "daily_rank": 158,
         "daily_rank_total": 194,
-        "change24h": 0.49,
-        "change24h_updated_at_ms": 1796914839861
+        "change24h": -1.57,
+        "change24h_updated_at_ms": 1796925632278,
+        "volume_change24h": 17.07
       },
       "PF_NVDAXUSD": {
         "market_type": "FUTURES",
@@ -29137,8 +29347,9 @@
         "change7d": -8.74,
         "daily_rank": 131,
         "daily_rank_total": 194,
-        "change24h": -0.24,
-        "change24h_updated_at_ms": 1796914839865
+        "change24h": -4.61,
+        "change24h_updated_at_ms": 1796925632288,
+        "volume_change24h": -8.37
       },
       "PF_MSTRXUSD": {
         "market_type": "FUTURES",
@@ -29146,12 +29357,17 @@
         "adx_1d": 44.32,
         "er_1d": 0.225,
         "daily_score": 33.43,
-        "change1d": 11.15,
-        "change7d": -14.27,
+        "change1d": 11.15475255302436,
+        "change7d": -14.273597479704348,
         "daily_rank": 88,
         "daily_rank_total": 194,
-        "change24h": -3.73,
-        "change24h_updated_at_ms": 1796914839876
+        "change24h": -7.55,
+        "change24h_updated_at_ms": 1796925632288,
+        "volume_change24h": -1.78,
+        "movers_rank": 5,
+        "movers_side": "TOP_LOSER",
+        "change1h": -1.2007389162561388,
+        "daily_direction": "BUY"
       },
       "PF_HOODXUSD": {
         "market_type": "FUTURES",
@@ -29163,8 +29379,9 @@
         "change7d": 0.51,
         "daily_rank": 115,
         "daily_rank_total": 194,
-        "change24h": 2.27,
-        "change24h_updated_at_ms": 1796914839903
+        "change24h": -1.33,
+        "change24h_updated_at_ms": 1796925632297,
+        "volume_change24h": 17.42
       },
       "PF_GOOGLXUSD": {
         "market_type": "FUTURES",
@@ -29176,8 +29393,9 @@
         "change7d": -1.74,
         "daily_rank": 173,
         "daily_rank_total": 194,
-        "change24h": -1.44,
-        "change24h_updated_at_ms": 1796914839921
+        "change24h": -2.66,
+        "change24h_updated_at_ms": 1796925632294,
+        "volume_change24h": -49.06
       },
       "PF_CRCLXUSD": {
         "market_type": "FUTURES",
@@ -29185,12 +29403,17 @@
         "adx_1d": 36.15,
         "er_1d": 0.055,
         "daily_score": 20.83,
-        "change1d": 7.99,
-        "change7d": 0.91,
+        "change1d": 7.987012987012987,
+        "change7d": 0.9101941747572839,
         "daily_rank": 155,
         "daily_rank_total": 194,
-        "change24h": -5.27,
-        "change24h_updated_at_ms": 1796914840055
+        "change24h": -4.59,
+        "change24h_updated_at_ms": 1796925632472,
+        "volume_change24h": 37.25,
+        "movers_rank": 9,
+        "movers_side": "TOP_LOSER",
+        "change1h": -3.906572964034727,
+        "daily_direction": "BUY"
       },
       "PF_AAPLXUSD": {
         "market_type": "FUTURES",
@@ -29202,8 +29425,9 @@
         "change7d": -0.35,
         "daily_rank": 167,
         "daily_rank_total": 194,
-        "change24h": -0.42,
-        "change24h_updated_at_ms": 1796914840028
+        "change24h": -2.13,
+        "change24h_updated_at_ms": 1796925632479,
+        "volume_change24h": 61.69
       },
       "PF_CFGUSD": {
         "market_type": "FUTURES",
@@ -29215,8 +29439,9 @@
         "change7d": -3.04,
         "daily_rank": 147,
         "daily_rank_total": 194,
-        "change24h": -3.85,
-        "change24h_updated_at_ms": 1796914840041
+        "change24h": -1.98,
+        "change24h_updated_at_ms": 1796925632467,
+        "volume_change24h": -61.05
       },
       "PF_OPNUSD": {
         "market_type": "FUTURES",
@@ -29228,8 +29453,9 @@
         "change7d": -17.37,
         "daily_rank": 123,
         "daily_rank_total": 194,
-        "change24h": -1.62,
-        "change24h_updated_at_ms": 1796914840047
+        "change24h": -0.77,
+        "change24h_updated_at_ms": 1796925632463,
+        "volume_change24h": -41.77
       },
       "FF_ETHUSD_261225": {
         "market_type": "FUTURES",
@@ -29241,8 +29467,9 @@
         "change7d": -9.94,
         "daily_rank": 45,
         "daily_rank_total": 194,
-        "change24h": -0.38,
-        "change24h_updated_at_ms": 1796914840043
+        "change24h": -1.26,
+        "change24h_updated_at_ms": 1796925632482,
+        "volume_change24h": -15.36
       },
       "FF_XBTUSD_261225": {
         "market_type": "FUTURES",
@@ -29256,8 +29483,11 @@
         "daily_rank_total": 194,
         "change1h": 0.0,
         "daily_direction": "BUY",
-        "change24h": -3.83,
-        "change24h_updated_at_ms": 1796914840067
+        "change24h": -7.3,
+        "change24h_updated_at_ms": 1796925632733,
+        "volume_change24h": 310.49,
+        "movers_rank": 6,
+        "movers_side": "TOP_LOSER"
       },
       "PF_WTIOILUSD": {
         "market_type": "FUTURES",
@@ -29269,8 +29499,9 @@
         "change7d": -6.11,
         "daily_rank": 153,
         "daily_rank_total": 194,
-        "change24h": -0.56,
-        "change24h_updated_at_ms": 1796914840084
+        "change24h": -0.26,
+        "change24h_updated_at_ms": 1796925632475,
+        "volume_change24h": 4.4
       },
       "PF_SPCXXUSD": {
         "market_type": "FUTURES",
@@ -29282,8 +29513,9 @@
         "change7d": 0.35,
         "daily_rank": 166,
         "daily_rank_total": 194,
-        "change24h": 5.89,
-        "change24h_updated_at_ms": 1796914840102
+        "change24h": 1.8,
+        "change24h_updated_at_ms": 1796925632524,
+        "volume_change24h": -11.98
       },
       "PF_OPENAIXUSD": {
         "market_type": "FUTURES",
@@ -29295,8 +29527,9 @@
         "change7d": 0.64,
         "daily_rank": 181,
         "daily_rank_total": 194,
-        "change24h": 1.52,
-        "change24h_updated_at_ms": 1796914840213
+        "change24h": 1.27,
+        "change24h_updated_at_ms": 1796925632677,
+        "volume_change24h": -98.85
       },
       "PF_XAGUSD": {
         "market_type": "FUTURES",
@@ -29308,8 +29541,9 @@
         "change7d": 5.71,
         "daily_rank": 85,
         "daily_rank_total": 194,
-        "change24h": -2.33,
-        "change24h_updated_at_ms": 1796914840240
+        "change24h": -3.53,
+        "change24h_updated_at_ms": 1796925632665,
+        "volume_change24h": 124.71
       },
       "PF_AMZNXUSD": {
         "market_type": "FUTURES",
@@ -29321,8 +29555,9 @@
         "change7d": -1.12,
         "daily_rank": 145,
         "daily_rank_total": 194,
-        "change24h": -0.78,
-        "change24h_updated_at_ms": 1796914840234
+        "change24h": -2.95,
+        "change24h_updated_at_ms": 1796925632648,
+        "volume_change24h": -23.31
       },
       "PF_COINXUSD": {
         "market_type": "FUTURES",
@@ -29330,12 +29565,17 @@
         "adx_1d": 46.17,
         "er_1d": 0.055,
         "daily_score": 25.85,
-        "change1d": 11.44,
-        "change7d": 1.98,
+        "change1d": 11.438209138301136,
+        "change7d": 1.9831618334892331,
         "daily_rank": 120,
         "daily_rank_total": 194,
-        "change24h": -4.07,
-        "change24h_updated_at_ms": 1796914840240
+        "change24h": -6.94,
+        "change24h_updated_at_ms": 1796925632673,
+        "volume_change24h": 82.18,
+        "movers_rank": 8,
+        "movers_side": "TOP_LOSER",
+        "change1h": -1.3368983957219305,
+        "daily_direction": "BUY"
       },
       "PF_METAXUSD": {
         "market_type": "FUTURES",
@@ -29347,8 +29587,9 @@
         "change7d": 2.0,
         "daily_rank": 114,
         "daily_rank_total": 194,
-        "change24h": 1.27,
-        "change24h_updated_at_ms": 1796914840245
+        "change24h": -0.16,
+        "change24h_updated_at_ms": 1796925632684,
+        "volume_change24h": 4.25
       },
       "PF_XAUUSD": {
         "market_type": "FUTURES",
@@ -29360,8 +29601,9 @@
         "change7d": 5.06,
         "daily_rank": 95,
         "daily_rank_total": 194,
-        "change24h": -0.76,
-        "change24h_updated_at_ms": 1796914840243
+        "change24h": -1.6,
+        "change24h_updated_at_ms": 1796925632692,
+        "volume_change24h": 219.06
       },
       "PF_NATGASUSD": {
         "market_type": "FUTURES",
@@ -29373,8 +29615,9 @@
         "change7d": -2.82,
         "daily_rank": 113,
         "daily_rank_total": 194,
-        "change24h": 1.33,
-        "change24h_updated_at_ms": 1796914840264
+        "change24h": 2.19,
+        "change24h_updated_at_ms": 1796925632713,
+        "volume_change24h": -46.74
       },
       "PF_XCUUSD": {
         "market_type": "FUTURES",
@@ -29386,8 +29629,9 @@
         "change7d": 0.79,
         "daily_rank": 157,
         "daily_rank_total": 194,
-        "change24h": -0.87,
-        "change24h_updated_at_ms": 1796914840306
+        "change24h": -1.51,
+        "change24h_updated_at_ms": 1796925632850,
+        "volume_change24h": -2.65
       },
       "PF_BRENTOILUSD": {
         "market_type": "FUTURES",
@@ -29399,8 +29643,9 @@
         "change7d": -6.92,
         "daily_rank": 151,
         "daily_rank_total": 194,
-        "change24h": -1.17,
-        "change24h_updated_at_ms": 1796914840398
+        "change24h": -0.63,
+        "change24h_updated_at_ms": 1796925632876,
+        "volume_change24h": 349.58
       },
       "PF_US100USD": {
         "market_type": "FUTURES",
@@ -29412,8 +29657,9 @@
         "change7d": -1.01,
         "daily_rank": 149,
         "daily_rank_total": 194,
-        "change24h": 0.33,
-        "change24h_updated_at_ms": 1796914840405
+        "change24h": -1.74,
+        "change24h_updated_at_ms": 1796925632879,
+        "volume_change24h": 260.23
       },
       "FF_SOLUSD_261225": {
         "market_type": "FUTURES",
@@ -29421,12 +29667,17 @@
         "adx_1d": 35.46,
         "er_1d": 0.228,
         "daily_score": 29.11,
-        "change1d": 6.75,
-        "change7d": -10.67,
+        "change1d": 6.746906255297502,
+        "change7d": -10.668179883671435,
         "daily_rank": 84,
         "daily_rank_total": 194,
-        "change24h": -0.62,
-        "change24h_updated_at_ms": 1796914840411
+        "change24h": -7.09,
+        "change24h_updated_at_ms": 1796925632888,
+        "volume_change24h": 414.25,
+        "movers_rank": 7,
+        "movers_side": "TOP_LOSER",
+        "change1h": 0.0,
+        "daily_direction": "SELL"
       },
       "PF_NBISUSD": {
         "market_type": "FUTURES",
@@ -29438,8 +29689,9 @@
         "change7d": 2.6,
         "daily_rank": 152,
         "daily_rank_total": 194,
-        "change24h": 3.03,
-        "change24h_updated_at_ms": 1796914840477
+        "change24h": -4.14,
+        "change24h_updated_at_ms": 1796925632884,
+        "volume_change24h": 134.18
       },
       "PF_SKHYUSD": {
         "market_type": "FUTURES",
@@ -29451,8 +29703,9 @@
         "change7d": 3.42,
         "daily_rank": 116,
         "daily_rank_total": 194,
-        "change24h": 0.07,
-        "change24h_updated_at_ms": 1796914840473
+        "change24h": -2.82,
+        "change24h_updated_at_ms": 1796925632891,
+        "volume_change24h": -28.76
       },
       "PF_SAMSUNGUSD": {
         "market_type": "FUTURES",
@@ -29464,8 +29717,9 @@
         "change7d": -1.92,
         "daily_rank": 162,
         "daily_rank_total": 194,
-        "change24h": 0.27,
-        "change24h_updated_at_ms": 1796914840416
+        "change24h": -2.6,
+        "change24h_updated_at_ms": 1796925632919,
+        "volume_change24h": 5.51
       },
       "PF_SNDKUSD": {
         "market_type": "FUTURES",
@@ -29477,8 +29731,9 @@
         "change7d": 8.33,
         "daily_rank": 38,
         "daily_rank_total": 194,
-        "change24h": 3.91,
-        "change24h_updated_at_ms": 1796914840479
+        "change24h": -3.92,
+        "change24h_updated_at_ms": 1796925632929,
+        "volume_change24h": 6.14
       },
       "PF_SOXLUSD": {
         "market_type": "FUTURES",
@@ -29490,12 +29745,13 @@
         "change7d": -6.329113924050622,
         "daily_rank": 185,
         "daily_rank_total": 194,
-        "change24h": 6.23,
-        "change24h_updated_at_ms": 1796914840493,
+        "change24h": -5.86,
+        "change24h_updated_at_ms": 1796925633044,
         "movers_rank": 8,
-        "movers_side": "TOP_GAINER",
-        "change1h": 7.032389845345777,
-        "daily_direction": "SELL"
+        "movers_side": "TOP_LOSER",
+        "change1h": -11.341330425299878,
+        "daily_direction": "SELL",
+        "volume_change24h": 37.56
       },
       "PF_SOXSUSD": {
         "market_type": "FUTURES",
@@ -29503,12 +29759,17 @@
         "adx_1d": 18.97,
         "er_1d": 0.252,
         "daily_score": 22.1,
-        "change1d": -16.27,
-        "change7d": -1.67,
+        "change1d": -16.271000730460184,
+        "change7d": -1.6727428693973811,
         "daily_rank": 144,
         "daily_rank_total": 194,
-        "change24h": -5.45,
-        "change24h_updated_at_ms": 1796914840592
+        "change24h": 3.94,
+        "change24h_updated_at_ms": 1796925633060,
+        "volume_change24h": 60.69,
+        "movers_rank": 7,
+        "movers_side": "TOP_GAINER",
+        "change1h": 10.983884648006793,
+        "daily_direction": "BUY"
       },
       "FF_ETHUSD_270326": {
         "market_type": "FUTURES",
@@ -29520,12 +29781,13 @@
         "change7d": -10.773529936381475,
         "daily_rank": 45,
         "daily_rank_total": 194,
-        "change24h": -8.55,
-        "change24h_updated_at_ms": 1796914840582,
+        "change24h": -5.79,
+        "change24h_updated_at_ms": 1796925633066,
         "movers_rank": 4,
         "movers_side": "TOP_LOSER",
         "change1h": 0.0,
-        "daily_direction": "BUY"
+        "daily_direction": "BUY",
+        "volume_change24h": -25.1
       },
       "FF_XBTUSD_270326": {
         "market_type": "FUTURES",
@@ -29533,12 +29795,17 @@
         "adx_1d": 56.15,
         "er_1d": 0.394,
         "daily_score": 47.76,
-        "change1d": 5.62,
-        "change7d": -16.2,
+        "change1d": 5.617601539298112,
+        "change7d": -16.197872587577365,
         "daily_rank": 18,
         "daily_rank_total": 194,
-        "change24h": -5.39,
-        "change24h_updated_at_ms": 1796914840603
+        "change24h": -6.17,
+        "change24h_updated_at_ms": 1796925633072,
+        "volume_change24h": 266.28,
+        "movers_rank": 5,
+        "movers_side": "TOP_LOSER",
+        "change1h": -1.3970238218432462,
+        "daily_direction": "BUY"
       },
       "PF_INTCUSD": {
         "market_type": "FUTURES",
@@ -29550,8 +29817,9 @@
         "change7d": -4.36,
         "daily_rank": 177,
         "daily_rank_total": 194,
-        "change24h": -0.74,
-        "change24h_updated_at_ms": 1796914840606
+        "change24h": -3.05,
+        "change24h_updated_at_ms": 1796925633080,
+        "volume_change24h": 164.2
       },
       "PF_MUUSD": {
         "market_type": "FUTURES",
@@ -29563,12 +29831,13 @@
         "change7d": 4.564788732394365,
         "daily_rank": 118,
         "daily_rank_total": 194,
-        "change24h": 7.03,
-        "change24h_updated_at_ms": 1796914840663,
+        "change24h": 0.46,
+        "change24h_updated_at_ms": 1796925633076,
         "movers_rank": 6,
         "movers_side": "TOP_GAINER",
         "change1h": 4.722210871845167,
-        "daily_direction": "SELL"
+        "daily_direction": "SELL",
+        "volume_change24h": 95.46
       },
       "PF_PONSUSD": {
         "market_type": "FUTURES",
@@ -29576,12 +29845,17 @@
         "adx_1d": 28.9,
         "er_1d": 0.373,
         "daily_score": 33.12,
-        "change1d": 34.6,
-        "change7d": 19.23,
+        "change1d": 34.60111317254173,
+        "change7d": 19.22760887428103,
         "daily_rank": 93,
         "daily_rank_total": 194,
-        "change24h": -1.22,
-        "change24h_updated_at_ms": 1796914840652
+        "change24h": -13.58,
+        "change24h_updated_at_ms": 1796925633110,
+        "volume_change24h": 398.48,
+        "movers_rank": 2,
+        "movers_side": "TOP_LOSER",
+        "change1h": 0.2732240437158584,
+        "daily_direction": "BUY"
       },
       "PF_OURAXUSD": {
         "market_type": "FUTURES",
@@ -29596,7 +29870,8 @@
         "change1h": 0.0,
         "daily_direction": null,
         "change24h": 0.0,
-        "change24h_updated_at_ms": 1796914840645
+        "change24h_updated_at_ms": 1796925633113,
+        "volume_change24h": null
       },
       "PF_MOONSHOTXUSD": {
         "market_type": "FUTURES",
@@ -29609,7 +29884,8 @@
         "daily_rank": 73,
         "daily_rank_total": 194,
         "change24h": 0.0,
-        "change24h_updated_at_ms": 1796914840668
+        "change24h_updated_at_ms": 1796925633234,
+        "volume_change24h": null
       },
       "PF_EWYUSD": {
         "market_type": "FUTURES",
@@ -29621,8 +29897,9 @@
         "change7d": 2.04,
         "daily_rank": 133,
         "daily_rank_total": 194,
-        "change24h": -0.58,
-        "change24h_updated_at_ms": 1796914840760
+        "change24h": -1.0,
+        "change24h_updated_at_ms": 1796925633244,
+        "volume_change24h": 50.49
       },
       "PF_MRVLUSD": {
         "market_type": "FUTURES",
@@ -29634,8 +29911,9 @@
         "change7d": 3.18,
         "daily_rank": 111,
         "daily_rank_total": 194,
-        "change24h": 3.23,
-        "change24h_updated_at_ms": 1796914840794
+        "change24h": -0.11,
+        "change24h_updated_at_ms": 1796925633250,
+        "volume_change24h": -36.65
       },
       "PF_AMDUSD": {
         "market_type": "FUTURES",
@@ -29647,8 +29925,9 @@
         "change7d": -2.23,
         "daily_rank": 186,
         "daily_rank_total": 194,
-        "change24h": 3.9,
-        "change24h_updated_at_ms": 1796914840785
+        "change24h": -3.87,
+        "change24h_updated_at_ms": 1796925633256,
+        "volume_change24h": 86.85
       },
       "PF_PLTRUSD": {
         "market_type": "FUTURES",
@@ -29660,8 +29939,9 @@
         "change7d": 3.91,
         "daily_rank": 49,
         "daily_rank_total": 194,
-        "change24h": 1.89,
-        "change24h_updated_at_ms": 1796914840787
+        "change24h": -0.48,
+        "change24h_updated_at_ms": 1796925633265,
+        "volume_change24h": -4.28
       },
       "PF_EWZUSD": {
         "market_type": "FUTURES",
@@ -29673,8 +29953,217 @@
         "change7d": -3.26,
         "daily_rank": 128,
         "daily_rank_total": 194,
-        "change24h": -1.86,
-        "change24h_updated_at_ms": 1796914840842
+        "change24h": -3.31,
+        "change24h_updated_at_ms": 1796925633277,
+        "volume_change24h": 256.17
+      },
+      "PF_ANTXUSD": {
+        "market_type": "FUTURES",
+        "asset_key": "ANTX",
+        "adx_1d": null,
+        "er_1d": null,
+        "daily_score": null,
+        "change1d": 5.54,
+        "change7d": 8.77,
+        "change24h": 0.37,
+        "change24h_updated_at_ms": 1796925633296,
+        "daily_rank": null,
+        "daily_rank_total": 194,
+        "volume_change24h": 1.6
+      },
+      "FF_ETHUSD_270625": {
+        "market_type": "FUTURES",
+        "asset_key": "ETH",
+        "adx_1d": null,
+        "er_1d": null,
+        "daily_score": null,
+        "change1d": 2.71,
+        "change7d": -12.89,
+        "change24h": -2.51,
+        "change24h_updated_at_ms": 1796925633319,
+        "daily_rank": 45,
+        "daily_rank_total": 194,
+        "volume_change24h": -68.18
+      },
+      "FF_XBTUSD_270625": {
+        "market_type": "FUTURES",
+        "asset_key": "BTC",
+        "adx_1d": null,
+        "er_1d": null,
+        "daily_score": null,
+        "change1d": 6.880856760374843,
+        "change7d": -15.478827361563518,
+        "change24h": -5.77,
+        "change24h_updated_at_ms": 1796925633409,
+        "daily_rank": 18,
+        "daily_rank_total": 194,
+        "volume_change24h": 3.8,
+        "movers_rank": 7,
+        "movers_side": "TOP_LOSER",
+        "change1h": -0.12167670499483307,
+        "daily_direction": "BUY"
+      },
+      "FF_SOLUSD_270326": {
+        "market_type": "FUTURES",
+        "asset_key": "SOL",
+        "adx_1d": null,
+        "er_1d": null,
+        "daily_score": null,
+        "change1d": 7.919463087248313,
+        "change7d": -9.953800923981538,
+        "change24h": -1.51,
+        "change24h_updated_at_ms": 1796925633430,
+        "movers_rank": 9,
+        "movers_side": "TOP_LOSER",
+        "daily_rank": 84,
+        "daily_rank_total": 194,
+        "volume_change24h": 1550.58,
+        "volume_growth_rank": 7,
+        "change1h": 0.0,
+        "daily_direction": "BUY"
+      },
+      "FF_ETHUSD_261211": {
+        "market_type": "FUTURES",
+        "asset_key": "ETH",
+        "adx_1d": null,
+        "er_1d": null,
+        "daily_score": null,
+        "change1d": 3.13,
+        "change7d": null,
+        "change24h": -2.38,
+        "change24h_updated_at_ms": 1796925633442,
+        "daily_rank": 45,
+        "daily_rank_total": 194,
+        "volume_change24h": 27.5
+      },
+      "FF_XBTUSD_261211": {
+        "market_type": "FUTURES",
+        "asset_key": "BTC",
+        "adx_1d": null,
+        "er_1d": null,
+        "daily_score": null,
+        "change1d": 5.830608585592234,
+        "change7d": null,
+        "change24h": -4.42,
+        "change24h_updated_at_ms": 1796925633437,
+        "daily_rank": 18,
+        "daily_rank_total": 194,
+        "volume_change24h": 2596.89,
+        "volume_growth_rank": 2,
+        "change1h": 0.0,
+        "daily_direction": "BUY"
+      },
+      "FF_ETHUSD_261212": {
+        "market_type": "FUTURES",
+        "asset_key": "ETH",
+        "adx_1d": null,
+        "er_1d": null,
+        "daily_score": null,
+        "change1d": null,
+        "change7d": null,
+        "change24h": -2.39,
+        "change24h_updated_at_ms": 1796925633459,
+        "daily_rank": 45,
+        "daily_rank_total": 194,
+        "volume_change24h": null
+      },
+      "FF_XBTUSD_261212": {
+        "market_type": "FUTURES",
+        "asset_key": "BTC",
+        "adx_1d": null,
+        "er_1d": null,
+        "daily_score": null,
+        "change1d": null,
+        "change7d": null,
+        "change24h": -4.41,
+        "change24h_updated_at_ms": 1796925633460,
+        "daily_rank": 18,
+        "daily_rank_total": 194,
+        "volume_change24h": null
+      },
+      "FF_ETHUSD_261213": {
+        "market_type": "FUTURES",
+        "asset_key": "ETH",
+        "adx_1d": null,
+        "er_1d": null,
+        "daily_score": null,
+        "change1d": null,
+        "change7d": null,
+        "change24h": null,
+        "change24h_updated_at_ms": 1796925633490,
+        "daily_rank": 45,
+        "daily_rank_total": 194,
+        "volume_change24h": null
+      },
+      "FF_XBTUSD_261213": {
+        "market_type": "FUTURES",
+        "asset_key": "BTC",
+        "adx_1d": null,
+        "er_1d": null,
+        "daily_score": null,
+        "change1d": null,
+        "change7d": null,
+        "change24h": null,
+        "change24h_updated_at_ms": 1796925633496,
+        "daily_rank": 18,
+        "daily_rank_total": 194,
+        "volume_change24h": null
+      },
+      "FF_HYPEUSD_261211": {
+        "market_type": "FUTURES",
+        "asset_key": "HYPE",
+        "adx_1d": null,
+        "er_1d": null,
+        "daily_score": null,
+        "change1d": null,
+        "change7d": null,
+        "change24h": null,
+        "change24h_updated_at_ms": 1796925633601,
+        "daily_rank": 180,
+        "daily_rank_total": 194,
+        "volume_change24h": null
+      },
+      "FF_SOLUSD_261211": {
+        "market_type": "FUTURES",
+        "asset_key": "SOL",
+        "adx_1d": null,
+        "er_1d": null,
+        "daily_score": null,
+        "change1d": null,
+        "change7d": null,
+        "change24h": null,
+        "change24h_updated_at_ms": 1796925633604,
+        "daily_rank": 84,
+        "daily_rank_total": 194,
+        "volume_change24h": null
+      },
+      "FF_HYPEUSD_261225": {
+        "market_type": "FUTURES",
+        "asset_key": "HYPE",
+        "adx_1d": null,
+        "er_1d": null,
+        "daily_score": null,
+        "change1d": null,
+        "change7d": null,
+        "change24h": null,
+        "change24h_updated_at_ms": 1796925633610,
+        "daily_rank": 180,
+        "daily_rank_total": 194,
+        "volume_change24h": null
+      },
+      "FF_HYPEUSD_270326": {
+        "market_type": "FUTURES",
+        "asset_key": "HYPE",
+        "adx_1d": null,
+        "er_1d": null,
+        "daily_score": null,
+        "change1d": null,
+        "change7d": null,
+        "change24h": null,
+        "change24h_updated_at_ms": 1796925633634,
+        "daily_rank": 180,
+        "daily_rank_total": 194,
+        "volume_change24h": null
       },
       "SPOT:0GUSD": {
         "market_type": "SPOT",
@@ -29961,7 +30450,7 @@
         "change7d": -22.789389067524112,
         "daily_rank": 20,
         "daily_rank_total": 613,
-        "change1h": -0.8519701810436708,
+        "change1h": 0.0,
         "daily_direction": "SELL"
       },
       "SPOT:ALGOUSD": {
@@ -30094,6 +30583,17 @@
         "change1d": -7.96,
         "change7d": -18.54,
         "daily_rank": 454,
+        "daily_rank_total": 613
+      },
+      "SPOT:ANTSUSD": {
+        "market_type": "SPOT",
+        "asset_key": "ANTS",
+        "adx_1d": null,
+        "er_1d": null,
+        "daily_score": null,
+        "change1d": 1.26,
+        "change7d": null,
+        "daily_rank": null,
         "daily_rank_total": 613
       },
       "SPOT:APENFTUSD": {
@@ -30723,6 +31223,17 @@
         "daily_rank": 582,
         "daily_rank_total": 613
       },
+      "SPOT:BFIUSD": {
+        "market_type": "SPOT",
+        "asset_key": "BFI",
+        "adx_1d": null,
+        "er_1d": null,
+        "daily_score": null,
+        "change1d": 3.73,
+        "change7d": 12.97,
+        "daily_rank": null,
+        "daily_rank_total": 613
+      },
       "SPOT:BGBUSD": {
         "market_type": "SPOT",
         "asset_key": "BGB",
@@ -30755,7 +31266,7 @@
         "change7d": 5.781325592646369,
         "daily_rank": 23,
         "daily_rank_total": 613,
-        "change1h": 0.07030700726506911,
+        "change1h": 0.5001190759704732,
         "daily_direction": "SELL"
       },
       "SPOT:BILLUSD": {
@@ -30845,7 +31356,7 @@
         "change7d": -13.696843203756847,
         "daily_rank": 25,
         "daily_rank_total": 613,
-        "change1h": 0.11994002998501063,
+        "change1h": -0.09027986758952666,
         "daily_direction": "SELL"
       },
       "SPOT:BLZUSD": {
@@ -31969,10 +32480,12 @@
         "adx_1d": 88.01,
         "er_1d": 0.643,
         "daily_score": 76.16,
-        "change1d": -1.68,
-        "change7d": -13.88,
+        "change1d": -1.6770242152342352,
+        "change7d": -13.875786401535573,
         "daily_rank": 9,
-        "daily_rank_total": 613
+        "daily_rank_total": 613,
+        "change1h": 0.0,
+        "daily_direction": null
       },
       "SPOT:ETHUSDC": {
         "market_type": "SPOT",
@@ -32069,9 +32582,11 @@
         "er_1d": 0.725,
         "daily_score": 80.04,
         "change1d": 0.0,
-        "change7d": 8.82,
+        "change7d": 8.81625926943148,
         "daily_rank": 7,
-        "daily_rank_total": 613
+        "daily_rank_total": 613,
+        "change1h": 0.0,
+        "daily_direction": "BUY"
       },
       "SPOT:EURQUSD": {
         "market_type": "SPOT",
@@ -32368,7 +32883,9 @@
         "change1d": 0.0,
         "change7d": 0.0,
         "daily_rank": 1,
-        "daily_rank_total": 613
+        "daily_rank_total": 613,
+        "change1h": 0.0,
+        "daily_direction": null
       },
       "SPOT:FUNUSD": {
         "market_type": "SPOT",
@@ -32821,6 +33338,17 @@
         "daily_rank": 199,
         "daily_rank_total": 613
       },
+      "SPOT:INFIUSD": {
+        "market_type": "SPOT",
+        "asset_key": "INFI",
+        "adx_1d": null,
+        "er_1d": null,
+        "daily_score": null,
+        "change1d": -16.98,
+        "change7d": -37.4,
+        "daily_rank": null,
+        "daily_rank_total": 613
+      },
       "SPOT:INITUSD": {
         "market_type": "SPOT",
         "asset_key": "INIT",
@@ -33091,10 +33619,12 @@
         "adx_1d": 97.04,
         "er_1d": 0.646,
         "daily_score": 80.81,
-        "change1d": -7.89,
-        "change7d": -27.08,
+        "change1d": -7.894736842105276,
+        "change7d": -27.083333333333336,
         "daily_rank": 6,
-        "daily_rank_total": 613
+        "daily_rank_total": 613,
+        "change1h": 3.125000000000022,
+        "daily_direction": "SELL"
       },
       "SPOT:KSMUSD": {
         "market_type": "SPOT",
@@ -34084,7 +34614,9 @@
         "change1d": 0.0,
         "change7d": 0.0,
         "daily_rank": 11,
-        "daily_rank_total": 613
+        "daily_rank_total": 613,
+        "change1h": 0.010001000100001711,
+        "daily_direction": null
       },
       "SPOT:OXTUSD": {
         "market_type": "SPOT",
@@ -34161,6 +34693,17 @@
         "change1d": -2.32,
         "change7d": -7.77,
         "daily_rank": 580,
+        "daily_rank_total": 613
+      },
+      "SPOT:PEARLUSD": {
+        "market_type": "SPOT",
+        "asset_key": "PEARL",
+        "adx_1d": null,
+        "er_1d": null,
+        "daily_score": null,
+        "change1d": 5.83,
+        "change7d": -1.73,
+        "daily_rank": null,
         "daily_rank_total": 613
       },
       "SPOT:PENDLEUSD": {
@@ -35553,6 +36096,17 @@
         "daily_rank": 403,
         "daily_rank_total": 613
       },
+      "SPOT:STRNUSD": {
+        "market_type": "SPOT",
+        "asset_key": "STRN",
+        "adx_1d": null,
+        "er_1d": null,
+        "daily_score": null,
+        "change1d": null,
+        "change7d": null,
+        "daily_rank": null,
+        "daily_rank_total": 613
+      },
       "SPOT:STUSD": {
         "market_type": "SPOT",
         "asset_key": "ST",
@@ -35802,9 +36356,11 @@
         "er_1d": 0.609,
         "daily_score": 62.39,
         "change1d": 0.0,
-        "change7d": -48.57,
+        "change7d": -48.57476246041007,
         "daily_rank": 18,
-        "daily_rank_total": 613
+        "daily_rank_total": 613,
+        "change1h": 0.0,
+        "daily_direction": null
       },
       "SPOT:TELUSD": {
         "market_type": "SPOT",
@@ -36258,7 +36814,7 @@
         "change7d": -0.04996003197441645,
         "daily_rank": 19,
         "daily_rank_total": 613,
-        "change1h": 0.0,
+        "change1h": -0.019992003198721076,
         "daily_direction": null
       },
       "SPOT:USDGOUSD": {
@@ -36366,10 +36922,12 @@
         "adx_1d": 96.41,
         "er_1d": 0.555,
         "daily_score": 75.95,
-        "change1d": 117.98,
-        "change7d": 62.95,
+        "change1d": 117.98365122615806,
+        "change7d": 62.94938384764232,
         "daily_rank": 10,
-        "daily_rank_total": 613
+        "daily_rank_total": 613,
+        "change1h": 0.0,
+        "daily_direction": null
       },
       "SPOT:USDSMUSD": {
         "market_type": "SPOT",
@@ -37026,6 +37584,17 @@
         "daily_rank": 198,
         "daily_rank_total": 613
       },
+      "SPOT:XLAUSD": {
+        "market_type": "SPOT",
+        "asset_key": "XLA",
+        "adx_1d": null,
+        "er_1d": null,
+        "daily_score": null,
+        "change1d": -0.3,
+        "change7d": -0.52,
+        "daily_rank": null,
+        "daily_rank_total": 613
+      },
       "SPOT:LTCUSD": {
         "market_type": "SPOT",
         "asset_key": "LTC",
@@ -37134,6 +37703,17 @@
         "change1d": 3.34,
         "change7d": -11.96,
         "daily_rank": 179,
+        "daily_rank_total": 613
+      },
+      "SPOT:XTENUSD": {
+        "market_type": "SPOT",
+        "asset_key": "XTEN",
+        "adx_1d": null,
+        "er_1d": null,
+        "daily_score": null,
+        "change1d": 8.69,
+        "change7d": 11.39,
+        "daily_rank": null,
         "daily_rank_total": 613
       },
       "SPOT:XTZUSD": {
@@ -37289,7 +37869,7 @@
         "change7d": -9.888751545117437,
         "daily_rank": 14,
         "daily_rank_total": 613,
-        "change1h": 0.0,
+        "change1h": -0.5486968449931351,
         "daily_direction": "SELL"
       },
       "SPOT:ZAMAUSD": {
@@ -37477,267 +38057,6 @@
         "change1d": 2.1,
         "change7d": -10.45,
         "daily_rank": 183,
-        "daily_rank_total": 613
-      },
-      "FF_ETHUSD_270625": {
-        "market_type": "FUTURES",
-        "asset_key": "ETH",
-        "adx_1d": null,
-        "er_1d": null,
-        "daily_score": null,
-        "change1d": 2.71,
-        "change7d": -12.89,
-        "change24h": -0.51,
-        "change24h_updated_at_ms": 1796914840844,
-        "daily_rank": 45,
-        "daily_rank_total": 194
-      },
-      "PF_ANTXUSD": {
-        "market_type": "FUTURES",
-        "asset_key": "ANTX",
-        "adx_1d": null,
-        "er_1d": null,
-        "daily_score": null,
-        "change1d": 5.54,
-        "change7d": 8.77,
-        "change24h": 4.22,
-        "change24h_updated_at_ms": 1796914840859,
-        "daily_rank": null,
-        "daily_rank_total": 194
-      },
-      "FF_XBTUSD_270625": {
-        "market_type": "FUTURES",
-        "asset_key": "BTC",
-        "adx_1d": null,
-        "er_1d": null,
-        "daily_score": null,
-        "change1d": 6.88,
-        "change7d": -15.48,
-        "change24h": -2.03,
-        "change24h_updated_at_ms": 1796914840839,
-        "daily_rank": 18,
-        "daily_rank_total": 194
-      },
-      "FF_SOLUSD_270326": {
-        "market_type": "FUTURES",
-        "asset_key": "SOL",
-        "adx_1d": null,
-        "er_1d": null,
-        "daily_score": null,
-        "change1d": 7.92,
-        "change7d": -9.95,
-        "change24h": -5.69,
-        "change24h_updated_at_ms": 1796914840936,
-        "movers_rank": 9,
-        "movers_side": "TOP_LOSER",
-        "daily_rank": 84,
-        "daily_rank_total": 194
-      },
-      "FF_XBTUSD_261211": {
-        "market_type": "FUTURES",
-        "asset_key": "BTC",
-        "adx_1d": null,
-        "er_1d": null,
-        "daily_score": null,
-        "change1d": 5.83,
-        "change7d": null,
-        "change24h": -1.55,
-        "change24h_updated_at_ms": 1796914840960,
-        "daily_rank": 18,
-        "daily_rank_total": 194
-      },
-      "FF_ETHUSD_261212": {
-        "market_type": "FUTURES",
-        "asset_key": "ETH",
-        "adx_1d": null,
-        "er_1d": null,
-        "daily_score": null,
-        "change1d": null,
-        "change7d": null,
-        "change24h": -2.39,
-        "change24h_updated_at_ms": 1796914840971,
-        "daily_rank": 45,
-        "daily_rank_total": 194
-      },
-      "FF_ETHUSD_261211": {
-        "market_type": "FUTURES",
-        "asset_key": "ETH",
-        "adx_1d": null,
-        "er_1d": null,
-        "daily_score": null,
-        "change1d": 3.13,
-        "change7d": null,
-        "change24h": -2.38,
-        "change24h_updated_at_ms": 1796914840954,
-        "daily_rank": 45,
-        "daily_rank_total": 194
-      },
-      "FF_XBTUSD_261212": {
-        "market_type": "FUTURES",
-        "asset_key": "BTC",
-        "adx_1d": null,
-        "er_1d": null,
-        "daily_score": null,
-        "change1d": null,
-        "change7d": null,
-        "change24h": -1.98,
-        "change24h_updated_at_ms": 1796914841018,
-        "daily_rank": 18,
-        "daily_rank_total": 194
-      },
-      "FF_HYPEUSD_261211": {
-        "market_type": "FUTURES",
-        "asset_key": "HYPE",
-        "adx_1d": null,
-        "er_1d": null,
-        "daily_score": null,
-        "change1d": null,
-        "change7d": null,
-        "change24h": null,
-        "change24h_updated_at_ms": 1796914841033,
-        "daily_rank": 180,
-        "daily_rank_total": 194
-      },
-      "FF_XBTUSD_261213": {
-        "market_type": "FUTURES",
-        "asset_key": "BTC",
-        "adx_1d": null,
-        "er_1d": null,
-        "daily_score": null,
-        "change1d": null,
-        "change7d": null,
-        "change24h": null,
-        "change24h_updated_at_ms": 1796914841012,
-        "daily_rank": 18,
-        "daily_rank_total": 194
-      },
-      "FF_ETHUSD_261213": {
-        "market_type": "FUTURES",
-        "asset_key": "ETH",
-        "adx_1d": null,
-        "er_1d": null,
-        "daily_score": null,
-        "change1d": null,
-        "change7d": null,
-        "change24h": null,
-        "change24h_updated_at_ms": 1796914841019,
-        "daily_rank": 45,
-        "daily_rank_total": 194
-      },
-      "FF_SOLUSD_261211": {
-        "market_type": "FUTURES",
-        "asset_key": "SOL",
-        "adx_1d": null,
-        "er_1d": null,
-        "daily_score": null,
-        "change1d": null,
-        "change7d": null,
-        "change24h": null,
-        "change24h_updated_at_ms": 1796914841100,
-        "daily_rank": 84,
-        "daily_rank_total": 194
-      },
-      "SPOT:ANTSUSD": {
-        "market_type": "SPOT",
-        "asset_key": "ANTS",
-        "adx_1d": null,
-        "er_1d": null,
-        "daily_score": null,
-        "change1d": 1.26,
-        "change7d": null,
-        "daily_rank": null,
-        "daily_rank_total": 613
-      },
-      "FF_HYPEUSD_261225": {
-        "market_type": "FUTURES",
-        "asset_key": "HYPE",
-        "adx_1d": null,
-        "er_1d": null,
-        "daily_score": null,
-        "change1d": null,
-        "change7d": null,
-        "change24h": null,
-        "change24h_updated_at_ms": 1796914841124,
-        "daily_rank": 180,
-        "daily_rank_total": 194
-      },
-      "SPOT:BFIUSD": {
-        "market_type": "SPOT",
-        "asset_key": "BFI",
-        "adx_1d": null,
-        "er_1d": null,
-        "daily_score": null,
-        "change1d": 3.73,
-        "change7d": 12.97,
-        "daily_rank": null,
-        "daily_rank_total": 613
-      },
-      "FF_HYPEUSD_270326": {
-        "market_type": "FUTURES",
-        "asset_key": "HYPE",
-        "adx_1d": null,
-        "er_1d": null,
-        "daily_score": null,
-        "change1d": null,
-        "change7d": null,
-        "change24h": null,
-        "change24h_updated_at_ms": 1796914841134,
-        "daily_rank": 180,
-        "daily_rank_total": 194
-      },
-      "SPOT:INFIUSD": {
-        "market_type": "SPOT",
-        "asset_key": "INFI",
-        "adx_1d": null,
-        "er_1d": null,
-        "daily_score": null,
-        "change1d": -16.98,
-        "change7d": -37.4,
-        "daily_rank": null,
-        "daily_rank_total": 613
-      },
-      "SPOT:PEARLUSD": {
-        "market_type": "SPOT",
-        "asset_key": "PEARL",
-        "adx_1d": null,
-        "er_1d": null,
-        "daily_score": null,
-        "change1d": 5.83,
-        "change7d": -1.73,
-        "daily_rank": null,
-        "daily_rank_total": 613
-      },
-      "SPOT:STRNUSD": {
-        "market_type": "SPOT",
-        "asset_key": "STRN",
-        "adx_1d": null,
-        "er_1d": null,
-        "daily_score": null,
-        "change1d": null,
-        "change7d": null,
-        "daily_rank": null,
-        "daily_rank_total": 613
-      },
-      "SPOT:XLAUSD": {
-        "market_type": "SPOT",
-        "asset_key": "XLA",
-        "adx_1d": null,
-        "er_1d": null,
-        "daily_score": null,
-        "change1d": -0.3,
-        "change7d": -0.52,
-        "daily_rank": null,
-        "daily_rank_total": 613
-      },
-      "SPOT:XTENUSD": {
-        "market_type": "SPOT",
-        "asset_key": "XTEN",
-        "adx_1d": null,
-        "er_1d": null,
-        "daily_score": null,
-        "change1d": 8.69,
-        "change7d": 11.39,
-        "daily_rank": null,
         "daily_rank_total": 613
       }
     },
@@ -38276,8 +38595,14 @@
         "last_4h_trigger_bar_time_ms": -1
       },
       "futures_movers|PF_SUSHIUSD|motor2|BUY": {
-        "stage": "IDLE",
-        "last_30m_trigger_bar_time_ms": -1
+        "symbol": "PF_SUSHIUSD",
+        "direction": "BUY",
+        "stage": "WAIT_15M_5M_OB",
+        "created_at_ms": 1796923827266,
+        "one_hour_turn_bar_time_ms": 1796923800000,
+        "last_4h_trigger_bar_time_ms": 1796922000000,
+        "last_30m_trigger_bar_time_ms": 1796922000000,
+        "motor": 2
       },
       "futures_movers|PF_SUSHIUSD|motor1|SELL": {
         "stage": "IDLE",
@@ -38300,8 +38625,14 @@
         "last_4h_trigger_bar_time_ms": -1
       },
       "futures_movers|PF_CATIUSD|motor2|SELL": {
-        "stage": "IDLE",
-        "last_30m_trigger_bar_time_ms": -1
+        "symbol": "PF_CATIUSD",
+        "direction": "SELL",
+        "stage": "WAIT_15M_5M_OB",
+        "created_at_ms": 1796927427273,
+        "one_hour_turn_bar_time_ms": 1796927400000,
+        "last_4h_trigger_bar_time_ms": 1796925600000,
+        "last_30m_trigger_bar_time_ms": 1796925600000,
+        "motor": 2
       },
       "futures_movers|PF_IOTXUSD|motor1|BUY": {
         "stage": "IDLE",
@@ -38430,65 +38761,1104 @@
       "futures_movers|PF_ENAUSD|motor2|SELL": {
         "stage": "IDLE",
         "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_WLFIUSD|motor1|BUY": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_WLFIUSD|motor2|BUY": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_WLFIUSD|motor1|SELL": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_WLFIUSD|motor2|SELL": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_OURAXUSD|motor1|BUY": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_OURAXUSD|motor2|BUY": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_OURAXUSD|motor1|SELL": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_OURAXUSD|motor2|SELL": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_MONUSD|motor1|BUY": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_MONUSD|motor2|BUY": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_MONUSD|motor1|SELL": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_MONUSD|motor2|SELL": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_FILUSD|motor1|BUY": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_FILUSD|motor2|BUY": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_FILUSD|motor1|SELL": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_FILUSD|motor2|SELL": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_COMPUSD|motor1|BUY": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_COMPUSD|motor2|BUY": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_COMPUSD|motor1|SELL": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_COMPUSD|motor2|SELL": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_XPLUSD|motor1|BUY": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_XPLUSD|motor2|BUY": {
+        "symbol": "PF_XPLUSD",
+        "direction": "BUY",
+        "stage": "WAIT_15M_5M_OB",
+        "created_at_ms": 1796925627269,
+        "one_hour_turn_bar_time_ms": 1796925600000,
+        "last_4h_trigger_bar_time_ms": 1796923800000,
+        "last_30m_trigger_bar_time_ms": 1796923800000,
+        "motor": 2
+      },
+      "futures_adxer|PF_XPLUSD|motor1|SELL": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_XPLUSD|motor2|SELL": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_SYNUSD|motor1|BUY": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_SYNUSD|motor2|BUY": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_SYNUSD|motor1|SELL": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_SYNUSD|motor2|SELL": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_EIGENUSD|motor1|BUY": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_EIGENUSD|motor2|BUY": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_EIGENUSD|motor1|SELL": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_EIGENUSD|motor2|SELL": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_CRVUSD|motor1|BUY": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_CRVUSD|motor2|BUY": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_CRVUSD|motor1|SELL": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_CRVUSD|motor2|SELL": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_VIRTUALUSD|motor1|BUY": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_VIRTUALUSD|motor2|BUY": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_VIRTUALUSD|motor1|SELL": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_VIRTUALUSD|motor2|SELL": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_JTOUSD|motor1|BUY": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_JTOUSD|motor2|BUY": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_JTOUSD|motor1|SELL": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_JTOUSD|motor2|SELL": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_BATUSD|motor1|BUY": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_BATUSD|motor2|BUY": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_BATUSD|motor1|SELL": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_BATUSD|motor2|SELL": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_PENGUUSD|motor1|BUY": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_PENGUUSD|motor2|BUY": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_PENGUUSD|motor1|SELL": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_PENGUUSD|motor2|SELL": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_CHZUSD|motor1|BUY": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_CHZUSD|motor2|BUY": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_CHZUSD|motor1|SELL": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_CHZUSD|motor2|SELL": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_ETCUSD|motor1|BUY": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_ETCUSD|motor2|BUY": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_ETCUSD|motor1|SELL": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_ETCUSD|motor2|SELL": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_ENSUSD|motor1|BUY": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_ENSUSD|motor2|BUY": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_ENSUSD|motor1|SELL": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_ENSUSD|motor2|SELL": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_APEUSD|motor1|BUY": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_APEUSD|motor2|BUY": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_APEUSD|motor1|SELL": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_APEUSD|motor2|SELL": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|FF_XBTUSD_261225|motor1|BUY": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|FF_XBTUSD_261225|motor2|BUY": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|FF_XBTUSD_261225|motor1|SELL": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|FF_XBTUSD_261225|motor2|SELL": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_FLOWUSD|motor1|BUY": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_FLOWUSD|motor2|BUY": {
+        "symbol": "PF_FLOWUSD",
+        "direction": "BUY",
+        "stage": "WAIT_15M_5M_OB",
+        "created_at_ms": 1796925627269,
+        "one_hour_turn_bar_time_ms": 1796925600000,
+        "last_4h_trigger_bar_time_ms": 1796923800000,
+        "last_30m_trigger_bar_time_ms": 1796923800000,
+        "motor": 2
+      },
+      "futures_adxer|PF_FLOWUSD|motor1|SELL": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_FLOWUSD|motor2|SELL": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_FARTCOINUSD|motor1|BUY": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_FARTCOINUSD|motor2|BUY": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_FARTCOINUSD|motor1|SELL": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_FARTCOINUSD|motor2|SELL": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:VOOIUSD|motor1|BUY": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:VOOIUSD|motor2|BUY": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:VOOIUSD|motor1|SELL": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:VOOIUSD|motor2|SELL": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:CASHUSDC|motor1|BUY": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:CASHUSDC|motor2|BUY": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:CASHUSDC|motor1|SELL": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:CASHUSDC|motor2|SELL": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:PNTUSD|motor1|BUY": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:PNTUSD|motor2|BUY": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:PNTUSD|motor1|SELL": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:PNTUSD|motor2|SELL": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:CORNUSD|motor1|BUY": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:CORNUSD|motor2|BUY": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:CORNUSD|motor1|SELL": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:CORNUSD|motor2|SELL": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:USDSUSD|motor1|BUY": {
+        "symbol": "SPOT:USDSUSD",
+        "direction": "BUY",
+        "stage": "WAIT_1H_TURN",
+        "created_at_ms": 1796918427254,
+        "trigger_detected_at_ms": 1796918427254,
+        "trigger_bar_time_ms": 1796904000000,
+        "last_4h_trigger_bar_time_ms": 1796904000000,
+        "last_1h_checked_bar_time_ms": 1796922000000
+      },
+      "spot_adxer|SPOT:USDSUSD|motor2|BUY": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:USDSUSD|motor1|SELL": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:USDSUSD|motor2|SELL": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:YOMUSD|motor1|BUY": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:YOMUSD|motor2|BUY": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:YOMUSD|motor1|SELL": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:YOMUSD|motor2|SELL": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:VFYUSD|motor1|BUY": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:VFYUSD|motor2|BUY": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:VFYUSD|motor1|SELL": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:VFYUSD|motor2|SELL": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:UMXMUSD|motor1|BUY": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:UMXMUSD|motor2|BUY": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:UMXMUSD|motor1|SELL": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:UMXMUSD|motor2|SELL": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:USDEUSDT|motor1|BUY": {
+        "symbol": "SPOT:USDEUSDT",
+        "direction": "BUY",
+        "stage": "WAIT_1H_TURN",
+        "created_at_ms": 1796918187254,
+        "trigger_detected_at_ms": 1796918187254,
+        "trigger_bar_time_ms": 1796889600000,
+        "last_4h_trigger_bar_time_ms": 1796889600000,
+        "last_1h_checked_bar_time_ms": 1796922000000
+      },
+      "spot_adxer|SPOT:USDEUSDT|motor2|BUY": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:USDEUSDT|motor1|SELL": {
+        "symbol": "SPOT:USDEUSDT",
+        "direction": "SELL",
+        "stage": "WAIT_1H_TURN",
+        "created_at_ms": 1796918427254,
+        "trigger_detected_at_ms": 1796918427254,
+        "trigger_bar_time_ms": 1796904000000,
+        "last_4h_trigger_bar_time_ms": 1796904000000,
+        "last_1h_checked_bar_time_ms": 1796922000000
+      },
+      "spot_adxer|SPOT:USDEUSDT|motor2|SELL": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:ALEOUSDT|motor1|BUY": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:ALEOUSDT|motor2|BUY": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:ALEOUSDT|motor1|SELL": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:ALEOUSDT|motor2|SELL": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:SCORUSD|motor1|BUY": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:SCORUSD|motor2|BUY": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:SCORUSD|motor1|SELL": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:SCORUSD|motor2|SELL": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:BIGTIMEUSD|motor1|BUY": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:BIGTIMEUSD|motor2|BUY": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:BIGTIMEUSD|motor1|SELL": {
+        "symbol": "SPOT:BIGTIMEUSD",
+        "direction": "SELL",
+        "stage": "WAIT_15M_5M_OB",
+        "created_at_ms": 1796918427254,
+        "trigger_detected_at_ms": 1796918427254,
+        "trigger_bar_time_ms": 1796904000000,
+        "last_4h_trigger_bar_time_ms": 1796904000000,
+        "last_1h_checked_bar_time_ms": 1796922000000,
+        "one_hour_turn_bar_time_ms": 1796925600000
+      },
+      "spot_adxer|SPOT:BIGTIMEUSD|motor2|SELL": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:BLURUSD|motor1|BUY": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:BLURUSD|motor2|BUY": {
+        "symbol": "SPOT:BLURUSD",
+        "direction": "BUY",
+        "stage": "WAIT_15M_5M_OB",
+        "created_at_ms": 1796918427254,
+        "one_hour_turn_bar_time_ms": 1796918400000,
+        "last_4h_trigger_bar_time_ms": 1796916600000,
+        "last_30m_trigger_bar_time_ms": 1796916600000,
+        "motor": 2
+      },
+      "spot_adxer|SPOT:BLURUSD|motor1|SELL": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:BLURUSD|motor2|SELL": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "always_watch|PF_XAUTUSD|motor1|BUY": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "always_watch|PF_XAUTUSD|motor2|BUY": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "always_watch|PF_XAUTUSD|motor1|SELL": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "always_watch|PF_XAUTUSD|motor2|SELL": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_movers|PF_SOXSUSD|motor1|BUY": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_movers|PF_SOXSUSD|motor2|BUY": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_movers|PF_SOXSUSD|motor1|SELL": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_movers|PF_SOXSUSD|motor2|SELL": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_movers|PF_FARTCOINUSD|motor1|BUY": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_movers|PF_FARTCOINUSD|motor2|BUY": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_movers|PF_FARTCOINUSD|motor1|SELL": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_movers|PF_FARTCOINUSD|motor2|SELL": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_movers|PF_MORPHOUSD|motor1|BUY": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_movers|PF_MORPHOUSD|motor2|BUY": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_movers|PF_MORPHOUSD|motor1|SELL": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_movers|PF_MORPHOUSD|motor2|SELL": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_movers|PF_PONSUSD|motor1|BUY": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_movers|PF_PONSUSD|motor2|BUY": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_movers|PF_PONSUSD|motor1|SELL": {
+        "symbol": "PF_PONSUSD",
+        "direction": "SELL",
+        "stage": "WAIT_1H_TURN",
+        "created_at_ms": 1796918427254,
+        "trigger_detected_at_ms": 1796918427254,
+        "trigger_bar_time_ms": 1796904000000,
+        "last_4h_trigger_bar_time_ms": 1796904000000,
+        "last_1h_checked_bar_time_ms": 1796922000000
+      },
+      "futures_movers|PF_PONSUSD|motor2|SELL": {
+        "symbol": "PF_PONSUSD",
+        "direction": "SELL",
+        "stage": "WAIT_15M_5M_OB",
+        "created_at_ms": 1796923827266,
+        "one_hour_turn_bar_time_ms": 1796923800000,
+        "last_4h_trigger_bar_time_ms": 1796922000000,
+        "last_30m_trigger_bar_time_ms": 1796922000000,
+        "motor": 2
+      },
+      "futures_movers|PF_CRCLXUSD|motor1|BUY": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_movers|PF_CRCLXUSD|motor2|BUY": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_movers|PF_CRCLXUSD|motor1|SELL": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_movers|PF_CRCLXUSD|motor2|SELL": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_movers|PF_MSTRXUSD|motor1|BUY": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_movers|PF_MSTRXUSD|motor2|BUY": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_movers|PF_MSTRXUSD|motor1|SELL": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_movers|PF_MSTRXUSD|motor2|SELL": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_volume_growth|PF_BIOUSD|motor1|BUY": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_volume_growth|PF_BIOUSD|motor2|BUY": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_volume_growth|PF_BIOUSD|motor1|SELL": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_volume_growth|PF_BIOUSD|motor2|SELL": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_volume_growth|PF_NEIROUSD|motor1|BUY": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_volume_growth|PF_NEIROUSD|motor2|BUY": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_volume_growth|PF_NEIROUSD|motor1|SELL": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_volume_growth|PF_NEIROUSD|motor2|SELL": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_volume_growth|PF_JTOUSD|motor1|BUY": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_volume_growth|PF_JTOUSD|motor2|BUY": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_volume_growth|PF_JTOUSD|motor1|SELL": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_volume_growth|PF_JTOUSD|motor2|SELL": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_volume_growth|PF_SPKUSD|motor1|BUY": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_volume_growth|PF_SPKUSD|motor2|BUY": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_volume_growth|PF_SPKUSD|motor1|SELL": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_volume_growth|PF_SPKUSD|motor2|SELL": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_volume_growth|PF_SUSHIUSD|motor1|BUY": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_volume_growth|PF_SUSHIUSD|motor2|BUY": {
+        "symbol": "PF_SUSHIUSD",
+        "direction": "BUY",
+        "stage": "WAIT_15M_5M_OB",
+        "created_at_ms": 1796923827266,
+        "one_hour_turn_bar_time_ms": 1796923800000,
+        "last_4h_trigger_bar_time_ms": 1796922000000,
+        "last_30m_trigger_bar_time_ms": 1796922000000,
+        "motor": 2
+      },
+      "futures_volume_growth|PF_SUSHIUSD|motor1|SELL": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_volume_growth|PF_SUSHIUSD|motor2|SELL": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_volume_growth|PF_TLMUSD|motor1|BUY": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_volume_growth|PF_TLMUSD|motor2|BUY": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_volume_growth|PF_TLMUSD|motor1|SELL": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_volume_growth|PF_TLMUSD|motor2|SELL": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_volume_growth|PF_SYNUSD|motor1|BUY": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_volume_growth|PF_SYNUSD|motor2|BUY": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_volume_growth|PF_SYNUSD|motor1|SELL": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_volume_growth|PF_SYNUSD|motor2|SELL": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_volume_growth|PF_MANAUSD|motor1|BUY": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_volume_growth|PF_MANAUSD|motor2|BUY": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_volume_growth|PF_MANAUSD|motor1|SELL": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_volume_growth|PF_MANAUSD|motor2|SELL": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_movers|PF_PORTALUSD|motor1|BUY": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_movers|PF_PORTALUSD|motor2|BUY": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_movers|PF_PORTALUSD|motor1|SELL": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_movers|PF_PORTALUSD|motor2|SELL": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_movers|PF_GRASSUSD|motor1|BUY": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_movers|PF_GRASSUSD|motor2|BUY": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_movers|PF_GRASSUSD|motor1|SELL": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_movers|PF_GRASSUSD|motor2|SELL": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_movers|FF_XBTUSD_270326|motor1|BUY": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_movers|FF_XBTUSD_270326|motor2|BUY": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_movers|FF_XBTUSD_270326|motor1|SELL": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_movers|FF_XBTUSD_270326|motor2|SELL": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_movers|FF_SOLUSD_261225|motor1|BUY": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_movers|FF_SOLUSD_261225|motor2|BUY": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_movers|FF_SOLUSD_261225|motor1|SELL": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_movers|FF_SOLUSD_261225|motor2|SELL": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_movers|PF_WLFIUSD|motor1|BUY": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_movers|PF_WLFIUSD|motor2|BUY": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_movers|PF_WLFIUSD|motor1|SELL": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_movers|PF_WLFIUSD|motor2|SELL": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_movers|PF_COINXUSD|motor1|BUY": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_movers|PF_COINXUSD|motor2|BUY": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_movers|PF_COINXUSD|motor1|SELL": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_movers|PF_COINXUSD|motor2|SELL": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_movers|PF_ORDIUSD|motor1|BUY": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_movers|PF_ORDIUSD|motor2|BUY": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_movers|PF_ORDIUSD|motor1|SELL": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_movers|PF_ORDIUSD|motor2|SELL": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_volume_growth|PF_ALICEUSD|motor1|BUY": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_volume_growth|PF_ALICEUSD|motor2|BUY": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_volume_growth|PF_ALICEUSD|motor1|SELL": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_volume_growth|PF_ALICEUSD|motor2|SELL": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:OUSDUSD|motor1|BUY": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:OUSDUSD|motor2|BUY": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:OUSDUSD|motor1|SELL": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:OUSDUSD|motor2|SELL": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_movers|PF_STRKUSD|motor1|BUY": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_movers|PF_STRKUSD|motor2|BUY": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_movers|PF_STRKUSD|motor1|SELL": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_movers|PF_STRKUSD|motor2|SELL": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_movers|FF_XBTUSD_261225|motor1|BUY": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_movers|FF_XBTUSD_261225|motor2|BUY": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_movers|FF_XBTUSD_261225|motor1|SELL": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_movers|FF_XBTUSD_261225|motor2|SELL": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_movers|PF_CSPRUSD|motor1|BUY": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_movers|PF_CSPRUSD|motor2|BUY": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_movers|PF_CSPRUSD|motor1|SELL": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_movers|PF_CSPRUSD|motor2|SELL": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_volume_growth|PF_ROSEUSD|motor1|BUY": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_volume_growth|PF_ROSEUSD|motor2|BUY": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_volume_growth|PF_ROSEUSD|motor1|SELL": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_volume_growth|PF_ROSEUSD|motor2|SELL": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
       }
     },
     "daily_signal_history": [],
     "daily_signal_history_date_tehran": "2026-12-10",
     "last_cycle_filter_rejections": {
-      "symbols_scanned": 58,
-      "futures_symbols_scanned": 38,
+      "symbols_scanned": 63,
+      "futures_symbols_scanned": 43,
       "spot_symbols_scanned": 20,
-      "data_errors": 8,
-      "daily_direction_missing": 7,
-      "candidates_waiting": 2,
+      "data_errors": 9,
+      "daily_direction_missing": 8,
+      "candidates_waiting": 14,
       "signals_emitted": 0,
-      "motor1:no_trigger": 67,
-      "motor2:motor2_waiting_30m_trigger": 65,
-      "motor2:waiting_15m_5m_smc": 2,
-      "data_unavailable": 8
+      "motor1:no_trigger": 119,
+      "motor2:motor2_waiting_30m_trigger": 117,
+      "motor2:waiting_15m_5m_smc": 7,
+      "data_unavailable": 9,
+      "motor1:waiting_one_hour_turn": 4,
+      "motor1:waiting_15m_5m_smc": 1
     },
-    "last_cycle_filter_rejections_at_ms": 1796917413115,
+    "last_cycle_filter_rejections_at_ms": 1796927487273,
     "report_date_tehran": "2026-12-10",
     "report_counter_tehran": 1,
     "initial_status_report_sent": true,
     "daily_metrics_date_utc": "2026-12-10",
     "movers_basket": [
-      "PF_APEUSD",
       "PF_SYNUSD",
+      "PF_APEUSD",
       "PF_CHFUSD",
-      "PF_FETUSD",
-      "PF_GBPUSD",
-      "PF_MUUSD",
-      "PF_JTOUSD",
-      "PF_SOXLUSD",
-      "PF_CHILLGUYUSD",
       "PF_SUSHIUSD",
-      "PF_CATIUSD",
-      "PF_IOTXUSD",
+      "PF_FETUSD",
+      "PF_JTOUSD",
+      "PF_STRKUSD",
+      "PF_GBPUSD",
+      "PF_GRASSUSD",
+      "PF_CHILLGUYUSD",
       "PF_MOVRUSD",
-      "FF_ETHUSD_270326",
-      "PF_NEARUSD",
+      "PF_PONSUSD",
+      "PF_CATIUSD",
+      "PF_WLFIUSD",
+      "PF_MSTRXUSD",
+      "FF_XBTUSD_261225",
+      "FF_SOLUSD_261225",
+      "PF_COINXUSD",
       "PF_ARCUSD",
-      "PF_MNTUSD",
-      "PF_XMRUSD",
-      "FF_SOLUSD_270326",
-      "PF_ENAUSD"
+      "PF_CSPRUSD"
     ],
     "always_watch_status": {
       "PF_XBTUSD": {
         "symbol": "FF_XBTUSD_261225",
-        "price": 48636.0,
+        "price": 46836.0,
         "direction": "BUY",
         "change1d": 4.817,
         "change7d": -15.333,
         "change1h": 0.0,
-        "updated_at_ms": 1796917413115,
+        "updated_at_ms": 1796927487273,
         "report_technical_ratings": {
           "5m": "SELL",
           "15m": "SELL",
           "30m": "SELL",
           "1h": "SELL",
-          "4h": "NEUTRAL",
+          "4h": "SELL",
           "1d": "N/A"
         },
         "report_impulse_macd": {
@@ -38502,23 +39872,23 @@
       },
       "PF_XAUTUSD": {
         "symbol": "PF_XAUTUSD",
-        "price": 3734.2,
+        "price": 3707.4,
         "direction": "SELL",
         "change1d": 1.952,
         "change7d": 4.717,
-        "change1h": -0.424,
-        "updated_at_ms": 1796917413115,
+        "change1h": -0.175,
+        "updated_at_ms": 1796927487273,
         "report_technical_ratings": {
           "5m": "SELL",
           "15m": "SELL",
           "30m": "SELL",
           "1h": "SELL",
-          "4h": "BUY",
+          "4h": "SELL",
           "1d": "NEUTRAL"
         },
         "report_impulse_macd": {
-          "5m": "SELL",
-          "15m": "BUY",
+          "5m": "BUY",
+          "15m": "SELL",
           "30m": "SELL",
           "1h": "SELL",
           "4h": "SELL",
@@ -38526,7 +39896,20 @@
         }
       }
     },
-    "last_always_watch_status_report_hour_utc": "2026-12-10T15:00Z",
-    "removed_memberships_until_rebuild": []
+    "last_always_watch_status_report_hour_utc": "2026-12-10T18:00Z",
+    "removed_memberships_until_rebuild": [],
+    "volume_growth_basket": [
+      "PF_BIOUSD",
+      "FF_XBTUSD_261211",
+      "PF_NEIROUSD",
+      "PF_JTOUSD",
+      "PF_ALICEUSD",
+      "PF_SYNUSD",
+      "FF_SOLUSD_270326",
+      "PF_SUSHIUSD",
+      "PF_ROSEUSD",
+      "PF_MANAUSD"
+    ],
+    "basket_schema_version": 1
   }
 }

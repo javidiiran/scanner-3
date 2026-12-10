@@ -133,24 +133,28 @@ def discover_cross_events(data_dir, coverage):
                     })
     return events
 
-def rule_metrics(rows, side=None):
+def rule_metrics(rows, side=None, baseline_rows=None):
+    baseline_rows = baseline_rows if baseline_rows is not None else rows
     if side:
         rows=[r for r in rows if r["direction"]==side]
+        baseline=[r for r in baseline_rows if r["direction"]==side]
+        sign=1 if side=="BUY" else -1
+        n=len(rows)
+        if not n:
+            return {"signals":0,"precision":None,"base_rate":None,"recall":None}
+        correct=sum(1 for r in rows if r["event_label"]==sign)
+        base_correct=sum(1 for r in baseline if r["event_label"]==sign)
+        return {"signals":n,"correct":correct,"precision":correct/n,
+                "base_rate":base_correct/len(baseline) if baseline else None,
+                "recall":correct/base_correct if base_correct else None}
     n=len(rows)
     if not n:
         return {"signals":0,"precision":None,"base_rate":None,"recall":None}
-    sign=1 if side=="BUY" else -1 if side=="SELL" else None
-    if sign is None:
-        correct=sum(1 for r in rows if r["event_label"]==(1 if r["direction"]=="BUY" else -1))
-        base=sum(1 for r in rows if r["event_label"]!=0)
-        denom=sum(1 for r in rows if r["event_label"]==(1 if r["direction"]=="BUY" else -1))
-        return {"signals":n,"correct":correct,"precision":correct/n,
-                "directional_label_share":base/n,"recall":correct/denom if denom else None}
-    correct=sum(1 for r in rows if r["event_label"]==sign)
-    base=sum(1 for r in rows if r["event_label"]==sign)
+    correct=sum(1 for r in rows if r["event_label"]==(1 if r["direction"]=="BUY" else -1))
+    base_correct=sum(1 for r in baseline_rows if r["event_label"]==(1 if r["direction"]=="BUY" else -1))
     return {"signals":n,"correct":correct,"precision":correct/n,
-            "base_rate":sum(1 for r in rows if r["event_label"]==sign)/n,
-            "recall":correct/base if base else None}
+            "base_rate":base_correct/len(baseline_rows) if baseline_rows else None,
+            "recall":correct/base_correct if base_correct else None}
 
 def evaluate_cross_rules(events):
     rules={
@@ -171,9 +175,9 @@ def evaluate_cross_rules(events):
         for name,fn in rules.items():
             selected=[r for r in subset if fn(r)]
             out[tf]["rules"][name]={
-                "all":rule_metrics(selected),
-                "BUY":rule_metrics(selected,"BUY"),
-                "SELL":rule_metrics(selected,"SELL"),
+                "all":rule_metrics(selected,baseline_rows=subset),
+                "BUY":rule_metrics(selected,"BUY",baseline_rows=subset),
+                "SELL":rule_metrics(selected,"SELL",baseline_rows=subset),
             }
     return out
 
@@ -197,7 +201,7 @@ def oos_cross_rules(events):
                 "daily_aligned_adx_er":lambda r:r["daily_direction"]==r["direction"] and r["adx_rising"] and r["er"] is not None and r["er"]>=.20,
             }.items():
                 sel=[r for r in test if fn(r)]
-                fold_result["rules"][name]={"all":rule_metrics(sel),"BUY":rule_metrics(sel,"BUY"),"SELL":rule_metrics(sel,"SELL")}
+                fold_result["rules"][name]={"all":rule_metrics(sel,baseline_rows=test),"BUY":rule_metrics(sel,"BUY",baseline_rows=test),"SELL":rule_metrics(sel,"SELL",baseline_rows=test)}
             folds.append(fold_result)
         out[tf]=folds
     return out
@@ -257,7 +261,7 @@ def entry_family_replay(data_dir, coverage, events):
             end=min(len(c5)-MAX_HOLD_BARS-1,start+window_bars)
             # Entry on first 5m open after the higher-timeframe cross.
             immediate_signal=start-1
-            if c5[immediate_signal].time+TF_MS["5m"]==c5[start].time:
+            if c5[start].time==cross_ms and c5[immediate_signal].time+TF_MS["5m"]==c5[start].time:
                 result=trade_outcome(c5,immediate_signal,direction,atr5[immediate_signal])
                 if result:
                     records.append({"asset":asset,"venue":"futures","timeframe":tf,"direction":direction,
@@ -276,7 +280,7 @@ def entry_family_replay(data_dir, coverage, events):
                         touched=c5[j].low<=float(ema15[k])+.20*float(atr15[k]) and c5[j].close>=float(ema15[k])
                     else:
                         touched=c5[j].high>=float(ema15[k])-.20*float(atr15[k]) and c5[j].close<=float(ema15[k])
-                    if touched:
+                    if touched and not pullback_seen:
                         pullback_seen=True; pullback_index=j
                 if j<2 or any(x is None for x in colors5[j-2:j+1]): continue
                 trigger=s.sqzmom_direction_from_colors(colors5[j-2:j+1])

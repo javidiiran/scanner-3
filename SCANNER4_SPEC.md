@@ -90,6 +90,13 @@ close-based structure breaks, and high/low mitigation.
 - Each signal explicitly identifies its basket and originating motor. The
   same asset can be independently evaluated in Basket 3 and a ranked basket;
   its signal record preserves that basket provenance.
+- Automated reports show the control panel, BTC/XAUT status, current-cycle signals,
+  signal basket/motor provenance, and per-signal six-timeframe indicator details;
+  they do not include basket member lists or per-symbol delete buttons.
+- Manual reports alone show the three basket member lists with per-symbol delete
+  controls, filter/cycle statistics, BTC/XAUT status, and today's full signal
+  history with issue time, issue price, current price, adverse-direction ❌,
+  and the originating basket and motor for each signal.
 - Automated reports include six-timeframe Technical Ratings and Impulse MACD
   status for each signal (5m, 15m, 30m, 1h, 4h, 1d). Manual reports omit those
   six-timeframe details and instead show all today's signals with issue price,

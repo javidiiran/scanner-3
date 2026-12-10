@@ -1513,9 +1513,9 @@ def _self_test():
                 assert chart_file.read(8) == b"\x89PNG\r\n\x1a\n"
     finally:
         _fetch_cached_candles = original_fetch_cached
-    assert _motor_label("motor1").startswith("موتور ۱ | تریگر تغییر شیب ۱ساعته")
-    assert _motor_label("motor2").startswith("موتور ۲ | تریگر تغییر شیب ۳۰دقیقه")
-    assert _motor_label("motor3").startswith("موتور ۳ | تریگر تغییر شیب ۱۵دقیقه")
+    assert _motor_label("motor1").startswith("موتور ۱ | تریگر ۱ساعته، پنجره ۴ کندلی")
+    assert _motor_label("motor2").startswith("موتور ۲ | تریگر ۳۰دقیقه، پنجره ۴ کندلی")
+    assert _motor_label("motor3").startswith("موتور ۳ | تریگر ۱۵دقیقه، پنجره ۴ کندلی")
     assert _basket_label("futures_adxer").startswith("سبد ۱")
     assert _basket_label("spot_adxer").startswith("سبد ۲")
     assert _basket_label("futures_movers").startswith("سبد ۳")

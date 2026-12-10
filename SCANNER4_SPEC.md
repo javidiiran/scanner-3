@@ -96,5 +96,5 @@ close-based structure breaks, and high/low mitigation.
   prove that Telegram secrets are present, that Kraken returns all required
   history for every selected market, or that a live market has already
   produced the full multi-timeframe setup.
-- Scanner 3's main branch and workflows are not deleted or disabled as part
-  of this isolated build.
+- Scanner 3's legacy Python source remains as a rollback/reference layer only;
+  its old continuous workflow is no longer active.

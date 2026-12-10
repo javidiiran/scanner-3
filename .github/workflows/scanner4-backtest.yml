@@ -1,0 +1,53 @@
+name: Scanner 4 Historical 100-Market Backtest
+
+on:
+  push:
+    branches:
+      - scanner4-manual-persian-filter-breakdown
+    paths:
+      - "scanner4_backtest.py"
+      - "scanner4_engine.py"
+      - ".github/workflows/scanner4-backtest.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scanner4-historical-backtest
+  cancel-in-progress: false
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Checkout isolated Scanner 4 research branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install research dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install requests
+
+      - name: Compile research engine
+        run: python -m py_compile scanner4_engine.py scanner4_backtest.py
+
+      - name: Replay 100 Futures markets over 30 days
+        run: python -u scanner4_backtest.py
+
+      - name: Upload report only (no raw candles)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: scanner4-100-market-backtest-report
+          path: backtest-report/
+          if-no-files-found: warn
+          retention-days: 14

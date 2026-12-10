@@ -109,18 +109,22 @@ def main():
         print("[%d/%d] %s rank=%s"%(i,len(sample),asset["symbol"],asset["rank"]),flush=True)
         for contract in asset["futures"]:
             for tf,mins,lookback in (("1h",60,a.days),("4h",240,a.days),("1d",1440,a.days),("15m",15,180),("5m",5,180),("1m",1,7)):
-                start=now-lookback*86400; rows=[]
-                while start<now:
+                interval_seconds=mins*60
+                last_closed_open=(now//interval_seconds)*interval_seconds-interval_seconds
+                start=((last_closed_open-lookback*86400)//interval_seconds)*interval_seconds
+                rows=[]
+                while start<=last_closed_open:
                     # The Futures chart endpoint truncates responses at about 2,000 bars.
-                    # Stay below that ceiling; larger windows silently skip history.
-                    end=min(now,start+mins*60*1899)
+                    # Request 1,900 aligned candle opens and advance exactly one interval.
+                    end=min(last_closed_open,start+interval_seconds*1899)
                     url="https://futures.kraken.com/api/charts/v1/trade/%s/%s?from=%d&to=%d"%(contract,tf,start,end)
                     data=get(url)
                     batch=data.get("candles",[])
                     for c in batch:
                         t=int(c["time"]); t=t*1000 if t<10**12 else t
                         rows.append([t,c.get("open"),c.get("high"),c.get("low"),c.get("close"),c.get("volume")])
-                    start=end+mins*60; time.sleep(.1)
+                    start=end+interval_seconds
+                    time.sleep(.1)
                 uniq={r[0]:r for r in rows}; rows=[uniq[k] for k in sorted(uniq)]
                 rel="futures/%s_%s_%s.csv.gz"%(asset["symbol"],contract,tf)
                 path=out/rel; path.parent.mkdir(parents=True,exist_ok=True)

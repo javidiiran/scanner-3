@@ -366,11 +366,44 @@ def summarize_entries(records):
             out[tf][method]={}
             for stop_atr in (1.0,1.5,2.0):
                 rows=[r for r in records if r["timeframe"]==tf and r["method"]==method and r["stop_atr"]==stop_atr]
+                liquid=[r for r in rows if r["liquid_entry"]]
+                engine_liquid=[r for r in rows if r["engine_liquid_entry"]]
                 out[tf][method][str(stop_atr)]={
                     "all":summarize_rows(rows),
-                    "liquid_entry":summarize_rows([r for r in rows if r["liquid_entry"]]),
-                    "engine_liquid_entry":summarize_rows([r for r in rows if r["engine_liquid_entry"]]),
+                    "liquid_entry":summarize_rows(liquid),
+                    "liquid_daily_aligned":summarize_rows([r for r in liquid if r["daily_aligned"]]),
+                    "liquid_daily_unaligned":summarize_rows([r for r in liquid if not r["daily_aligned"]]),
+                    "engine_liquid_entry":summarize_rows(engine_liquid),
+                    "engine_liquid_daily_aligned":summarize_rows([r for r in engine_liquid if r["daily_aligned"]]),
                 }
+    return out
+
+def entry_asset_time_holdout(records):
+    out={}
+    for tf in ("1h","4h"):
+        out[tf]={}
+        for method in ("immediate_5m","sqzmom5","sqzmom5_15m_color","sqzmom5_15m_impulse","pullback_sqzmom5"):
+            out[tf][method]={}
+            for stop_atr in (1.0,1.5,2.0):
+                rows=[r for r in records if r["timeframe"]==tf and r["method"]==method
+                      and r["stop_atr"]==stop_atr and r["liquid_entry"]]
+                assets=sorted({r["asset"] for r in rows})
+                if len(rows)<10 or not assets:
+                    out[tf][method][str(stop_atr)]={"folds":[],"note":"too few liquid entries for holdout"}
+                    continue
+                times=sorted(int(r["signal_time_ms"]) for r in rows)
+                cutoff=times[int(.70*(len(times)-1))]
+                folds=[]
+                for fold in range(5):
+                    held=set(assets[fold::5])
+                    test=[r for r in rows if r["asset"] in held and int(r["signal_time_ms"])>cutoff]
+                    folds.append({
+                        "fold":fold,"test_signals":len(test),"test_assets":len({r["asset"] for r in test}),
+                        "all":summarize_rows(test),
+                        "daily_aligned":summarize_rows([r for r in test if r["daily_aligned"]]),
+                    })
+                out[tf][method][str(stop_atr)]={"folds":folds,
+                    "note":"asset/time holdout diagnostic; candidate selection used the same initial sample, so this is not an untouched final test"}
     return out
 
 def main():
@@ -407,6 +440,7 @@ def main():
         "maturity_debug":maturity_debug,
         "cross_rules":cross_rules,"cross_oos":oos,
         "entry_family_summary":summarize_entries(entries),
+        "entry_asset_time_holdout":entry_asset_time_holdout(entries),
         "entry_records":entries,
         "limitations":[
             "Exact Scanner LazyBear Impulse MACD and SQZMOM implementations are used.",
@@ -414,6 +448,7 @@ def main():
             "1m confirmation is not included in these entry-family variants; the separate exact-engine replay measures the current 1m-gated engine.",
             "The 4h start path is experimental and not part of the production engine.",
             "SMC OB retest variants are not included in this pass; the exact production engine and SMC-only breakout control are measured separately.",
+        "Entry holdout diagnostics are internal robustness checks because the candidate method was selected after inspecting the initial sample; they are not an untouched final test.",
             "No historical order-book, funding, open-interest, or liquidation series is available.",
         ],
     }
@@ -437,8 +472,8 @@ def main():
         md += [f"### {tf}",""]
         for name,stops in methods.items():
             for stop_atr,scopes in stops.items():
-                x=scopes["liquid_entry"]
-                md.append(f"- {name}, stop={stop_atr} ATR, liquid-only: n={x.get('signals',0)}, win rate={x.get('win_rate')}, gross R={x.get('avg_gross_r')}, net R 5/10/20 bps={x.get('avg_net_r_5bps')}/{x.get('avg_net_r_10bps')}/{x.get('avg_net_r_20bps')}, median risk={x.get('median_risk_pct')}% of price.")
+                x=scopes["liquid_entry"]; aligned=scopes["liquid_daily_aligned"]
+                md.append(f"- {name}, stop={stop_atr} ATR, liquid-only: n={x.get('signals',0)}, win rate={x.get('win_rate')}, net R 5/10/20 bps={x.get('avg_net_r_5bps')}/{x.get('avg_net_r_10bps')}/{x.get('avg_net_r_20bps')}; daily-aligned subset n={aligned.get('signals',0)}, win rate={aligned.get('win_rate')}, net10={aligned.get('avg_net_r_10bps')}.")
         md.append("")
     md += ["## Limitations",""]+["- "+x for x in payload["limitations"]]
     out.with_suffix(".md").write_text("\n".join(md)+"\n",encoding="utf-8")

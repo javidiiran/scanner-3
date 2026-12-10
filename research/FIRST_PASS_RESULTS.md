@@ -154,3 +154,17 @@ Daily alignment lifts total 4h cross precision in all five folds, but side-level
 ## 11. Expanded lower-timeframe collection
 
 To reduce the small entry sample and improve the exact-engine replay, a new collector run is using the exact same frozen 100-asset manifest and original Spot/Futures contract mappings, with Futures history extended to 1m = 7 days, 5m = 30 days, and 15m = 90 days. The collection workflow now retries transient 408/429/5xx/network failures. This run is separate from production and does not change main.
+
+
+### SMC order-block entry tests
+
+A causal SMC replay was added using the research backtest's streaming OB tracker. It tested fresh same-direction OB breaks formed after the higher-timeframe cross, followed by 5m SQZMOM; it also tested the first subsequent OB retest followed by SQZMOM.
+
+On the same short liquid Futures subset, these mandatory SMC triggers were weaker and later:
+- 4h fresh OB break + 5m SQZMOM: 44 entries, 38.6% wins, gross -0.034R, net -0.459R at 10 bps; median delay 190 minutes.
+- 4h fresh OB break + 5m SQZMOM + 15m Impulse alignment: 38 entries, 39.5% wins, gross -0.013R, net -0.395R; median delay about 203 minutes.
+- 4h OB retest + 5m SQZMOM: 11 entries, 27.3% wins, net -0.722R; median delay 230 minutes.
+- 1h fresh OB break + 5m SQZMOM: 61 entries, 39.3% wins, net -0.463R.
+- 1h OB retest + 5m SQZMOM: 9 entries, 33.3% wins, net -0.984R.
+
+These results do not support making an OB break or retest a mandatory late entry gate. The next test treats SMC as optional confluence at the candidate entry (active same-direction zone, recent fresh break, recent retest, and distance to the zone), while keeping the 4h + daily + SQZMOM/15m-Impulse candidate independent.

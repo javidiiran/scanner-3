@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import scanner as s
 
-TF_MS = {"5m":300000,"15m":900000,"1h":3600000,"4h":14400000,"1d":86400000}
+TF_MS = {"1m":60000,"5m":300000,"15m":900000,"1h":3600000,"4h":14400000,"1d":86400000}
 HORIZONS = {"1h":48,"4h":42}
 BARRIERS = {"1h":3.0,"4h":4.0}
 STOP_R, TARGET_R, MAX_HOLD_BARS = 1.0, 1.5, 288

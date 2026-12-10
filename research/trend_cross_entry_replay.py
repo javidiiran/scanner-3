@@ -733,6 +733,38 @@ def entry_feature_filter_summary(records):
     return out
 
 
+def entry_feature_filter_oos(records):
+    tests=[
+        ("1h","futures","pre_cross_first_sqzmom5","volume_15m_ge_1_2",lambda r:r["volume_15m_ge_1_2"]),
+        ("1h","futures","pre_cross_first_sqzmom5","range_expansion_ge_1_2_atr",lambda r:r["range_expansion_ge_1_2_atr"]),
+        ("1h","futures","pre_cross_first_sqzmom5_15m_impulse","range_expansion_ge_1_2_atr",lambda r:r["range_expansion_ge_1_2_atr"]),
+        ("4h","futures","pre_cross_first_sqzmom5_15m_impulse","btc_relative_roc3_aligned",lambda r:r["btc_relative_roc3_aligned"]),
+        ("4h","futures","smc_fresh_break_sqzmom5","impulse5_aligned",lambda r:r["impulse5_aligned"]),
+    ]
+    out={}
+    for tf,venue,method,filter_name,predicate in tests:
+        rows=[r for r in records if r["timeframe"]==tf and r["venue"]==venue
+              and r["method"]==method and r["stop_atr"]==1.5 and r["liquid_entry"] and predicate(r)]
+        assets=sorted({r["asset"] for r in rows})
+        item={"filter":filter_name,"full_sample":summarize_rows(rows),"folds":[]}
+        if len(rows)<10 or not assets:
+            item["note"]="too few filtered entries for held-out asset/time diagnostics"
+            out.setdefault(tf,{}).setdefault(venue,{})[method+":"+filter_name]=item
+            continue
+        times=sorted(int(r["signal_time_ms"]) for r in rows)
+        cutoff=times[int(.70*(len(times)-1))]
+        for fold in range(5):
+            held=set(assets[fold::5])
+            test=[r for r in rows if r["asset"] in held and int(r["signal_time_ms"])>cutoff]
+            item["folds"].append({
+                "fold":fold,"test_signals":len(test),"test_assets":len({r["asset"] for r in test}),
+                "all":summarize_rows(test),
+            })
+        item["note"]="asset/time holdout diagnostic; these filters were discovered on this same sample, so folds are diagnostic rather than an untouched final test"
+        out.setdefault(tf,{}).setdefault(venue,{})[method+":"+filter_name]=item
+    return out
+
+
 def main():
     ap=argparse.ArgumentParser()
     ap.add_argument("--data",default="scanner3_research_data")
@@ -784,6 +816,7 @@ def main():
         "venue_event_summary":venue_event_summary,
         "entry_family_summary":summarize_entries(entries),
         "entry_feature_filter_summary":entry_feature_filter_summary(entries),
+        "entry_feature_filter_oos":entry_feature_filter_oos(entries),
         "entry_replay_debug":entry_debug,
         "entry_asset_time_holdout":entry_asset_time_holdout(entries),
         "entry_records":entries,

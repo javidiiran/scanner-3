@@ -2,7 +2,7 @@ name: Scanner 3 Validation
 
 on:
   push:
-    branches: [main, scanner3-full-market-universe, scanner3-backtest-unified]
+    branches: [main, scanner3-full-market-universe, scanner3-backtest-unified, research/50-asset-start-study]
     paths:
       - "scanner.py"
       - "scanner3_engine.py"

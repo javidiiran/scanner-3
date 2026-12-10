@@ -156,6 +156,23 @@ With next-4h-open entry, 1.5 ATR stop, 1.5R target:
 - The time-split diagnostic and asset-cluster bootstrap intervals were positive on both venues. Futures asset-bootstrap 95% net10 interval was approximately +0.343R to +0.824R; Spot was +0.438R to +0.953R. Every one of five asset folds was positive for this selected combination.
 
 
+
+### Regime stability and BTC-relative context
+
+A month-by-month check weakens any claim of general robustness. For the strict candidate (daily aligned, ATR rank <=25%, ADX not rising, volume ratio <4):
+- Futures monthly net10: July 5 trades +0.936R; August 9 -0.679R; September 8 -0.437R; October 38 +0.932R; November 10 +0.973R; December 1 +1.469R.
+- Spot monthly net10: September 6 trades -0.641R; October 42 +0.806R; November 18 +0.914R; December 3 +0.570R.
+
+The apparent positive chronological 70/30 test is concentrated in the later October–December market regime. Asset folds share this same time regime, so positive cross-sectional folds do not prove time-regime robustness. Treat this as a regime-sensitive candidate, not a validated all-weather setup.
+
+BTC context adds useful exploratory information:
+- Requiring BTC daily direction to be bearish raises the strict candidate to 41 Futures trades at +0.650R net10 and 48 Spot trades at +0.833R.
+- Asset 12-hour relative weakness versus BTC (asset 4h ROC3 minus BTC 4h ROC3 below zero) leaves 26 Futures trades at +0.915R and 17 Spot trades at +1.149R net10, but sample sizes are small.
+- Seven-day relative weakness versus BTC is less restrictive: 57 Futures trades at +0.528R and 54 Spot trades at +0.677R net10.
+
+Relative weakness versus BTC should be included as a graded context feature in the next replay, not yet as a hard gate. The next test must separate market regimes and include a genuinely forward shadow period; it must not rely on the current late-period concentration.
+
+
 ### Filter ablation inside the 4h SELL sweep/reclaim family
 
 The strongest candidate is not dependent on all five conditions being hard gates. The nested sample comparison was:

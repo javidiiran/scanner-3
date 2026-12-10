@@ -1,4 +1,4 @@
-name: Scanner 4 Legacy Run Cleanup
+name: Scanner 4 Legacy Run Cleanup (one-time)
 
 on:
   push:

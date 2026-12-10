@@ -705,6 +705,70 @@ def _self_test() -> None:
     assert blocked.state and blocked.state["stage"] == "WAIT_TRIGGER_WINDOW"
     assert blocked.reason == "waiting_four_candle_window_conditions"
 
+    # A closed trigger turn from an earlier bar is retained for four intervals.
+    # SMC may happen first; later HTF alignment completes the same window.
+    trigger_rows = [
+        {"time": 0}, {"time": 3_600_000}, {"time": 7_200_000},
+    ]
+    window_start = advance_motor_candidate(
+        None, motor_id="motor1", symbol="WINDOW", basket_id="futures_adxer",
+        allowed_direction="BUY", now_ms=10_800_000,
+        trigger_line=[0, -1, 0.5], trigger_bar_time_ms=7_200_000,
+        trigger_interval_ms=3_600_000, alignment_lines={"4h": [0, -1, -2]},
+        trigger_candles=trigger_rows,
+        fifteen_minute_line=[0, 1], five_minute_line=[0, 1],
+        one_minute_line=[0, -1], five_minute_bar_time_ms=0,
+        one_minute_candles=[], fifteen_minute_candles=[],
+    )
+    assert window_start.state and window_start.state["stage"] == "WAIT_TRIGGER_WINDOW"
+    assert window_start.state["trigger_bar_time_ms"] == 7_200_000
+    assert window_start.state["trigger_deadline_ms"] == 25_200_000
+
+    original_window_ob = aligned_15m_order_block_breakout
+    try:
+        aligned_15m_order_block_breakout = lambda *args, **kwargs: {
+            "direction": "BUY", "ob_kind": "internal", "ob_low": 10.0, "ob_high": 11.0
+        }
+        smc_first = advance_motor_candidate(
+            window_start.state, motor_id="motor1", symbol="WINDOW", basket_id="futures_adxer",
+            allowed_direction="BUY", now_ms=11_700_000,
+            trigger_line=[0, -1, 0.5], trigger_bar_time_ms=7_200_000,
+            trigger_interval_ms=3_600_000, alignment_lines={"4h": [0, -1, -2]},
+            trigger_candles=trigger_rows,
+            fifteen_minute_line=[0, 1], five_minute_line=[0, 1],
+            one_minute_line=[0, -1], five_minute_bar_time_ms=0,
+            one_minute_candles=[], fifteen_minute_candles=[{"time": 10_800_000}],
+        )
+        assert smc_first.state and smc_first.state["stage"] == "WAIT_TRIGGER_WINDOW"
+        assert smc_first.state["smc_confirmed_at_ms"] == 11_700_000
+        aligned_later = advance_motor_candidate(
+            smc_first.state, motor_id="motor1", symbol="WINDOW", basket_id="futures_adxer",
+            allowed_direction="BUY", now_ms=12_000_000,
+            trigger_line=[0, -1, 0.5], trigger_bar_time_ms=7_200_000,
+            trigger_interval_ms=3_600_000, alignment_lines={"4h": [0, 1, 2]},
+            trigger_candles=trigger_rows,
+            fifteen_minute_line=[0, -1], five_minute_line=[0, 1],
+            one_minute_line=[0, -1], five_minute_bar_time_ms=0,
+            one_minute_candles=[], fifteen_minute_candles=[{"time": 10_800_000}],
+        )
+        assert aligned_later.state and aligned_later.state["stage"] == "WAIT_5M"
+        assert aligned_later.reason == "trigger_window_conditions_confirmed"
+
+        expired_window = advance_motor_candidate(
+            window_start.state, motor_id="motor1", symbol="WINDOW", basket_id="futures_adxer",
+            allowed_direction="BUY", now_ms=25_200_001,
+            trigger_line=[0, -1, 0.5], trigger_bar_time_ms=7_200_000,
+            trigger_interval_ms=3_600_000, alignment_lines={"4h": [0, -1, -2]},
+            trigger_candles=trigger_rows,
+            fifteen_minute_line=[0, 1], five_minute_line=[0, 1],
+            one_minute_line=[0, -1], five_minute_bar_time_ms=0,
+            one_minute_candles=[], fifteen_minute_candles=[],
+        )
+        assert expired_window.state and expired_window.state["stage"] == "IDLE"
+        assert expired_window.reason == "four_candle_trigger_window_expired"
+    finally:
+        aligned_15m_order_block_breakout = original_window_ob
+
     # Sequential shared gates: 15m SMC price breakout (without a 15m
     # slope gate) -> aligned 5m slope within 30m -> 1m slope turn.
     original_ob = aligned_15m_order_block_breakout
@@ -716,7 +780,7 @@ def _self_test() -> None:
         post_trigger_state["trigger_confirmed_at_ms"] = 900_000
         waiting5 = advance_motor_candidate(
             post_trigger_state, motor_id="motor1", symbol="TEST", basket_id="futures_adxer",
-            allowed_direction="BUY", now_ms=1_000_000,
+            allowed_direction="BUY", now_ms=1_800_000,
             trigger_line=[0, -1, 0.5], trigger_bar_time_ms=60_000,
             trigger_interval_ms=3_600_000, alignment_lines=aligned,
             # 15m MACD may be opposite here: after the trigger, 15m is SMC-only.

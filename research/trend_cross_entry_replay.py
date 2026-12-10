@@ -13,6 +13,7 @@ import statistics
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import scanner as s
+import backtest_scanner3 as bt
 
 TF_MS = {"1m":60000,"5m":300000,"15m":900000,"1h":3600000,"4h":14400000,"1d":86400000}
 HORIZONS = {"1h":48,"4h":42}
@@ -283,6 +284,8 @@ def entry_family_replay(data_dir, coverage, events):
         hist15=s.sqzmom_histogram(c15); colors15=s.histogram_colors(hist15)
         md15,sg15=s.impulse_macd_series(c15)
         ema15=s.ema([float(x.close) for x in c15],20); atr15=s.atr_values(c15,14)
+        smc_tracker=bt.SMCReplay()
+        smc_snapshots=[smc_tracker.add(x) for x in c15]
         atr5=s.atr_values(c5,14)
         for event in [r for r in events if r["asset"]==asset and r["venue"]=="futures" and r["timeframe"] in ("1h","4h")]:
             cross_ms=int(event["event_time_ms"]); direction=event["direction"]; tf=event["timeframe"]
@@ -304,6 +307,46 @@ def entry_family_replay(data_dir, coverage, events):
                             "daily_aligned":event["daily_direction"]==direction,**activity,**result})
             first_sqz=None; first_sqz_color=None; first_sqz_impulse=None
             pullback_seen=False; pullback_index=None; first_pullback_sqz=None
+            # Find a fresh aligned OB break formed after the higher-timeframe cross,
+            # then the first subsequent directional retest in the same post-cross window.
+            start15=bisect.bisect_right(c15_close_times,cross_ms)
+            end15=bisect.bisect_right(c15_close_times,cross_ms+window_bars*TF_MS["5m"])
+            cross15_index=bisect.bisect_right(c15_close_times,cross_ms)-1
+            smc_fresh_ms=None; smc_retest_ms=None; smc_fresh_index=None
+            for k_smc in range(max(0,start15),min(end15,len(smc_snapshots))):
+                snap=smc_snapshots[k_smc]
+                if smc_fresh_ms is None:
+                    for fresh_event in snap.get("fresh",[]):
+                        if fresh_event.get("direction")!=direction: continue
+                        matched=next((b for b in snap.get("active",[])
+                            if b.get("kind")==fresh_event.get("kind")
+                            and b.get("direction")==direction
+                            and abs(float(b.get("low",0))-float(fresh_event.get("low",0)))<=max(1e-10,abs(float(fresh_event.get("low",0)))*1e-6)
+                            and abs(float(b.get("high",0))-float(fresh_event.get("high",0)))<=max(1e-10,abs(float(fresh_event.get("high",0)))*1e-6)),None)
+                        if matched and int(matched.get("created_index",-1))>cross15_index:
+                            smc_fresh_ms=int(c15[k_smc].time)+TF_MS["15m"]
+                            smc_fresh_index=k_smc
+                            break
+                elif k_smc>smc_fresh_index and direction in snap.get("retests",[]):
+                    post_cross_blocks=[b for b in snap.get("active",[])
+                        if b.get("direction")==direction and int(b.get("created_index",-1))>cross15_index]
+                    if post_cross_blocks:
+                        smc_retest_ms=int(c15[k_smc].time)+TF_MS["15m"]
+                        break
+            def first_sqzmom_after(start_ms, end_ms, require_impulse=False):
+                j0=bisect.bisect_left(c5_times,int(start_ms))
+                j1=bisect.bisect_left(c5_times,int(end_ms))
+                for jj in range(max(2,j0),min(j1,len(c5)-MAX_HOLD_BARS-1)):
+                    if jj+1>=len(c5) or any(x is None for x in colors5[jj-2:jj+1]): continue
+                    if s.sqzmom_direction_from_colors(colors5[jj-2:jj+1])!=direction: continue
+                    asof_j=c5[jj].time+TF_MS["5m"]
+                    kk=bisect.bisect_right(c15_close_times,asof_j)-1
+                    if require_impulse:
+                        if kk<0 or md15[kk] is None or sg15[kk] is None: continue
+                        impulse_j=s.impulse_direction_from_values(md15[:kk+1],sg15[:kk+1],c15[kk].close)
+                        if impulse_j!=direction: continue
+                    return jj
+                return None
             for j in range(max(2,start-1),end):
                 if j+1>=len(c5) or atr5[j] is None: continue
                 asof=c5[j].time+TF_MS["5m"]
@@ -329,6 +372,12 @@ def entry_family_replay(data_dir, coverage, events):
                     first_pullback_sqz=j
             methods={"sqzmom5":first_sqz,"sqzmom5_15m_color":first_sqz_color,
                      "sqzmom5_15m_impulse":first_sqz_impulse,"pullback_sqzmom5":first_pullback_sqz}
+            if smc_fresh_ms is not None:
+                methods["smc_fresh_break_sqzmom5"]=first_sqzmom_after(smc_fresh_ms,cross_ms+window_bars*TF_MS["5m"],False)
+                methods["smc_fresh_break_sqzmom5_15m_impulse"]=first_sqzmom_after(smc_fresh_ms,cross_ms+window_bars*TF_MS["5m"],True)
+            if smc_retest_ms is not None:
+                methods["smc_retest_sqzmom5"]=first_sqzmom_after(smc_retest_ms,cross_ms+window_bars*TF_MS["5m"],False)
+                methods["smc_retest_sqzmom5_15m_impulse"]=first_sqzmom_after(smc_retest_ms,cross_ms+window_bars*TF_MS["5m"],True)
             for method,j in methods.items():
                 if j is None or j+1>=len(c5) or atr5[j] is None: continue
                 signal_ms=c5[j].time+TF_MS["5m"]
@@ -362,7 +411,9 @@ def summarize_entries(records):
     out={}
     for tf in ("1h","4h"):
         out[tf]={}
-        for method in ("immediate_5m","sqzmom5","sqzmom5_15m_color","sqzmom5_15m_impulse","pullback_sqzmom5"):
+        for method in ("immediate_5m","sqzmom5","sqzmom5_15m_color","sqzmom5_15m_impulse","pullback_sqzmom5",
+                       "smc_fresh_break_sqzmom5","smc_fresh_break_sqzmom5_15m_impulse",
+                       "smc_retest_sqzmom5","smc_retest_sqzmom5_15m_impulse"):
             out[tf][method]={}
             for stop_atr in (1.0,1.5,2.0):
                 rows=[r for r in records if r["timeframe"]==tf and r["method"]==method and r["stop_atr"]==stop_atr]
@@ -382,7 +433,9 @@ def entry_asset_time_holdout(records):
     out={}
     for tf in ("1h","4h"):
         out[tf]={}
-        for method in ("immediate_5m","sqzmom5","sqzmom5_15m_color","sqzmom5_15m_impulse","pullback_sqzmom5"):
+        for method in ("immediate_5m","sqzmom5","sqzmom5_15m_color","sqzmom5_15m_impulse","pullback_sqzmom5",
+                       "smc_fresh_break_sqzmom5","smc_fresh_break_sqzmom5_15m_impulse",
+                       "smc_retest_sqzmom5","smc_retest_sqzmom5_15m_impulse"):
             out[tf][method]={}
             for stop_atr in (1.0,1.5,2.0):
                 rows=[r for r in records if r["timeframe"]==tf and r["method"]==method

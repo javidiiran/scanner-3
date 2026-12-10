@@ -862,12 +862,21 @@ def _self_test() -> None:
     finally:
         _smc_build_all_boxes = original_boxes
 
-    five_minute_expired = advance_candidate(
+    five_minute_at_deadline = advance_candidate(
         {"symbol":"TEST","direction":"BUY","stage":"WAIT_5M","created_at_ms":1,
          "motor":1,"five_minute_wait_started_at_ms":1000,"last_1h_trigger_bar_time_ms":900},
         symbol="TEST",allowed_direction="BUY",now_ms=1000+FIVE_MINUTE_WAIT_MS,
         four_hour_line=[0,1,2],one_hour_line=[0,1,2],fifteen_minute_line=[0,1],
         five_minute_line=[0,1],one_minute_line=[0,1])
+    assert five_minute_at_deadline.state and five_minute_at_deadline.state["stage"]=="WAIT_1M_TURN"
+    assert five_minute_at_deadline.reason=="five_minute_slope_confirmed"
+
+    five_minute_expired = advance_candidate(
+        {"symbol":"TEST","direction":"BUY","stage":"WAIT_5M","created_at_ms":1,
+         "motor":1,"five_minute_wait_started_at_ms":1000,"last_1h_trigger_bar_time_ms":900},
+        symbol="TEST",allowed_direction="BUY",now_ms=1001+FIVE_MINUTE_WAIT_MS,
+        four_hour_line=[0,1,2],one_hour_line=[0,1,2],fifteen_minute_line=[0,1],
+        five_minute_line=[0,-1],one_minute_line=[0,1])
     assert five_minute_expired.state and five_minute_expired.state["stage"]=="IDLE"
     assert five_minute_expired.reason=="five_minute_timeout"
 

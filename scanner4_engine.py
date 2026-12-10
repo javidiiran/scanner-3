@@ -695,7 +695,7 @@ def _self_test() -> None:
     # Alignment gates are different by motor; 4h is never a trigger.
     blocked = advance_motor_candidate(
         None, motor_id="motor1", symbol="TEST", basket_id="futures_adxer",
-        allowed_direction="BUY", now_ms=100_000,
+        allowed_direction="BUY", now_ms=3_660_000,
         trigger_line=[0, -1, 0.5], trigger_bar_time_ms=60_000,
         trigger_interval_ms=3_600_000, alignment_lines={"4h": [0, -1, -2]},
         fifteen_minute_line=[0, 1], five_minute_line=[0, 1],
@@ -778,6 +778,8 @@ def _self_test() -> None:
         }
         post_trigger_state = dict(trigger.state)
         post_trigger_state["trigger_confirmed_at_ms"] = 900_000
+        post_trigger_state["alignment_confirmed_at_ms"] = 900_000
+        post_trigger_state["trigger_deadline_ms"] = 15_300_000
         waiting5 = advance_motor_candidate(
             post_trigger_state, motor_id="motor1", symbol="TEST", basket_id="futures_adxer",
             allowed_direction="BUY", now_ms=1_800_000,
@@ -874,7 +876,7 @@ def _self_test() -> None:
     assert cooled.reason == "cooldown_active"
     opposite_direction = advance_motor_candidate(
         None, motor_id="motor1", symbol="TEST", basket_id="futures_adxer",
-        allowed_direction="SELL", now_ms=200_000,
+        allowed_direction="SELL", now_ms=3_660_000,
         trigger_line=[0, 1, -0.5], trigger_bar_time_ms=60_000,
         trigger_interval_ms=3_600_000, alignment_lines={"4h": [0, -1, -2]},
         fifteen_minute_line=[0, -1], five_minute_line=[0, -1],
@@ -882,7 +884,7 @@ def _self_test() -> None:
         one_minute_candles=[], fifteen_minute_candles=[],
         cooldown_until_ms=0,
     )
-    assert opposite_direction.state and opposite_direction.state["stage"] == "WAIT_15M_SMC"
+    assert opposite_direction.state and opposite_direction.state["stage"] == "WAIT_TRIGGER_WINDOW"
 
     # The actual SMC builder remains exercised with a deterministic 260-bar fixture.
     smc_fixture = []

@@ -100,10 +100,16 @@ close-based structure breaks, and high/low mitigation.
   controls, filter/cycle statistics, BTC/XAUT status, and today's full signal
   history with issue time, issue price, current price, adverse-direction ❌,
   and the originating basket and motor for each signal.
-- Automated reports include six-timeframe Technical Ratings and Impulse MACD
-  status for each signal (5m, 15m, 30m, 1h, 4h, 1d). Manual reports omit those
-  six-timeframe details and instead show all today's signals with issue price,
-  current price, adverse-direction marker, and last-cycle filter counts.
+- Each automated signal line displays the originating motor and basket:
+  Motor 1 is labeled «تغییر جهت اولیه MD یک‌ساعته» and Motor 2 is labeled
+  «تغییر جهت اولیه MD نیم‌ساعته»; the basket is explicitly labeled 1, 2, or 3.
+  The automatic report also retains weekly/daily/hourly price changes and both
+  six-timeframe indicator rows for every signal: Technical Ratings and Impulse
+  MACD direction/status at 5m, 15m, 30m, 1h, 4h, and 1d.
+- In the manual daily-signal history, each signal row contains only issue time,
+  symbol/direction, motor type, basket type, issue price, current price, and
+  the adverse-direction ❌ when applicable. It does not show weekly/daily/hourly
+  changes or six-timeframe MACD/Technical Ratings details.
 - Daily signal history resets at Tehran midnight. Every confirmed signal is
   persisted with its issue timestamp and price before report delivery.
 - Report text and controls are sent before supplemental signal charts.

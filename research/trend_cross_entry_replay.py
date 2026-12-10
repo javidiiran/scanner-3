@@ -375,7 +375,9 @@ def entry_family_replay(data_dir, coverage, events):
             asset_aligned=asset_ctx.get("daily_direction")==direction
             btc_aligned=btc_ctx.get("daily_direction")==direction
             return {"daily_aligned":bool(asset_aligned),"btc_daily_aligned":bool(btc_aligned),
-                    "daily_and_btc_aligned":bool(asset_aligned and btc_aligned)}
+                    "daily_and_btc_aligned":bool(asset_aligned and btc_aligned),
+                    "daily_direction_at_entry":asset_ctx.get("daily_direction"),
+                    "btc_daily_direction_at_entry":btc_ctx.get("daily_direction")}
         asset_events=[r for r in events if r["asset"]==asset and r["venue"]==venue and r["timeframe"] in ("1h","4h")]
         for event in asset_events:
             cross_ms=int(event["event_time_ms"]); direction=event["direction"]; tf=event["timeframe"]
@@ -404,6 +406,8 @@ def entry_family_replay(data_dir, coverage, events):
                         smc=smc_confluence_metrics(smc_snapshots,c15,c15_close_times,atr15,cross_ms,direction,result["entry_price"],cross15_index)
                         records.append({"asset":asset,"venue":venue,"timeframe":tf,"direction":direction,
                             "method":"immediate_5m","signal_time_ms":cross_ms,"entry_delay_minutes":0.0,
+                            "daily_direction_at_cross":event.get("daily_direction"),
+                            "btc_daily_direction_at_cross":event.get("btc_daily_direction"),
                             **context_flags(cross_ms),**activity,**smc,**result})
             first_sqz=None; first_sqz_color=None; first_sqz_impulse=None
             pullback_seen=False; pullback_index=None; first_pullback_sqz=None
@@ -516,6 +520,8 @@ def entry_family_replay(data_dir, coverage, events):
                     records.append({"asset":asset,"venue":venue,"timeframe":tf,"direction":direction,
                         "method":method,"signal_time_ms":signal_ms,
                         "entry_delay_minutes":round((signal_ms-cross_ms)/60000,2),
+                        "daily_direction_at_cross":event.get("daily_direction"),
+                        "btc_daily_direction_at_cross":event.get("btc_daily_direction"),
                         **context_flags(signal_ms),**activity,**smc,**result})
     return records,debug
 

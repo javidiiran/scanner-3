@@ -791,7 +791,7 @@ def _self_test() -> None:
             one_minute_candles=[], fifteen_minute_candles=[{"time": 900_000}],
         )
         assert waiting5.state and waiting5.state["stage"] == "WAIT_5M"
-        assert waiting5.reason == "15m_smc_breakout_confirmed"
+        assert waiting5.reason == "trigger_window_conditions_confirmed"
         assert waiting5.state["smc_confirmed_at_ms"] == 1_800_000
 
         waiting1 = advance_motor_candidate(

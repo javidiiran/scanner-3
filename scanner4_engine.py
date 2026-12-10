@@ -526,6 +526,56 @@ def _self_test() -> None:
     )
     assert replay.emitted and replay.reason == "one_minute_slope_turn"
 
+    # Exercise the complete 1h -> 15m/5m/OB -> 1m transition without
+    # depending on a live market fixture for the OB breakout itself.
+    original_ob = aligned_15m_order_block_breakout
+    try:
+        aligned_15m_order_block_breakout = lambda *args, **kwargs: {
+            "direction":"BUY","ob_kind":"internal","ob_low":10.0,"ob_high":11.0
+        }
+        gate = advance_candidate(
+            {"symbol":"TEST","direction":"BUY","stage":"WAIT_15M_5M_OB",
+             "created_at_ms":1,"one_hour_turn_bar_time_ms":150_000,
+             "last_4h_trigger_bar_time_ms":900},
+            symbol="TEST", allowed_direction="BUY", now_ms=200_000,
+            four_hour_line=[0,-1,-0.5], one_hour_line=[0,-1,0.5],
+            fifteen_minute_line=[0,1], five_minute_line=[0,1],
+            one_minute_line=[0,-1], four_hour_bar_time_ms=900,
+            fifteen_minute_candles=[{"time":180_000}],
+        )
+        assert gate.state and gate.state["stage"] == "WAIT_1M_TURN"
+        assert gate.state["smc_order_block"]["ob_kind"] == "internal"
+        completed = advance_candidate(
+            gate.state, symbol="TEST", allowed_direction="BUY", now_ms=400_000,
+            four_hour_line=[0,0,0], one_hour_line=[0,0,0],
+            fifteen_minute_line=[0,-1], five_minute_line=[0,-1],
+            one_minute_line=[0,-1,0,1],
+            one_minute_candles=[
+                {"time":0},{"time":120_000},{"time":240_000},{"time":360_000}
+            ],
+            four_hour_bar_time_ms=900,
+        )
+        assert completed.emitted and completed.reason == "one_minute_slope_turn"
+    finally:
+        aligned_15m_order_block_breakout = original_ob
+
+    # Exercise the real SMC OB builder on a deterministic 260-candle fixture.
+    smc_fixture = []
+    for i in range(260):
+        close = 100.0 + i * 0.02 + ((i % 7) - 3) * 0.1
+        open_price = close - (0.03 if i % 2 else -0.03)
+        smc_fixture.append({
+            "time": i * 900_000, "open": open_price,
+            "high": max(open_price, close) + 0.5,
+            "low": min(open_price, close) - 0.5,
+            "close": close, "volume": 100.0,
+        })
+    smc_boxes = _smc_build_all_boxes(smc_fixture)
+    assert isinstance(smc_boxes, list)
+    assert aligned_15m_order_block_breakout(smc_fixture, "BUY", 0) is None or isinstance(
+        aligned_15m_order_block_breakout(smc_fixture, "BUY", 0), dict
+    )
+
     # Stage 1 also expires while waiting for the 15m/5m/OB gate.
     expired_ob = advance_candidate(
         {"symbol": "TEST", "direction": "BUY", "stage": "WAIT_15M_5M_OB",

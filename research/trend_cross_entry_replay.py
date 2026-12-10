@@ -354,6 +354,8 @@ def entry_family_replay(data_dir, coverage, events):
             debug[venue][tf]["events_total"]=event_counts[(venue,tf)]
     for asset in sorted({k[0] for k in coverage}):
       for venue in ("futures","spot"):
+        if asset not in assets_by_venue[venue]:
+            continue
         c1m=load_candles(data_dir,coverage.get((asset,venue,"1m")))
         c5=load_candles(data_dir,coverage.get((asset,venue,"5m")))
         c15=load_candles(data_dir,coverage.get((asset,venue,"15m")))

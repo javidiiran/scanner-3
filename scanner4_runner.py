@@ -293,8 +293,10 @@ def _unique_market_movers(metrics: dict[str, dict[str, Any]], positive: bool) ->
         candidate = {**item, "asset_key": asset, "symbol": symbol, "change24h": change}
         previous = grouped.get(asset)
         if previous is None or (change > previous["change24h"] if positive else change < previous["change24h"]):
+            if previous is None or abs(change) > abs(float(previous["change24h"])):
             grouped[asset] = candidate
-    return list(grouped.values())
+    return [item for item in grouped.values()
+            if (float(item["change24h"]) > 0 if positive else float(item["change24h"]) < 0)]
 
 def _unique_market_rank(metrics: dict[str, dict[str, Any]], kind: str) -> list[dict[str, Any]]:
     grouped = {}
@@ -808,7 +810,8 @@ def run_cycle(manual_report=False) -> int:
             try:
                 daily = _fetch_cached_candles(symbol, "1d", TIMEFRAMES["1d"])
                 hourly = _fetch_cached_candles(symbol, "1h", TIMEFRAMES["1h"])
-                minute = _fetch_cached_candles(symbol, "1m", TIMEFRAMES["1m"]) if symbol in ALWAYS_WATCH_SYMBOLS else []
+                asset = str(data.get("basket_metrics", {}).get(symbol, {}).get("asset_key") or _asset_key(symbol)).upper()
+                minute = _fetch_cached_candles(symbol, "1m", TIMEFRAMES["1m"]) if asset in ("BTC", "XAUT") else []
                 return symbol, daily, hourly, minute
             except Exception:
                 return symbol, [], [], []
@@ -820,8 +823,11 @@ def run_cycle(manual_report=False) -> int:
                 changes = _market_metrics(symbol, daily, hourly)
                 metrics.update(changes)
                 metrics["daily_direction"] = engine.daily_allowed_direction(_closed_dicts(daily))
-                if symbol in ALWAYS_WATCH_SYMBOLS:
+                asset = str(metrics.get("asset_key") or _asset_key(symbol)).upper()
+                canonical_always = {"BTC": "PF_XBTUSD", "XAUT": "PF_XAUTUSD"}.get(asset)
+                if canonical_always:
                     status_item = {
+                        "symbol": symbol,
                         "price": float(minute[-1].close) if minute and not market.candle_is_stale(minute[-1], TIMEFRAMES["1m"]) else None,
                         "direction": metrics["daily_direction"],
                         **{k: round(float(v), 3) if v is not None else None for k, v in changes.items()},
@@ -837,7 +843,7 @@ def run_cycle(manual_report=False) -> int:
                         LOG.warning("Manual always-watch report indicators unavailable for %s: %s", symbol, exc)
                         status_item["report_technical_ratings"] = {tf: "N/A" for tf in ("5m","15m","30m","1h","4h","1d")}
                         status_item["report_impulse_macd"] = {tf: "N/A" for tf in ("5m","15m","30m","1h","4h","1d")}
-                    data.setdefault("always_watch_status", {})[symbol] = status_item
+                    data.setdefault("always_watch_status", {})[canonical_always] = status_item
         send_report([], state, manual=True)
         save_state(state)
         return 0
@@ -872,11 +878,14 @@ def run_cycle(manual_report=False) -> int:
             else:
                 errors[symbol] = status
 
-    for symbol in ALWAYS_WATCH_SYMBOLS:
+    for symbol in symbols:
         if symbol in errors:
-            data.setdefault("always_watch_status", {})[symbol] = {
-                "error": errors[symbol], "updated_at_ms": now,
-            }
+            asset = str(data.get("basket_metrics", {}).get(symbol, {}).get("asset_key") or _asset_key(symbol)).upper()
+            canonical_always = {"BTC": "PF_XBTUSD", "XAUT": "PF_XAUTUSD"}.get(asset)
+            if canonical_always:
+                data.setdefault("always_watch_status", {})[canonical_always] = {
+                    "error": errors[symbol], "updated_at_ms": now,
+                }
 
     signals = []
     reasons = {}
@@ -886,8 +895,11 @@ def run_cycle(manual_report=False) -> int:
         changes = _market_metrics(symbol, bundle["c1d"], bundle["c1h"])
         metrics.update(changes)
         metrics["daily_direction"] = engine.daily_allowed_direction(_closed_dicts(bundle["c1d"]))
-        if symbol in ALWAYS_WATCH_SYMBOLS:
+        asset = str(metrics.get("asset_key") or _asset_key(symbol)).upper()
+        canonical_always = {"BTC": "PF_XBTUSD", "XAUT": "PF_XAUTUSD"}.get(asset)
+        if canonical_always:
             status_item = {
+                "symbol": symbol,
                 "price": float(bundle["c1m"][-1].close), "direction": metrics["daily_direction"],
                 **{k: round(float(v), 3) if v is not None else None for k, v in changes.items()},
                 "updated_at_ms": now,
@@ -898,7 +910,7 @@ def run_cycle(manual_report=False) -> int:
                 LOG.warning("Always-watch report indicators unavailable for %s: %s", symbol, exc)
                 status_item["report_technical_ratings"] = {tf: "N/A" for tf in ("5m","15m","30m","1h","4h","1d")}
                 status_item["report_impulse_macd"] = {tf: "N/A" for tf in ("5m","15m","30m","1h","4h","1d")}
-            data.setdefault("always_watch_status", {})[symbol] = status_item
+            data.setdefault("always_watch_status", {})[canonical_always] = status_item
 
     for symbol, basket_id in basket_memberships:
         bundle = bundles.get(symbol)
@@ -1055,24 +1067,20 @@ def _replacement_symbol(data: dict[str, Any], basket_id: str, removed_symbol: st
         current = list(data.get("movers_basket", []))
         item = metrics.get(removed_symbol, {})
         side = item.get("movers_side")
-        change = item.get("change1d")
+        change = item.get("change24h")
         if side not in ("TOP_GAINER", "TOP_LOSER"):
             try:
                 side = "TOP_GAINER" if float(change) > 0 else "TOP_LOSER"
             except (TypeError, ValueError):
                 return None
-        ranked = [dict(v, symbol=k, asset_key=v.get("asset_key") or _asset_key(k))
-                  for k, v in metrics.items()
-                  if v.get("market_type") == "FUTURES" and v.get("change24h") is not None
-                  and ((float(v["change24h"]) > 0) if side == "TOP_GAINER" else (float(v["change24h"]) < 0))]
-        ranked.sort(key=lambda x: ((-float(x["change24h"])) if side == "TOP_GAINER" else float(x["change24h"]),
-                                  x["asset_key"], x["symbol"]))
-        used = set(current) - {removed_symbol}
-        side_count = sum(1 for x in current if x != removed_symbol
-                         and ((float(metrics.get(x, {}).get("change1d", 0)) > 0) if side == "TOP_GAINER"
-                              else (float(metrics.get(x, {}).get("change1d", 0)) < 0)))
-        eligible = [x["symbol"] for x in ranked if x["symbol"] not in used
-                    and x["symbol"] != removed_symbol
+        positive = side == "TOP_GAINER"
+        ranked = sorted(_unique_market_movers(metrics, positive=positive),
+                        key=lambda x: ((-float(x["change24h"])) if positive else float(x["change24h"]),
+                                       x["asset_key"], x["symbol"]))
+        used_symbols = set(current) - {removed_symbol}
+        used_assets = {str(metrics.get(x, {}).get("asset_key") or _asset_key(x)).upper() for x in used_symbols}
+        eligible = [x["symbol"] for x in ranked
+                    if x["symbol"] != removed_symbol and x["asset_key"] not in used_assets
                     and f"{basket_id}|{x['symbol']}" not in removed_memberships]
         return eligible[0] if eligible else None
     return None

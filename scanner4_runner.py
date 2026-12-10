@@ -724,8 +724,11 @@ def _manual_filter_breakdown(counts: dict[str, Any]) -> list[str]:
     }
     reason_labels = {
         "four_hour_alignment_failed": "فیلتر هم‌جهتی MACD چهار‌ساعته: رد",
+        "four_hour_alignment_confirmed": "فیلتر هم‌جهتی MACD چهار‌ساعته: تأیید",
         "one_hour_alignment_failed": "فیلتر هم‌جهتی MACD یک‌ساعته: رد",
+        "one_hour_alignment_confirmed": "فیلتر هم‌جهتی MACD یک‌ساعته: تأیید",
         "thirty_minute_alignment_failed": "فیلتر هم‌جهتی MACD نیم‌ساعته: رد",
+        "thirty_minute_alignment_confirmed": "فیلتر هم‌جهتی MACD نیم‌ساعته: تأیید",
         "waiting_1h_trigger": "تریگر تغییر شیب MACD یک‌ساعته: هنوز تأیید نشده",
         "one_hour_trigger_confirmed": "تریگر تغییر شیب MACD یک‌ساعته: تأیید شد",
         "waiting_30m_trigger": "تریگر تغییر شیب MACD نیم‌ساعته: هنوز تأیید نشده",
@@ -733,7 +736,9 @@ def _manual_filter_breakdown(counts: dict[str, Any]) -> list[str]:
         "waiting_15m_trigger": "تریگر تغییر شیب MACD پانزده‌دقیقه‌ای: هنوز تأیید نشده",
         "fifteen_minute_trigger_confirmed": "تریگر تغییر شیب MACD پانزده‌دقیقه‌ای: تأیید شد",
         "waiting_15m_slope": "فیلتر هم‌جهتی شیب MACD پانزده‌دقیقه‌ای در مرحله تأیید: رد",
+        "fifteen_minute_slope_confirmed": "فیلتر هم‌جهتی شیب MACD پانزده‌دقیقه‌ای در مرحله تأیید: قبول",
         "waiting_5m_slope": "فیلتر هم‌جهتی شیب MACD پنج‌دقیقه‌ای: رد",
+        "five_minute_slope_confirmed": "فیلتر هم‌جهتی شیب MACD پنج‌دقیقه‌ای: قبول",
         "smc_insufficient_history": "فیلتر SMC: تاریخچه کافی برای ساخت باکس وجود ندارد",
         "smc_no_order_block": "فیلتر SMC: هیچ باکس اردربلاکی تشکیل نشده",
         "smc_no_direction_aligned_order_block": "فیلتر SMC: باکس هم‌جهت با سیگنال وجود ندارد",

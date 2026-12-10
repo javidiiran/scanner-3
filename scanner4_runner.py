@@ -27,12 +27,13 @@ LOG = logging.getLogger("scanner4")
 STATE_PATH = Path(os.getenv("STATE_PATH", "state.json"))
 STATE_KEY = "scanner4_live_v1"
 WORKERS = max(2, min(12, int(os.getenv("SCAN_WORKERS", "8"))))
+ALWAYS_WATCH_SYMBOLS = ("PF_XBTUSD", "PF_XAUTUSD")
 TEHRAN = market.REPORT_TIMEZONE
 TIMEFRAMES = {
-    "1m": 60_000, "5m": 300_000, "15m": 900_000,
+    "1m": 60_000, "5m": 300_000, "15m": 900_000, "30m": 1_800_000,
     "1h": 3_600_000, "4h": 14_400_000, "1d": 86_400_000,
 }
-TF_KEYS = {"1m":"c1m","5m":"c5","15m":"c15","1h":"c1h","4h":"c4h","1d":"c1d"}
+TF_KEYS = {"1m":"c1m","5m":"c5","15m":"c15","30m":"c30","1h":"c1h","4h":"c4h","1d":"c1d"}
 TG = requests.Session()
 _CACHE_LOCK = threading.Lock()
 CANDLE_CACHE: dict[tuple[str, str], tuple[int, list[Any]]] = {}
@@ -72,7 +73,10 @@ def _default_state() -> dict[str, Any]:
             "basket_rebuild_hour_utc": None,
             "futures_basket": [],
             "spot_basket": [],
+            "movers_basket": [],
             "basket_metrics": {},
+            "always_watch_status": {},
+            "last_always_watch_status_report_hour_utc": None,
             "removed_until_rebuild": [],
             "candidates": {},
             "daily_signal_history": [],
@@ -99,10 +103,10 @@ def load_state() -> dict[str, Any]:
     defaults = _default_state()[STATE_KEY]
     for key, value in defaults.items():
         data.setdefault(key, value)
-    for key in ("futures_basket", "spot_basket", "removed_until_rebuild", "daily_signal_history"):
+    for key in ("futures_basket", "spot_basket", "movers_basket", "removed_until_rebuild", "daily_signal_history"):
         if not isinstance(data.get(key), list):
             data[key] = []
-    for key in ("basket_metrics", "candidates", "last_cycle_filter_rejections"):
+    for key in ("basket_metrics", "candidates", "last_cycle_filter_rejections", "always_watch_status"):
         if not isinstance(data.get(key), dict):
             data[key] = {}
     return state
@@ -225,17 +229,32 @@ def _unique_market_rank(metrics: dict[str, dict[str, Any]], kind: str) -> list[d
     return sorted(grouped.values(), key=lambda x: (-float(x["daily_score"]), x["asset_key"], x["symbol"]))
 
 
-def select_baskets(metrics: dict[str, dict[str, Any]]) -> tuple[list[str], list[str]]:
-    """Top 20 Futures first, then top 20 Spot after excluding selected base assets."""
-    future_selected = _unique_market_rank(metrics, "FUTURES")[:20]
-    future_assets = {x["asset_key"] for x in future_selected}
-    spot_selected = [x for x in _unique_market_rank(metrics, "SPOT")
-                     if x["asset_key"] not in future_assets][:20]
-    return [x["symbol"] for x in future_selected], [x["symbol"] for x in spot_selected]
+def select_baskets(metrics: dict[str, dict[str, Any]]) -> tuple[list[str], list[str], list[str]]:
+    """Independent Futures/Spot ADX+ER baskets and top/bottom daily Futures movers."""
+    futures_ranked = _unique_market_rank(metrics, "FUTURES")
+    spot_ranked = _unique_market_rank(metrics, "SPOT")
+    futures_selected = futures_ranked[:20]
+    futures_assets = {x["asset_key"] for x in futures_selected}
+    # Basket 2 excludes every underlying asset already present in Basket 1.
+    spot_selected = [x for x in spot_ranked if x["asset_key"] not in futures_assets][:20]
+    movers = [x for x in futures_ranked if x.get("change1d") is not None]
+    gainers = sorted((x for x in movers if float(x["change1d"]) > 0),
+                     key=lambda x: (-float(x["change1d"]), x["asset_key"], x["symbol"]))[:10]
+    losers = sorted((x for x in movers if float(x["change1d"]) < 0),
+                    key=lambda x: (float(x["change1d"]), x["asset_key"], x["symbol"]))[:10]
+    for rank, item in enumerate(gainers, 1):
+        metrics[item["symbol"]]["movers_rank"] = rank
+        metrics[item["symbol"]]["movers_side"] = "TOP_GAINER"
+    for rank, item in enumerate(losers, 1):
+        metrics[item["symbol"]]["movers_rank"] = rank
+        metrics[item["symbol"]]["movers_side"] = "TOP_LOSER"
+    return ([x["symbol"] for x in futures_selected],
+            [x["symbol"] for x in spot_selected],
+            [x["symbol"] for x in gainers + losers])
 
 
 def build_baskets(cached_metrics: dict[str, dict[str, Any]] | None = None,
-                  refresh_daily: bool = True) -> tuple[list[str], list[str], dict[str, dict[str, Any]]]:
+                  refresh_daily: bool = True) -> tuple[list[str], list[str], list[str], dict[str, dict[str, Any]]]:
     futures = market.get_instruments()
     spot = market.get_spot_instruments()
     future_tickers = market.get_tickers()
@@ -276,7 +295,7 @@ def build_baskets(cached_metrics: dict[str, dict[str, Any]] | None = None,
             except Exception:
                 LOG.exception("Daily ADX/ER worker failed")
 
-    futures_basket, spot_basket = select_baskets(metrics)
+    futures_basket, spot_basket, movers_basket = select_baskets(metrics)
     # Expose rank/total consistently for all eligible symbols in each market.
     for kind in ("FUTURES", "SPOT"):
         ranked = _unique_market_rank(metrics, kind)
@@ -286,7 +305,7 @@ def build_baskets(cached_metrics: dict[str, dict[str, Any]] | None = None,
                 item["daily_rank"], item["daily_rank_total"] = positions.get(item["asset_key"], (None, len(ranked)))
     LOG.info("Scanner 4 baskets built: futures=%d/20 spot=%d/20 metrics=%d",
              len(futures_basket), len(spot_basket), len(metrics))
-    return futures_basket, spot_basket, metrics
+    return futures_basket, spot_basket, movers_basket, metrics
 
 
 def _market_metrics(symbol: str, daily: list, hourly: list) -> dict[str, Any]:
@@ -311,7 +330,7 @@ def _get_symbol_bundle(symbol: str):
             bundle[TF_KEYS[tf]] = candles
         except Exception as exc:
             errors.append(tf + ":" + str(exc)[:100])
-    if len(bundle.get("c1m", [])) < 45 or len(bundle.get("c5", [])) < 40 or len(bundle.get("c15", [])) < 202:
+    if len(bundle.get("c1m", [])) < 45 or len(bundle.get("c5", [])) < 40 or len(bundle.get("c15", [])) < 202 or len(bundle.get("c30", [])) < 40:
         return symbol, None, "insufficient_history:" + ",".join(errors)
     for tf in ("c1h", "c4h", "c1d"):
         if len(bundle.get(tf, [])) < 40:
@@ -327,8 +346,9 @@ def _history_add(data: dict[str, Any], signals: list[dict[str, Any]], today: str
     history = data.get("daily_signal_history")
     if not isinstance(history, list):
         history = []
-    known = {(x.get("symbol"), x.get("direction"), int(x.get("signal_time_ms", 0) or 0))
-             for x in history if isinstance(x, dict)}
+    known = {(x.get("symbol"), x.get("direction"), int(x.get("signal_time_ms", 0) or 0),
+               x.get("basket_id"), x.get("motor_id"))
+              for x in history if isinstance(x, dict)}
     for item in signals:
         stamp = int(item["confirmed_at"])
         signal_day = datetime.fromtimestamp(stamp / 1000, tz=timezone.utc).astimezone(TEHRAN).date().isoformat()
@@ -336,8 +356,9 @@ def _history_add(data: dict[str, Any], signals: list[dict[str, Any]], today: str
             LOG.warning("Signal timestamp does not belong to today's Tehran date; not relabeling: %s", item)
             continue
         row = {"symbol": item["symbol"], "direction": item["direction"],
-               "signal_time_ms": stamp, "signal_price": item["signal_price"]}
-        key = (row["symbol"], row["direction"], stamp)
+               "signal_time_ms": stamp, "signal_price": item["signal_price"],
+               "basket_id": item.get("basket_id"), "motor_id": item.get("motor_id")}
+        key = (row["symbol"], row["direction"], stamp, row["basket_id"], row["motor_id"])
         if key not in known:
             history.append(row)
             known.add(key)
@@ -362,15 +383,24 @@ def _circle(value):
 def _basket_text(data: dict[str, Any], removed: set[str]) -> tuple[str, list[list[dict[str, str]]]]:
     futures = [x for x in data.get("futures_basket", []) if x not in removed]
     spot = [x for x in data.get("spot_basket", []) if x not in removed]
+    movers = [x for x in data.get("movers_basket", []) if x not in removed]
     metrics = data.get("basket_metrics", {})
-    lines = ["🧺 سبدهای فعال Scanner 4", f"Futures: {len(futures)}/20", "Spot: " + str(len(spot)) + "/20"]
+    lines = ["🧺 سبدهای فعال Scanner 4",
+             f"سبد ۱ فیوچرز ADX+ER: {len(futures)}/20",
+             f"سبد ۲ اسپات ADX+ER: {len(spot)}/20",
+             f"سبد ۳ فیوچرز رشد/افت روزانه: {len(movers)}/20"]
     keyboard = []
-    for market_name, symbols in (("FUTURES", futures), ("SPOT", spot)):
+    for market_name, symbols in (("سبد ۱ | FUTURES ADX+ER", futures),
+                                 ("سبد ۲ | SPOT ADX+ER", spot),
+                                 ("سبد ۳ | FUTURES MOVERS", movers)):
         lines.append("")
         lines.append("━━ " + market_name + " ━━")
         for symbol in symbols:
             m = metrics.get(symbol, {})
-            lines.append(f"{_circle(m.get('change7d'))} {symbol} | روند روزانه: {m.get('daily_direction','N/A')} | 7d {_fmt(m.get('change7d'))} | 1d {_fmt(m.get('change1d'))} | 1h {_fmt(m.get('change1h'))} | ADX {m.get('adx_1d','N/A')} ER {m.get('er_1d','N/A')} | رتبه {m.get('daily_rank','N/A')}/{m.get('daily_rank_total','N/A')}")
+            rank_label = (f"رتبه رشد/افت {m.get('movers_rank')}/10 {m.get('movers_side')}"
+                          if market_name.startswith("سبد ۳") else
+                          f"رتبه ADX/ER {m.get('daily_rank','N/A')}/{m.get('daily_rank_total','N/A')}")
+            lines.append(f"{_circle(m.get('change7d'))} {symbol} | روند روزانه: {m.get('daily_direction','N/A')} | 7d {_fmt(m.get('change7d'))} | 1d {_fmt(m.get('change1d'))} | 1h {_fmt(m.get('change1h'))} | ADX {m.get('adx_1d','N/A')} ER {m.get('er_1d','N/A')} | {rank_label}")
             keyboard.append([{"text": "🗑 " + symbol[:35], "callback_data": "scanner4_remove:" + symbol}])
     return "\n".join(lines), keyboard
 
@@ -435,11 +465,29 @@ def _report_number(data):
     return today, number
 
 
+def _always_watch_status_text(data: dict[str, Any]) -> str:
+    status = data.get("always_watch_status", {})
+    lines = ["━━ وضعیت دائمی بیت‌کوین و طلا ━━"]
+    labels = {"PF_XBTUSD": "BTC (بیت‌کوین)", "PF_XAUTUSD": "XAUT (طلا)"}
+    for symbol in ALWAYS_WATCH_SYMBOLS:
+        item = status.get(symbol, {})
+        if not item:
+            lines.append(f"{labels[symbol]} | دادهٔ وضعیت هنوز دریافت نشده")
+            continue
+        if item.get("error"):
+            lines.append(f"{labels[symbol]} | دریافت داده ناموفق: {item['error']}")
+            continue
+        direction = item.get("direction") or "بدون جهت روزانه"
+        lines.append(f"{labels[symbol]} | قیمت: {market._format_price(item.get('price'))} | جهت روزانه: {direction} | 1d: {_fmt(item.get('change1d'))} | 7d: {_fmt(item.get('change7d'))} | 1h: {_fmt(item.get('change1h'))}")
+    return "\n".join(lines)
+
+
 def _signal_text(signals: list[dict[str, Any]], data: dict[str, Any], manual=False) -> str:
     today, number = _report_number(data)
     lines = [
-        f"🔷 𝗥𝗘𝗣𝗢𝗥𝗧 #{str(number).translate(str.maketrans('0123456789','𝟬𝟭𝟮𝟯𝟰𝟱𝟲𝟳𝟴𝟵'))} | Scanner 4 | Kraken Futures + Spot",
-        "موتور مستقل: 4h → 1h → 15m+5m+SMC → 1m",
+        f"🔷 𝗥𝗘𝗣𝗢𝗥𝗧 #{str(number).translate(str.maketrans('0123456789','𝟬𝟭𝟮𝟯𝟰𝟱𝟲𝟳𝟴𝟵'))} | Scanner 4 | سه سبد + دو موتور",
+        "موتور ۱: 4h turn → 1h turn → 15m+5m+SMC → 1m turn",
+        "موتور ۲: روند روزانه + شیب هم‌جهت 4h/1h + چرخش تازه 30m → همان تأییدهای 15m/5m/SMC/1m",
         f"تاریخ تهران: {today} | زمان: {datetime.now(TEHRAN).strftime('%H:%M:%S')}",
     ]
     if signals:
@@ -449,8 +497,18 @@ def _signal_text(signals: list[dict[str, Any]], data: dict[str, Any], manual=Fal
             icon = "🟢" if direction == "BUY" else "🔴"
             metrics = data.get("basket_metrics", {}).get(item["symbol"], {})
             market_name = "SPOT" if item["symbol"].startswith("SPOT:") else "FUTURES"
-            lines.append(f"{icon} {item['symbol']} | {direction} | MARKET: {market_name} | قیمت صدور: {market._format_price(item.get('signal_price'))}")
-            lines.append(f"رتبه ADX/ER روزانه در بازار {market_name}: {metrics.get('daily_rank','N/A')}/{metrics.get('daily_rank_total','N/A')} | ADX: {metrics.get('adx_1d','N/A')} | ER: {metrics.get('er_1d','N/A')} | امتیاز: {metrics.get('daily_score','N/A')}")
+            basket_labels = {"futures_adxer": "سبد ۱ | فیوچرز ADX+ER",
+                             "spot_adxer": "سبد ۲ | اسپات ADX+ER",
+                             "futures_movers": "سبد ۳ | رشد/افت فیوچرز", "always_watch": "پایش دائمی BTC/طلا"}
+            motor_label = "موتور اول (4h→1h)" if item.get("motor_id") == "motor1" else "موتور دوم (روزانه→30m)"
+            lines.append(f"{icon} {item['symbol']} | {direction} | {basket_labels.get(item.get('basket_id'), item.get('basket_id','نامشخص'))} | {motor_label} | MARKET: {market_name} | قیمت صدور: {market._format_price(item.get('signal_price'))}")
+            if item.get("basket_id") == "futures_movers":
+                rank_text = f"رتبه رشد/افت: {metrics.get('movers_rank','N/A')}/10 ({metrics.get('movers_side','N/A')}) | تغییر روزانه: {_fmt(metrics.get('change1d'))}"
+            elif item.get("basket_id") == "always_watch":
+                rank_text = "پایش دائمی BTC/طلا؛ خارج از سهمیهٔ سه سبد"
+            else:
+                rank_text = f"رتبه ADX/ER روزانه: {metrics.get('daily_rank','N/A')}/{metrics.get('daily_rank_total','N/A')} | ADX: {metrics.get('adx_1d','N/A')} | ER: {metrics.get('er_1d','N/A')} | امتیاز: {metrics.get('daily_score','N/A')}"
+            lines.append(rank_text)
             changes = item.get("changes", {})
             lines.append(f"7d: {_fmt(changes.get('change7d'))} | 1d: {_fmt(changes.get('change1d'))} | 1h: {_fmt(changes.get('change1h'))}")
             if not manual:
@@ -466,7 +524,12 @@ def _signal_text(signals: list[dict[str, Any]], data: dict[str, Any], manual=Fal
             lines.append("")
     else:
         lines.extend(["", "━━ وضعیت چرخه ━━", "در این چرخه سیگنال نهایی صادر نشد."])
-    lines.append(f"\nسبد Futures: {len(data.get('futures_basket', []))}/20 | سبد Spot: {len(data.get('spot_basket', []))}/20 | مجموع نمادهای فعال: {len([x for x in data.get('futures_basket', [])+data.get('spot_basket', []) if x not in set(data.get('removed_until_rebuild', []))])}")
+    removed = set(data.get("removed_until_rebuild", []))
+    lines.extend(["", _always_watch_status_text(data)])
+    lines.append(f"\nسبد ۱ Futures ADX+ER: {len(data.get('futures_basket', []))}/20 | سبد ۲ Spot ADX+ER: {len(data.get('spot_basket', []))}/20 | سبد ۳ Futures Movers: {len(data.get('movers_basket', []))}/20")
+    active_memberships = sum(1 for key in ("futures_basket","spot_basket","movers_basket")
+                             for symbol in data.get(key, []) if symbol not in removed)
+    lines.append(f"تعداد اعضای فعال با احتساب هم‌پوشانی: {active_memberships}")
     return "\n".join(lines)
 
 
@@ -495,8 +558,44 @@ def _manual_report_text(data: dict[str, Any]) -> str:
         "📊 آمار چرخه و فیلترها",
     ]
     lines.extend(f"{key}: {value}" for key, value in sorted(counts.items()))
-    lines.extend(["", "━━ سیگنال‌های روزانه ━━", market._daily_signal_history_text(history, prices)])
-    # Manual report intentionally omits the six-timeframe Technical Ratings and Impulse MACD.
+    lines.extend(["", _always_watch_status_text(data), "", "━━ سیگنال‌های روزانه ━━"])
+    valid_history = []
+    for row in history:
+        if not isinstance(row, dict):
+            continue
+        try:
+            stamp = int(row.get("signal_time_ms", row.get("confirmed_at", 0)) or 0)
+            if stamp > 0:
+                valid_history.append(row)
+        except (TypeError, ValueError, OverflowError):
+            continue
+    valid_history.sort(key=lambda row: int(row.get("signal_time_ms", row.get("confirmed_at", 0)) or 0))
+    basket_names = {"futures_adxer":"سبد ۱ فیوچرز ADX+ER", "spot_adxer":"سبد ۲ اسپات ADX+ER",
+                    "futures_movers":"سبد ۳ رشد/افت فیوچرز", "always_watch":"پایش دائمی BTC/طلا"}
+    if not valid_history:
+        lines.append("امروز هنوز سیگنالی ثبت نشده است.")
+    else:
+        lines.append(f"همه سیگنال‌های امروز به ترتیب زمان صدور | تعداد: {len(valid_history)}")
+        for index, row in enumerate(valid_history, 1):
+            stamp = int(row.get("signal_time_ms", row.get("confirmed_at", 0)) or 0)
+            local_time = datetime.fromtimestamp(stamp / 1000, tz=timezone.utc).astimezone(TEHRAN).strftime("%H:%M:%S")
+            symbol = str(row.get("symbol", "N/A")).upper()
+            direction = str(row.get("direction", "N/A")).upper()
+            issued_price = row.get("signal_price")
+            current_price = prices.get(symbol)
+            adverse = False
+            try:
+                if direction == "BUY":
+                    adverse = float(current_price) < float(issued_price)
+                elif direction == "SELL":
+                    adverse = float(current_price) > float(issued_price)
+            except (TypeError, ValueError, OverflowError):
+                pass
+            marker = ("🟢" if direction == "BUY" else "🔴" if direction == "SELL" else "⚪") + ("❌" if adverse else "")
+            basket = basket_names.get(row.get("basket_id"), "سبد نامشخص")
+            motor = "موتور اول" if row.get("motor_id") == "motor1" else "موتور دوم"
+            lines.append(f"{index}. {local_time} | {symbol} | {direction} {marker} | {basket} | {motor} | قیمت صدور: {market._format_price(issued_price)} | قیمت فعلی: {market._format_price(current_price)}")
+    # Manual report intentionally omits six-timeframe Technical Ratings and Impulse MACD.
     return "\n".join(lines)
 
 
@@ -542,7 +641,9 @@ def _send_chart_images(signals):
 def send_report(signals: list[dict[str, Any]], state: dict[str, Any], manual=False) -> bool:
     data = state[STATE_KEY]
     delivered = send_control_panel()
-    delivered = _send_basket_with_delete_controls(data) and delivered
+    # Basket names and per-symbol delete controls belong only in the manual report.
+    if manual:
+        delivered = _send_basket_with_delete_controls(data) and delivered
     message = _manual_report_text(data) if manual else _signal_text(signals, data, manual=False)
     delivered = _send_text(message) and delivered
     if delivered and signals and not manual:
@@ -569,42 +670,61 @@ def run_cycle(manual_report=False) -> int:
 
     utc_hour = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:00Z")
     utc_date = datetime.now(timezone.utc).date().isoformat()
-    if data.get("basket_rebuild_hour_utc") != utc_hour or not data.get("futures_basket") and not data.get("spot_basket"):
+    if data.get("basket_rebuild_hour_utc") != utc_hour or not any(data.get(k) for k in ("futures_basket", "spot_basket", "movers_basket")):
         refresh_daily = data.get("daily_metrics_date_utc") != utc_date or not data.get("basket_metrics")
-        futures, spot, metrics = build_baskets(
+        futures, spot, movers, metrics = build_baskets(
             cached_metrics=data.get("basket_metrics", {}),
             refresh_daily=refresh_daily,
         )
         data["futures_basket"] = futures
         data["spot_basket"] = spot
+        data["movers_basket"] = movers
         data["basket_metrics"] = metrics
         data["daily_metrics_date_utc"] = utc_date if refresh_daily else data.get("daily_metrics_date_utc")
         data["basket_rebuild_hour_utc"] = utc_hour
         data["removed_until_rebuild"] = []
 
     if manual_report:
-        active = [x for x in data.get("futures_basket", []) + data.get("spot_basket", [])
-                  if x not in set(data.get("removed_until_rebuild", []))]
+        active = list(dict.fromkeys([x for key in ("futures_basket","spot_basket","movers_basket")
+                                    for x in data.get(key, [])
+                                    if x not in set(data.get("removed_until_rebuild", []))] + list(ALWAYS_WATCH_SYMBOLS)))
         def display_one(symbol):
             try:
                 daily = _fetch_cached_candles(symbol, "1d", TIMEFRAMES["1d"])
                 hourly = _fetch_cached_candles(symbol, "1h", TIMEFRAMES["1h"])
-                return symbol, daily, hourly
+                minute = _fetch_cached_candles(symbol, "1m", TIMEFRAMES["1m"]) if symbol in ALWAYS_WATCH_SYMBOLS else []
+                return symbol, daily, hourly, minute
             except Exception:
-                return symbol, [], []
+                return symbol, [], [], []
         with ThreadPoolExecutor(max_workers=WORKERS) as pool:
             jobs = [pool.submit(display_one, symbol) for symbol in active]
             for future in as_completed(jobs):
-                symbol, daily, hourly = future.result()
+                symbol, daily, hourly, minute = future.result()
                 metrics = data.setdefault("basket_metrics", {}).setdefault(symbol, {})
-                metrics.update(_market_metrics(symbol, daily, hourly))
+                changes = _market_metrics(symbol, daily, hourly)
+                metrics.update(changes)
                 metrics["daily_direction"] = engine.daily_allowed_direction(_closed_dicts(daily))
+                if symbol in ALWAYS_WATCH_SYMBOLS:
+                    data.setdefault("always_watch_status", {})[symbol] = {
+                        "price": float(minute[-1].close) if minute and not market.candle_is_stale(minute[-1], TIMEFRAMES["1m"]) else None,
+                        "direction": metrics["daily_direction"],
+                        **{k: round(float(v), 3) if v is not None else None for k, v in changes.items()},
+                        "updated_at_ms": int(time.time() * 1000),
+                    }
         send_report([], state, manual=True)
         save_state(state)
         return 0
 
     removed = set(data.get("removed_until_rebuild", []))
-    symbols = [x for x in data.get("futures_basket", []) + data.get("spot_basket", []) if x not in removed]
+    basket_memberships = []
+    for basket_id, basket_key in (("futures_adxer","futures_basket"),
+                                  ("spot_adxer","spot_basket"),
+                                  ("futures_movers","movers_basket")):
+        basket_memberships.extend((symbol, basket_id) for symbol in data.get(basket_key, []) if symbol not in removed)
+    # BTC and XAUT are always scanned; do not duplicate them if already in a basket.
+    assigned = {symbol for symbol, _ in basket_memberships}
+    basket_memberships.extend((symbol, "always_watch") for symbol in ALWAYS_WATCH_SYMBOLS if symbol not in assigned)
+    symbols = list(dict.fromkeys(symbol for symbol, _ in basket_memberships))
     bundles = {}
     errors = {}
     with ThreadPoolExecutor(max_workers=WORKERS) as pool:
@@ -620,6 +740,12 @@ def run_cycle(manual_report=False) -> int:
             else:
                 errors[symbol] = status
 
+    for symbol in ALWAYS_WATCH_SYMBOLS:
+        if symbol in errors:
+            data.setdefault("always_watch_status", {})[symbol] = {
+                "error": errors[symbol], "updated_at_ms": now,
+            }
+
     signals = []
     reasons = {}
     candidates = data.setdefault("candidates", {})
@@ -628,38 +754,61 @@ def run_cycle(manual_report=False) -> int:
         changes = _market_metrics(symbol, bundle["c1d"], bundle["c1h"])
         metrics.update(changes)
         metrics["daily_direction"] = engine.daily_allowed_direction(_closed_dicts(bundle["c1d"]))
+        if symbol in ALWAYS_WATCH_SYMBOLS:
+            data.setdefault("always_watch_status", {})[symbol] = {
+                "price": float(bundle["c1m"][-1].close), "direction": metrics["daily_direction"],
+                **{k: round(float(v), 3) if v is not None else None for k, v in changes.items()},
+                "updated_at_ms": now,
+            }
 
-    for symbol in symbols:
+    for symbol, basket_id in basket_memberships:
         bundle = bundles.get(symbol)
         if not bundle:
             reasons["data_unavailable"] = reasons.get("data_unavailable", 0) + 1
             continue
         daily = bundle["c1d"]
         direction = engine.daily_allowed_direction(_closed_dicts(daily))
-        candidate_state = candidates.get(symbol)
-        result = engine.advance_candidate(
-            candidate_state, symbol=symbol, allowed_direction=direction, now_ms=now,
-            four_hour_line=_line(bundle["c4h"]), one_hour_line=_line(bundle["c1h"]),
-            fifteen_minute_line=_line(bundle["c15"]), five_minute_line=_line(bundle["c5"]),
-            one_minute_line=_line(bundle["c1m"]), four_hour_bar_time_ms=int(bundle["c4h"][-1].time),
-            one_minute_candles=_closed_dicts(bundle["c1m"]),
-            one_hour_bar_time_ms=int(bundle["c1h"][-1].time),
-            fifteen_minute_candles=_closed_dicts(bundle["c15"]),
-        )
-        candidates[symbol] = result.state or {"stage": "IDLE"}
-        if result.reason:
-            reasons[result.reason] = reasons.get(result.reason, 0) + 1
-        if result.emitted:
-            last = bundle["c1m"][-1]
-            metrics = data.get("basket_metrics", {}).get(symbol, {})
-            signal = {
-                "symbol": symbol, "direction": direction,
-                "signal_price": float(last.close),
-                "confirmed_at": int(last.time) + TIMEFRAMES["1m"],
-                "smc_order_block": candidate_state.get("smc_order_block", {}) if isinstance(candidate_state, dict) else {},
-                "changes": _market_metrics(symbol, daily, bundle["c1h"]),
-            }
-            signals.append(signal)
+        four_hour_line, one_hour_line = _line(bundle["c4h"]), _line(bundle["c1h"])
+        fifteen_line, five_line = _line(bundle["c15"]), _line(bundle["c5"])
+        minute_line = _line(bundle["c1m"])
+        membership_key = f"{basket_id}|{symbol}"
+        for motor_id in ("motor1", "motor2"):
+            candidate_key = f"{membership_key}|{motor_id}"
+            candidate_state = candidates.get(candidate_key)
+            if motor_id == "motor1":
+                result = engine.advance_candidate(
+                    candidate_state, symbol=symbol, allowed_direction=direction, now_ms=now,
+                    four_hour_line=four_hour_line, one_hour_line=one_hour_line,
+                    fifteen_minute_line=fifteen_line, five_minute_line=five_line,
+                    one_minute_line=minute_line, four_hour_bar_time_ms=int(bundle["c4h"][-1].time),
+                    one_minute_candles=_closed_dicts(bundle["c1m"]),
+                    one_hour_bar_time_ms=int(bundle["c1h"][-1].time),
+                    fifteen_minute_candles=_closed_dicts(bundle["c15"]),
+                )
+            else:
+                result = engine.advance_candidate_second_motor(
+                    candidate_state, symbol=symbol, allowed_direction=direction, now_ms=now,
+                    four_hour_line=four_hour_line, one_hour_line=one_hour_line,
+                    thirty_minute_line=_line(bundle["c30"]),
+                    fifteen_minute_line=fifteen_line, five_minute_line=five_line,
+                    one_minute_line=minute_line, thirty_minute_bar_time_ms=int(bundle["c30"][-1].time),
+                    one_minute_candles=_closed_dicts(bundle["c1m"]),
+                    fifteen_minute_candles=_closed_dicts(bundle["c15"]),
+                )
+            candidates[candidate_key] = result.state or {"stage": "IDLE"}
+            if result.reason:
+                reason_key = motor_id + ":" + result.reason
+                reasons[reason_key] = reasons.get(reason_key, 0) + 1
+            if result.emitted:
+                last = bundle["c1m"][-1]
+                signals.append({
+                    "symbol": symbol, "direction": direction,
+                    "basket_id": basket_id, "motor_id": motor_id,
+                    "signal_price": float(last.close),
+                    "confirmed_at": int(last.time) + TIMEFRAMES["1m"],
+                    "smc_order_block": candidate_state.get("smc_order_block", {}) if isinstance(candidate_state, dict) else {},
+                    "changes": _market_metrics(symbol, daily, bundle["c1h"]),
+                })
 
     # Honor basket deletions received while the current market fetch was in flight.
     latest_state = load_state()
@@ -670,11 +819,12 @@ def run_cycle(manual_report=False) -> int:
         removed.update(latest_removed)
 
     # Deduplicate and persist every confirmed signal before attempting delivery.
-    known = {(x.get("symbol"), x.get("direction"), int(x.get("signal_time_ms", 0) or 0))
-             for x in data.get("daily_signal_history", []) if isinstance(x, dict)}
+    known = {(x.get("symbol"), x.get("direction"), int(x.get("signal_time_ms", 0) or 0),
+               x.get("basket_id"), x.get("motor_id"))
+              for x in data.get("daily_signal_history", []) if isinstance(x, dict)}
     fresh = []
     for item in signals:
-        key = (item["symbol"], item["direction"], int(item["confirmed_at"]))
+        key = (item["symbol"], item["direction"], int(item["confirmed_at"]), item.get("basket_id"), item.get("motor_id"))
         if key not in known:
             fresh.append(item)
             known.add(key)
@@ -711,6 +861,11 @@ def run_cycle(manual_report=False) -> int:
         delivered = send_report(signals, state, manual=False)
         if delivered:
             data["initial_status_report_sent"] = True
+            data["last_always_watch_status_report_hour_utc"] = utc_hour
+            save_state(state)
+    elif data.get("last_always_watch_status_report_hour_utc") != utc_hour:
+        if _send_text(_always_watch_status_text(data)):
+            data["last_always_watch_status_report_hour_utc"] = utc_hour
             save_state(state)
     return 0
 
@@ -718,13 +873,16 @@ def run_cycle(manual_report=False) -> int:
 def handle_remove(symbol: str) -> bool:
     state = load_state()
     data = state[STATE_KEY]
-    allowed = set(data.get("futures_basket", [])) | set(data.get("spot_basket", []))
+    allowed = set(data.get("futures_basket", [])) | set(data.get("spot_basket", [])) | set(data.get("movers_basket", []))
     if symbol not in allowed:
         return False
     removed = set(data.get("removed_until_rebuild", []))
     removed.add(symbol)
     data["removed_until_rebuild"] = sorted(removed)
-    data.get("candidates", {}).pop(symbol, None)
+    candidates = data.get("candidates", {})
+    for key in list(candidates):
+        if key == symbol or key.endswith("|" + symbol + "|motor1") or key.endswith("|" + symbol + "|motor2"):
+            candidates.pop(key, None)
     save_state(state)
     return True
 
@@ -738,15 +896,17 @@ def _self_test():
     assert _asset_key("SPOT:XBTUSD", "XBT/USD") == "BTC"
     sample = {}
     for i in range(25):
-        sample[f"PF_F{i}USD"] = {"market_type":"FUTURES","asset_key":f"F{i}","daily_score":100-i}
+        sample[f"PF_F{i}USD"] = {"market_type":"FUTURES","asset_key":f"F{i}","daily_score":100-i,
+                                  "change1d": (25-i) if i < 12 else -(i-11)}
     for i in range(25):
         sample[f"SPOT:S{i}USD"] = {"market_type":"SPOT","asset_key":f"S{i}","daily_score":100-i}
     for i in range(5):
         sample[f"SPOT:F{i}USD"] = {"market_type":"SPOT","asset_key":f"F{i}","daily_score":200-i}
-    futures, spot = select_baskets(sample)
+    futures, spot, movers = select_baskets(sample)
     assert len(futures) == 20 and len(set(futures)) == 20
     assert len(spot) == 20 and len(set(spot)) == 20
     assert not ({f"F{i}" for i in range(20)} & {sample[x]["asset_key"] for x in spot})
+    assert len(movers) == 20
     assert _fmt(1.25) == "+1.25%"
     assert _circle(1) == "🟢" and _circle(-1) == "🔴" and _circle(0) == "⚪"
     print("Scanner 4 runner self-tests: OK")

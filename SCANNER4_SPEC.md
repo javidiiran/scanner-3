@@ -106,6 +106,12 @@ close-based structure breaks, and high/low mitigation.
   The automatic report also retains weekly/daily/hourly price changes and both
   six-timeframe indicator rows for every signal: Technical Ratings and Impulse
   MACD direction/status at 5m, 15m, 30m, 1h, 4h, and 1d.
+- The automatic BTC/XAUT always-watch status displays the same weekly/daily/hourly
+  changes and the same six-timeframe Technical Ratings and Impulse MACD rows
+  as signal entries. For both BTC/XAUT status and signal entries, each of the
+  six timeframe states is represented only by a direction circle: 🟢 bullish,
+  🔴 bearish, ⚪ neutral/unavailable. Indicator rows are report-only and must
+  never be used by either motor as a signal gate or trigger.
 - In the manual daily-signal history, each signal row contains only issue time,
   symbol/direction, motor type, basket type, issue price, current price, and
   the adverse-direction ❌ when applicable. It does not show weekly/daily/hourly

@@ -33,15 +33,17 @@ jobs:
         with:
           persist-credentials: true
 
-      - name: Remove all previous Actions runs and keep this run only
+      - name: Remove previous Scanner 4 continuous runs only
         uses: actions/github-script@v7
         with:
           script: |
             const owner = context.repo.owner;
             const repo = context.repo.repo;
             const currentRunId = context.runId;
-            const runs = await github.paginate(github.rest.actions.listWorkflowRunsForRepo, {
-              owner, repo, per_page: 100
+            // Clean up only older Scanner 4 continuous sessions. Never cancel or
+            // delete validation runs or unrelated workflows in this repository.
+            const runs = await github.paginate(github.rest.actions.listWorkflowRuns, {
+              owner, repo, workflow_id: "scanner4-continuous.yml", per_page: 100
             });
             core.info(`Found ${runs.length} workflow runs; preserving current run ${currentRunId}.`);
 

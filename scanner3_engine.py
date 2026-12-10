@@ -533,6 +533,9 @@ def _build_market_daily_ranks(symbols, tickers):
             er=s._daily_efficiency_ratio(candles,s.DAILY_STRENGTH_LENGTH)
             if adx is None or er is None:
                 return symbol,None
+            daily_ema20=s.ema([float(x.close) for x in candles],20)
+            daily_direction=("BUY" if daily_ema20 and daily_ema20[-1] is not None and float(candles[-1].close)>float(daily_ema20[-1])
+                else "SELL" if daily_ema20 and daily_ema20[-1] is not None and float(candles[-1].close)<float(daily_ema20[-1]) else None)
             market="SPOT" if str(symbol).upper().startswith("SPOT:") else "FUTURES"
             ticker=tickers.get(symbol) or {}
             pair=str(ticker.get("pair") or (symbol.split(":",1)[1] if market=="SPOT" and ":" in symbol else symbol)).upper()
@@ -541,7 +544,7 @@ def _build_market_daily_ranks(symbols, tickers):
             if market=="SPOT" and candles[-2].close>0:
                 change=(float(candles[-1].close)/float(candles[-2].close)-1.0)*100.0
             return symbol,{"market_type":market,"asset_key":asset_key,"adx_1d":round(float(adx),2),
-                "er_1d":round(float(er),3),
+                "er_1d":round(float(er),3),"daily_direction":daily_direction,"daily_bars":len(candles),
                 "daily_score":round(float(s._daily_strength_score(float(adx),float(er))),2),
                 "change24h":round(float(change),2) if change is not None else None}
         except Exception as exc:
@@ -590,13 +593,15 @@ def run_scanner3(manual_report=False):
     if not symbols: raise RuntimeError("Kraken returned no tradable Spot or Futures symbols")
     hour=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:00Z")
     daily_rank_metrics=st.get("scanner3_market_daily_rank_metrics",{})
-    if st.get("scanner3_market_daily_rank_hour_utc")!=hour or not isinstance(daily_rank_metrics,dict) or not daily_rank_metrics:
+    if (st.get("scanner3_market_daily_rank_hour_utc")!=hour
+        or not isinstance(daily_rank_metrics,dict) or not daily_rank_metrics
+        or any(isinstance(v,dict) and "daily_direction" not in v for v in daily_rank_metrics.values())):
         daily_rank_metrics=_build_market_daily_ranks(symbols,all_tickers)
         st["scanner3_market_daily_rank_metrics"]=daily_rank_metrics
         st["scanner3_market_daily_rank_hour_utc"]=hour
     bundles={}
     with ThreadPoolExecutor(max_workers=s.WORKERS) as pool:
-        jobs={pool.submit(s.fetch_symbol_bundle,symbol):symbol for symbol in symbols}
+        jobs={pool.submit(s.fetch_symbol_bundle,symbol,daily_rank_metrics.get(symbol)):symbol for symbol in symbols}
         for future in as_completed(jobs):
             symbol=jobs[future]
             try: _,data=future.result()

@@ -55,7 +55,7 @@ Every final signal records:
 - 5m confirmation close time;
 - final 1m confirmation close time and the close price of that exact 1m candle.
 
-Signal history is persisted before Telegram delivery. Daily signal history resets at Tehran midnight. No raw OHLC candle archive or research dataset is written to GitHub; the persisted state contains basket metrics, pending candidate state, cooldowns, and signal history only.
+Signal history and a pending-delivery queue are persisted before Telegram delivery. If Telegram delivery fails, the undelivered signal report remains queued and is retried on the next scan cycle. Daily signal history resets at Tehran midnight. No raw OHLC candle archive or research dataset is written to GitHub; the persisted state contains basket metrics, pending candidate state, per-symbol/motor/direction cooldowns, signal history, and any undelivered signal report only.
 
 ## Telegram and runtime
 

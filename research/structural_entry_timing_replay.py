@@ -78,6 +78,7 @@ def cluster_composite(rows):
             stamp = int(row["signal_time_ms"])
             if episode is None or stamp - episode["signal_time_ms"] > CLUSTER_MS:
                 if episode is not None:
+                    episode["families"] = sorted(episode["families"])
                     result.append(episode)
                 episode = {
                     "asset": asset, "venue": "futures", "timeframe": "4h",

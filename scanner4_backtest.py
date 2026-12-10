@@ -309,7 +309,8 @@ def simulate_symbol(symbol, minute_rows, eval_start, eval_end):
     hourly_closes = closes["1h"]
     trend_events = build_trend_events(candles["1h"], atrs, eval_start, eval_end)
 
-    variants = [v for motor in (1, 2, 3) for v in variants_for_motor(motor)]
+    # Chart-first replay: only the three requested baseline motors.
+    variants = [{"variant": "baseline", "motor": motor, "overrides": {}} for motor in (1, 2, 3)]
     states = {(v["motor"], v["variant"], d): None for v in variants for d in ("BUY", "SELL")}
     last_trigger_eval = {(v["motor"], v["variant"], d): -1 for v in variants for d in ("BUY", "SELL")}
     last_15_eval = {(v["motor"], v["variant"], d): -1 for v in variants for d in ("BUY", "SELL")}
@@ -459,13 +460,14 @@ def render_symbol_outputs(symbol, hourly, minute_rows, stage_events, signals,
     colors = {1: "tab:blue", 2: "tab:orange", 3: "tab:green"}
     markers = {"trigger": "o", "smc": "s", "five_minute": "D", "signal": "*"}
     fig, ax = plt.subplots(figsize=(20, 9), dpi=150)
+    chart_hourly = [row for row in hourly if eval_start <= row["time"] < eval_end]
     xs = [mdates.date2num(datetime.fromtimestamp(row["time"] / 1000, timezone.utc))
-          for row in hourly]
+          for row in chart_hourly]
     if len(xs) > 1:
         width = (xs[1] - xs[0]) * 0.62
     else:
         width = 0.025
-    for x, row in zip(xs, hourly):
+    for x, row in zip(xs, chart_hourly):
         up = row["close"] >= row["open"]
         ax.vlines(x, row["low"], row["high"], color=("seagreen" if up else "firebrick"), linewidth=0.65, alpha=0.9)
         bottom = min(row["open"], row["close"])
@@ -578,7 +580,28 @@ def render_symbol_outputs(symbol, hourly, minute_rows, stage_events, signals,
         if notable:
             lines.append("- دلایل/ارزیابی‌های پرتکرار مرحله‌ای: " + "; ".join(notable[:8]) + ".")
         lines.append("")
-    lines += ["## سیگنال‌های نهایی و حرکت بعد از ورود", ""]
+    lines += ["## حرکت‌های مرجع و تشخیص جاافتادگی", "",
+              "این حرکت‌ها با معیار پژوهشی ۲ ATR در برابر ۱ ATR روی نمودار یک‌ساعته تعریف شده‌اند؛ معیار مرجع قطعی بازار نیست.",
+              "",
+              "| زمان شروع | جهت | موتور ۱ | موتور ۲ | موتور ۳ |",
+              "|---|---|---|---|---|"]
+    for event in trend_events:
+        stamp = int(event["time_ms"])
+        if not (eval_start <= stamp < eval_end):
+            continue
+        matched = {}
+        for motor in (1, 2, 3):
+            candidates = [sig for sig in baseline_signals if sig["motor"] == motor
+                          and sig["direction"] == event["direction"]
+                          and stamp - HOUR_MS <= sig["time_ms"] <= stamp + 3 * HOUR_MS]
+            matched[motor] = min(candidates, key=lambda x: abs(x["time_ms"] - stamp)) if candidates else None
+        cells = []
+        for motor in (1, 2, 3):
+            sig = matched[motor]
+            cells.append("جاافتاد" if sig is None else datetime.fromtimestamp(sig["time_ms"]/1000, timezone.utc).strftime("%d %b %H:%M"))
+        lines.append("| " + datetime.fromtimestamp(stamp/1000, timezone.utc).strftime("%Y-%m-%d %H:%M")
+                     + " | " + event["direction"] + " | " + " | ".join(cells) + " |")
+    lines += ["", "## سیگنال‌های نهایی و حرکت بعد از ورود", ""]
     hourly_atrs = atr_series(hourly)
     if not baseline_signals:
         lines.append("در بازه بررسی‌شده هیچ سیگنال نهایی baseline برای این ارز صادر نشد.")

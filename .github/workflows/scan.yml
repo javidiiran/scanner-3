@@ -23,16 +23,28 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          echo "Deleting all completed workflow runs from previous executions in this repository..."
-          gh api --paginate --jq '.workflow_runs[].id' "repos/${GITHUB_REPOSITORY}/actions/runs?status=completed&per_page=100" |
-          while IFS= read -r run_id; do
-            [ -n "$run_id" ] || continue
-            if [ "$run_id" = "$GITHUB_RUN_ID" ]; then
-              continue
+          echo "Deleting all completed workflow runs from this repository..."
+          deleted_total=0
+          while true; do
+            run_ids="$(gh api --jq '.workflow_runs[].id' "repos/${GITHUB_REPOSITORY}/actions/runs?status=completed&per_page=100")"
+            if [ -z "$run_ids" ]; then
+              break
             fi
-            gh api --method DELETE "repos/${GITHUB_REPOSITORY}/actions/runs/$run_id"
-            echo "Deleted previous workflow run: $run_id"
+            while IFS= read -r run_id; do
+              [ -n "$run_id" ] || continue
+              if [ "$run_id" = "$GITHUB_RUN_ID" ]; then
+                continue
+              fi
+              if gh api --silent --method DELETE "repos/${GITHUB_REPOSITORY}/actions/runs/$run_id"; then
+                deleted_total=$((deleted_total + 1))
+                echo "Deleted run $run_id (total: $deleted_total)"
+              else
+                echo "ERROR: could not delete run $run_id" >&2
+                exit 1
+              fi
+            done <<< "$run_ids"
           done
+          echo "Cleanup complete. Deleted $deleted_total completed runs."
 
       - name: Checkout repository
         uses: actions/checkout@v4

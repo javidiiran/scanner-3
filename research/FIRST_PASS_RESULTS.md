@@ -132,6 +132,14 @@ For comparison, in the same liquid subset:
 
 This makes the 4h + 5m SQZMOM + 15m Impulse alignment the next candidate to test, not an accepted rule. It still needs longer history, asset/time holdout, stop-distance sensitivity, and SMC order-block retest comparison.
 
+A more specific interaction appeared when the entry records were split by daily Impulse MACD alignment. Within the 4h + 5m SQZMOM + 15m Impulse method and the causal 5m/15m liquidity screen:
+- Daily-aligned subset: 20 entries, 15 wins (75.0%), gross average +0.875R, net average +0.435R at 10 bps with a 1 ATR stop.
+- Daily-opposed/unaligned subset: 43 entries, 20 wins (46.5%), gross average +0.163R, net average -0.223R at 10 bps.
+- With a 1.5 ATR stop, the daily-aligned subset remained positive at +0.332R net per trade at 10 bps; with a 2 ATR stop it was +0.155R.
+- The 4h 5m SQZMOM trigger without 15m Impulse confirmation was weaker (24 daily-aligned entries, 66.7% wins, +0.152R net at 10 bps with a 1 ATR stop). The 15m SQZMOM color confirmation was materially worse.
+
+This is the strongest current hypothesis: a 4h impulse start, daily Impulse direction aligned, 5m SQZMOM trigger, and 15m Impulse MACD aligned. It is still only 20 aligned entries in a 14-day lower-timeframe sample, so it is not validated. The longer frozen-sample collection and held-out entry replay are required before any threshold is considered.
+
 ## 10. Causal higher-timeframe cross validation
 
 Using exact Scanner Impulse MACD transition markers and mature symmetric barrier labels, the cross study has 7,076 mature 1h events and 3,214 mature 4h events across Spot and Futures. A five-fold held-out-asset / latest-time-window test was used.

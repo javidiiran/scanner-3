@@ -1,0 +1,644 @@
+#!/usr/bin/env python3
+"""Scanner 4 market adapter, basket builder, state persistence and Telegram reports.
+
+The signal state machine is implemented only in scanner4_engine.py.  This
+module reuses Scanner 3's Kraken transport/indicator/report primitives, never
+its signal engine or run entry point.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import math
+import os
+import tempfile
+import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+import requests
+import scanner as market
+import scanner4_engine as engine
+
+LOG = logging.getLogger("scanner4")
+STATE_PATH = Path(os.getenv("STATE_PATH", "state.json"))
+STATE_KEY = "scanner4_live_v1"
+WORKERS = max(2, min(12, int(os.getenv("SCAN_WORKERS", "8"))))
+TEHRAN = market.REPORT_TIMEZONE
+TIMEFRAMES = {
+    "1m": 60_000, "5m": 300_000, "15m": 900_000,
+    "1h": 3_600_000, "4h": 14_400_000, "1d": 86_400_000,
+}
+TF_KEYS = {"1m":"c1m","5m":"c5","15m":"c15","1h":"c1h","4h":"c4h","1d":"c1d"}
+TG = requests.Session()
+
+
+def _default_state() -> dict[str, Any]:
+    return {
+        "schema_version": 4,
+        STATE_KEY: {
+            "scanner4_version": 1,
+            "basket_rebuild_hour_utc": None,
+            "futures_basket": [],
+            "spot_basket": [],
+            "basket_metrics": {},
+            "removed_until_rebuild": [],
+            "candidates": {},
+            "daily_signal_history": [],
+            "daily_signal_history_date_tehran": None,
+            "last_cycle_filter_rejections": {},
+            "last_cycle_filter_rejections_at_ms": None,
+            "report_date_tehran": None,
+            "report_counter_tehran": 0,
+            "initial_status_report_sent": False,
+        },
+    }
+
+
+def load_state() -> dict[str, Any]:
+    if not STATE_PATH.exists():
+        return _default_state()
+    try:
+        state = json.loads(STATE_PATH.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise RuntimeError(f"Cannot read {STATE_PATH}: {exc}") from exc
+    if not isinstance(state, dict):
+        raise RuntimeError("state.json must contain a JSON object")
+    data = state.setdefault(STATE_KEY, {})
+    defaults = _default_state()[STATE_KEY]
+    for key, value in defaults.items():
+        data.setdefault(key, value)
+    for key in ("futures_basket", "spot_basket", "removed_until_rebuild", "daily_signal_history"):
+        if not isinstance(data.get(key), list):
+            data[key] = []
+    for key in ("basket_metrics", "candidates", "last_cycle_filter_rejections"):
+        if not isinstance(data.get(key), dict):
+            data[key] = {}
+    return state
+
+
+def save_state(state: dict[str, Any]) -> None:
+    STATE_PATH.parent.mkdir(parents=True, exist_ok=True)
+    # Merge a concurrent daily-clear request before writing the scanner snapshot.
+    lock_path = STATE_PATH.with_suffix(".lock")
+    try:
+        import fcntl
+    except ImportError:
+        fcntl = None
+    with lock_path.open("a+", encoding="utf-8") as lock:
+        if fcntl:
+            fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+        try:
+            try:
+                persisted = json.loads(STATE_PATH.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                persisted = {}
+            old = persisted.get(STATE_KEY, {}) if isinstance(persisted, dict) else {}
+            current = state.setdefault(STATE_KEY, {})
+            old_generation = int(old.get("daily_reset_generation", 0) or 0)
+            local_generation = int(current.get("daily_reset_generation", 0) or 0)
+            if old_generation > local_generation:
+                current["daily_reset_generation"] = old_generation
+                current["daily_signal_history"] = []
+                current["daily_signal_history_date_tehran"] = datetime.now(TEHRAN).date().isoformat()
+            fd, temp_name = tempfile.mkstemp(prefix="scanner4-state-", suffix=".tmp", dir=str(STATE_PATH.parent))
+            os.close(fd)
+            temp = Path(temp_name)
+            temp.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            temp.replace(STATE_PATH)
+        finally:
+            if fcntl:
+                fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
+
+
+def clear_daily_signals() -> int:
+    state = load_state()
+    data = state[STATE_KEY]
+    count = len(data.get("daily_signal_history", []))
+    data["daily_signal_history"] = []
+    data["daily_signal_history_date_tehran"] = datetime.now(TEHRAN).date().isoformat()
+    data["daily_reset_generation"] = int(data.get("daily_reset_generation", 0) or 0) + 1
+    save_state(state)
+    return count
+
+
+def _asset_key(symbol: str, pair: str | None = None) -> str:
+    raw = str(pair or "").upper().strip()
+    if "/" in raw:
+        base = raw.split("/", 1)[0]
+    elif ":" in raw:
+        base = raw.split(":", 1)[0]
+    else:
+        raw = str(symbol).upper().replace("SPOT:", "")
+        for prefix in ("PF_", "PI_", "FI_", "FF_"):
+            if raw.startswith(prefix):
+                raw = raw[len(prefix):]
+        base = raw
+        for quote in ("USDT", "USDC", "USD", "EUR", "GBP"):
+            if base.endswith(quote) and len(base) > len(quote):
+                base = base[:-len(quote)]
+                break
+    base = base.replace("XBT", "BTC")
+    return base or str(symbol).upper()
+
+
+def _closed_dicts(candles) -> list[dict[str, Any]]:
+    return [{"time": int(c.time), "open": float(c.open), "high": float(c.high),
+             "low": float(c.low), "close": float(c.close), "volume": float(c.volume)}
+            for c in candles]
+
+
+def _daily_rank_one(symbol: str, market_type: str, asset_key: str):
+    try:
+        candles = market.fetch_candles(symbol, "1d", TIMEFRAMES["1d"])
+        if len(candles) < 35 or market.candle_is_stale(candles[-1], TIMEFRAMES["1d"]):
+            return symbol, None
+        adx_series = market.adx_values(candles, 14)
+        adx = adx_series[-1] if adx_series else None
+        er = market._daily_efficiency_ratio(candles, 14)
+        if adx is None or er is None or not math.isfinite(float(adx)) or not math.isfinite(float(er)):
+            return symbol, None
+        score = market._daily_strength_score(float(adx), float(er))
+        return symbol, {
+            "market_type": market_type, "asset_key": asset_key,
+            "adx_1d": round(float(adx), 2), "er_1d": round(float(er), 3),
+            "daily_score": round(float(score), 2),
+            "change1d": round((candles[-1].close / candles[-2].close - 1) * 100, 2)
+                        if candles[-2].close else None,
+            "change7d": round((candles[-1].close / candles[-8].close - 1) * 100, 2)
+                        if len(candles) >= 8 and candles[-8].close else None,
+        }
+    except Exception as exc:
+        LOG.debug("Daily ADX/ER unavailable for %s: %s", symbol, exc)
+        return symbol, None
+
+
+def build_baskets() -> tuple[list[str], list[str], dict[str, dict[str, Any]]]:
+    futures = market.get_instruments()
+    spot = market.get_spot_instruments()
+    future_tickers = market.get_tickers()
+    spot_tickers = market.get_spot_tickers(spot)
+    future_meta = {}
+    spot_meta = {}
+    for item in futures:
+        symbol = str(item.get("symbol", "")).upper()
+        if symbol:
+            pair = str((future_tickers.get(symbol) or {}).get("pair") or item.get("pair") or "")
+            future_meta[symbol] = _asset_key(symbol, pair)
+    for item in spot:
+        symbol = str(item.get("symbol", "")).upper()
+        if symbol:
+            ticker = spot_tickers.get(symbol) or {}
+            pair = str(ticker.get("pair") or item.get("pair") or "")
+            spot_meta[symbol] = _asset_key(symbol, pair)
+
+    tasks = []
+    for symbol, asset in future_meta.items():
+        tasks.append((symbol, "FUTURES", asset))
+    for symbol, asset in spot_meta.items():
+        tasks.append((symbol, "SPOT", asset))
+    metrics = {}
+    with ThreadPoolExecutor(max_workers=WORKERS) as pool:
+        jobs = [pool.submit(_daily_rank_one, symbol, kind, asset) for symbol, kind, asset in tasks]
+        for future in as_completed(jobs):
+            try:
+                symbol, value = future.result()
+                if value:
+                    metrics[symbol] = value
+            except Exception:
+                LOG.exception("Daily ADX/ER worker failed")
+
+    def unique_rank(kind: str):
+        grouped = {}
+        for symbol, item in metrics.items():
+            if item["market_type"] != kind:
+                continue
+            asset = item["asset_key"]
+            previous = grouped.get(asset)
+            if previous is None or (item["daily_score"], symbol) > (previous["daily_score"], previous["symbol"]):
+                grouped[asset] = {**item, "symbol": symbol}
+        return sorted(grouped.values(), key=lambda x: (-x["daily_score"], x["asset_key"], x["symbol"]))
+
+    future_rank = unique_rank("FUTURES")
+    future_selected = future_rank[:20]
+    future_assets = {x["asset_key"] for x in future_selected}
+    spot_rank = [x for x in unique_rank("SPOT") if x["asset_key"] not in future_assets]
+    spot_selected = spot_rank[:20]
+    futures_basket = [x["symbol"] for x in future_selected]
+    spot_basket = [x["symbol"] for x in spot_selected]
+    # Expose rank/total consistently for all eligible symbols in each market.
+    for kind in ("FUTURES", "SPOT"):
+        ranked = unique_rank(kind)
+        positions = {x["asset_key"]: (i, len(ranked)) for i, x in enumerate(ranked, 1)}
+        for symbol, item in metrics.items():
+            if item["market_type"] == kind:
+                item["daily_rank"], item["daily_rank_total"] = positions.get(item["asset_key"], (None, len(ranked)))
+    LOG.info("Scanner 4 baskets built: futures=%d/20 spot=%d/20 metrics=%d",
+             len(futures_basket), len(spot_basket), len(metrics))
+    return futures_basket, spot_basket, metrics
+
+
+def _market_metrics(symbol: str, daily: list, hourly: list) -> dict[str, Any]:
+    daily_change = ((daily[-1].close / daily[-2].close - 1) * 100) if len(daily) >= 2 and daily[-2].close else None
+    weekly_change = ((daily[-1].close / daily[-8].close - 1) * 100) if len(daily) >= 8 and daily[-8].close else None
+    hourly_change = ((hourly[-1].close / hourly[-2].close - 1) * 100) if len(hourly) >= 2 and hourly[-2].close else None
+    return {"change1d": daily_change, "change7d": weekly_change, "change1h": hourly_change}
+
+
+def _get_symbol_bundle(symbol: str):
+    bundle = {}
+    errors = []
+    for tf, interval in TIMEFRAMES.items():
+        try:
+            candles = market.fetch_candles(symbol, tf, interval)
+            if not candles:
+                errors.append(tf + ":empty")
+                continue
+            if market.candle_is_stale(candles[-1], interval):
+                errors.append(tf + ":stale")
+                continue
+            bundle[TF_KEYS[tf]] = candles
+        except Exception as exc:
+            errors.append(tf + ":" + str(exc)[:100])
+    if len(bundle.get("c1m", [])) < 45 or len(bundle.get("c5", [])) < 40 or len(bundle.get("c15", [])) < 202:
+        return symbol, None, "insufficient_history:" + ",".join(errors)
+    for tf in ("c1h", "c4h", "c1d"):
+        if len(bundle.get(tf, [])) < 40:
+            return symbol, None, "insufficient_history:" + tf
+    return symbol, bundle, "ok" if not errors else "partial:" + ",".join(errors)
+
+
+def _line(candles) -> list[float | None]:
+    return engine.impulse_macd_line(_closed_dicts(candles))
+
+
+def _history_add(data: dict[str, Any], signals: list[dict[str, Any]], today: str) -> None:
+    history = data.get("daily_signal_history")
+    if not isinstance(history, list):
+        history = []
+    known = {(x.get("symbol"), x.get("direction"), int(x.get("signal_time_ms", 0) or 0))
+             for x in history if isinstance(x, dict)}
+    for item in signals:
+        stamp = int(item["confirmed_at"])
+        signal_day = datetime.fromtimestamp(stamp / 1000, tz=timezone.utc).astimezone(TEHRAN).date().isoformat()
+        if signal_day != today:
+            LOG.warning("Signal timestamp does not belong to today's Tehran date; not relabeling: %s", item)
+            continue
+        row = {"symbol": item["symbol"], "direction": item["direction"],
+               "signal_time_ms": stamp, "signal_price": item["signal_price"]}
+        key = (row["symbol"], row["direction"], stamp)
+        if key not in known:
+            history.append(row)
+            known.add(key)
+    data["daily_signal_history"] = history
+
+
+def _fmt(value, suffix="%"):
+    try:
+        return f"{float(value):+.2f}{suffix}" if value is not None and math.isfinite(float(value)) else "N/A"
+    except (TypeError, ValueError, OverflowError):
+        return "N/A"
+
+
+def _circle(value):
+    try:
+        n = float(value)
+        return "🟢" if n > 0 else "🔴" if n < 0 else "⚪"
+    except (TypeError, ValueError):
+        return "⚪"
+
+
+def _basket_text(data: dict[str, Any], removed: set[str]) -> tuple[str, list[list[dict[str, str]]]]:
+    futures = [x for x in data.get("futures_basket", []) if x not in removed]
+    spot = [x for x in data.get("spot_basket", []) if x not in removed]
+    metrics = data.get("basket_metrics", {})
+    lines = ["🧺 سبدهای فعال Scanner 4", f"Futures: {len(futures)}/20", "Spot: " + str(len(spot)) + "/20"]
+    keyboard = []
+    for market_name, symbols in (("FUTURES", futures), ("SPOT", spot)):
+        lines.append("")
+        lines.append("━━ " + market_name + " ━━")
+        for symbol in symbols:
+            m = metrics.get(symbol, {})
+            lines.append(f"{_circle(m.get('change7d'))} {symbol} | 7d {_fmt(m.get('change7d'))} | 1d {_fmt(m.get('change1d'))} | 1h {_fmt(m.get('change1h'))} | ADX {m.get('adx_1d','N/A')} ER {m.get('er_1d','N/A')} | رتبه {m.get('daily_rank','N/A')}/{m.get('daily_rank_total','N/A')}")
+            keyboard.append([{"text": "🗑 " + symbol[:35], "callback_data": "scanner4_remove:" + symbol}])
+    return "\n".join(lines), keyboard
+
+
+def _telegram_post(method: str, payload: dict[str, Any], files=None, timeout=30):
+    token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+    chat = os.getenv("TELEGRAM_CHAT_ID", "").strip()
+    if not token or not chat:
+        LOG.warning("Telegram secrets are not configured; report not delivered.")
+        return None
+    url = f"https://api.telegram.org/bot{token}/{method}"
+    response = TG.post(url, data=payload, files=files, timeout=timeout)
+    response.raise_for_status()
+    result = response.json()
+    if not result.get("ok"):
+        raise RuntimeError(f"Telegram {method} rejected request: {result}")
+    return result.get("result")
+
+
+def _send_text(text: str, reply_markup: dict | None = None):
+    chunks = []
+    current = ""
+    for line in text.splitlines():
+        candidate = current + ("\n" if current else "") + line
+        if len(candidate) > 3900 and current:
+            chunks.append(current)
+            current = line
+        else:
+            current = candidate
+    if current:
+        chunks.append(current)
+    for i, chunk in enumerate(chunks):
+        payload = {"chat_id": os.getenv("TELEGRAM_CHAT_ID", "").strip(),
+                   "text": chunk, "disable_web_page_preview": "true"}
+        if i == 0 and reply_markup:
+            payload["reply_markup"] = json.dumps(reply_markup, ensure_ascii=False)
+        _telegram_post("sendMessage", payload)
+
+
+def send_control_panel():
+    _send_text("🎛 کنترل پنل اسکنر ۴", {
+        "inline_keyboard": [
+            [{"text": "▶ START SCAN", "callback_data": "scanner4_start"},
+             {"text": "■ STOP SCAN", "callback_data": "scanner4_stop"}],
+            [{"text": "📋 MANUAL REPORT", "callback_data": "scanner4_manual_report"}],
+            [{"text": "🗑 حذف سیگنال های روزانه", "callback_data": "scanner4_clear_daily_signals"}],
+        ]
+    })
+
+
+def _report_number(data):
+    today = datetime.now(TEHRAN).date().isoformat()
+    number = int(data.get("report_counter_tehran", 0) or 0) + 1 if data.get("report_date_tehran") == today else 1
+    data["report_date_tehran"] = today
+    data["report_counter_tehran"] = number
+    return today, number
+
+
+def _signal_text(signals: list[dict[str, Any]], data: dict[str, Any], manual=False) -> str:
+    today, number = _report_number(data)
+    lines = [
+        f"🔷 𝗥𝗘𝗣𝗢𝗥𝗧 #{str(number).translate(str.maketrans('0123456789','𝟬𝟭𝟮𝟯𝟰𝟱𝟲𝟳𝟴𝟵'))} | Scanner 4 | Kraken Futures + Spot",
+        "موتور مستقل: 4h → 1h → 15m+5m+SMC → 1m",
+        f"تاریخ تهران: {today} | زمان: {datetime.now(TEHRAN).strftime('%H:%M:%S')}",
+    ]
+    if signals:
+        lines.extend(["", "━━ FINAL SIGNALS ━━"])
+        for item in signals:
+            direction = item["direction"]
+            icon = "🟢" if direction == "BUY" else "🔴"
+            metrics = data.get("basket_metrics", {}).get(item["symbol"], {})
+            market_name = "SPOT" if item["symbol"].startswith("SPOT:") else "FUTURES"
+            lines.append(f"{icon} {item['symbol']} | {direction} | MARKET: {market_name} | قیمت صدور: {market._format_price(item.get('signal_price'))}")
+            lines.append(f"رتبه ADX/ER روزانه در بازار {market_name}: {metrics.get('daily_rank','N/A')}/{metrics.get('daily_rank_total','N/A')} | ADX: {metrics.get('adx_1d','N/A')} | ER: {metrics.get('er_1d','N/A')} | امتیاز: {metrics.get('daily_score','N/A')}")
+            changes = item.get("changes", {})
+            lines.append(f"7d: {_fmt(changes.get('change7d'))} | 1d: {_fmt(changes.get('change1d'))} | 1h: {_fmt(changes.get('change1h'))}")
+            if not manual:
+                ratings = item.get("report_technical_ratings", {})
+                impulse = item.get("report_impulse_macd", {})
+                tfs = ("5m", "15m", "30m", "1h", "4h", "1d")
+                def colored(value):
+                    return "🟢" if value in ("BUY", "STRONG_BUY") else "🔴" if value in ("SELL", "STRONG_SELL") else "⚪"
+                lines.append("Technical Ratings (5m→1d): " + " | ".join(f"{tf}: {colored(ratings.get(tf))} {ratings.get(tf,'N/A')}" for tf in tfs))
+                lines.append("Impulse MACD (5m→1d): " + " | ".join(f"{tf}: {colored(impulse.get(tf))} {impulse.get(tf,'N/A')}" for tf in tfs))
+                ob = item.get("smc_order_block", {})
+                lines.append(f"SMC: {ob.get('ob_kind','N/A')} | OB [{ob.get('ob_low','N/A')} .. {ob.get('ob_high','N/A')}] | شکست بسته‌شدن 15m")
+            lines.append("")
+    else:
+        lines.extend(["", "━━ وضعیت چرخه ━━", "در این چرخه سیگنال نهایی صادر نشد."])
+    lines.append(f"\nسبد Futures: {len(data.get('futures_basket', []))}/20 | سبد Spot: {len(data.get('spot_basket', []))}/20 | مجموع نمادهای فعال: {len([x for x in data.get('futures_basket', [])+data.get('spot_basket', []) if x not in set(data.get('removed_until_rebuild', []))])}")
+    return "\n".join(lines)
+
+
+def _manual_report_text(data: dict[str, Any]) -> str:
+    today = datetime.now(TEHRAN).date().isoformat()
+    history = data.get("daily_signal_history", [])
+    if data.get("daily_signal_history_date_tehran") != today:
+        history = []
+    symbols = sorted({str(x.get("symbol", "")).upper() for x in history if isinstance(x, dict)})
+    prices = {}
+    for symbol in symbols:
+        try:
+            candles = market.fetch_candles(symbol, "1m", TIMEFRAMES["1m"])
+            prices[symbol] = candles[-1].close if candles and not market.candle_is_stale(candles[-1], TIMEFRAMES["1m"]) else None
+        except Exception:
+            prices[symbol] = None
+    counts = data.get("last_cycle_filter_rejections", {})
+    checked = data.get("last_cycle_filter_rejections_at_ms")
+    try:
+        checked_label = datetime.fromtimestamp(checked / 1000, tz=timezone.utc).astimezone(TEHRAN).strftime("%Y-%m-%d %H:%M:%S") if checked else "هنوز چرخه‌ای ثبت نشده"
+    except Exception:
+        checked_label = "نامشخص"
+    lines = [
+        "📋 گزارش دستی Scanner 4", f"تاریخ گزارش (تهران): {today}",
+        f"زمان آخرین چرخه اسکن: {checked_label}", "",
+        "📊 آمار چرخه و فیلترها",
+    ]
+    lines.extend(f"{key}: {value}" for key, value in sorted(counts.items()))
+    lines.extend(["", "━━ سیگنال‌های روزانه ━━", market._daily_signal_history_text(history, prices)])
+    # Manual report intentionally omits the six-timeframe Technical Ratings and Impulse MACD.
+    return "\n".join(lines)
+
+
+def _send_basket_with_delete_controls(data):
+    removed = set(data.get("removed_until_rebuild", []))
+    text, keyboard = _basket_text(data, removed)
+    # Keep Telegram's callback payload below its 64-byte limit and cap rows per message.
+    for start in range(0, len(keyboard), 20):
+        rows = keyboard[start:start + 20]
+        markup = {"inline_keyboard": rows} if rows else None
+        _send_text(text if start == 0 else "ادامه دکمه‌های حذف اعضای سبد", markup)
+
+
+def _send_chart_images(signals):
+    # Charts are supplemental: the complete text report is always sent first.
+    import tempfile
+    images = []
+    with tempfile.TemporaryDirectory(prefix="scanner4-charts-") as directory:
+        for item in signals:
+            symbol = item["symbol"]
+            try:
+                path = market.create_symbol_1h_chart(symbol, directory, symbol.replace(":", "_") + "_1h.png")
+                if Path(path).is_file() and Path(path).stat().st_size > 1000:
+                    with Path(path).open("rb") as handle:
+                        if handle.read(8) == b"\x89PNG\r\n\x1a\n":
+                            images.append((path, symbol + " | 1h"))
+            except Exception as exc:
+                LOG.warning("Scanner 4 chart failed for %s: %s", symbol, exc)
+        for path, caption in images:
+            try:
+                with open(path, "rb") as handle:
+                    _telegram_post("sendPhoto", {"chat_id": os.getenv("TELEGRAM_CHAT_ID", "").strip(),
+                                                  "caption": caption[:1000]},
+                                   files={"photo": (Path(path).name, handle, "image/png")}, timeout=90)
+            except Exception as exc:
+                LOG.warning("Scanner 4 photo delivery failed for %s: %s", caption, exc)
+
+
+def send_report(signals: list[dict[str, Any]], state: dict[str, Any], manual=False):
+    data = state[STATE_KEY]
+    send_control_panel()
+    _send_basket_with_delete_controls(data)
+    message = _manual_report_text(data) if manual else _signal_text(signals, data, manual=False)
+    _send_text(message)
+    if signals and not manual:
+        _send_chart_images(signals)
+
+
+def _signal_reporting(item, bundle):
+    # Report-only values copied from the Scanner 3 display layer; never used as gates.
+    ratings, impulse = market.fetch_signal_reporting_indicators(item["symbol"], bundle)
+    item["report_technical_ratings"] = ratings
+    item["report_impulse_macd"] = impulse
+
+
+def run_cycle(manual_report=False) -> int:
+    state = load_state()
+    data = state[STATE_KEY]
+    now = int(time.time() * 1000)
+    today = datetime.now(TEHRAN).date().isoformat()
+    if data.get("daily_signal_history_date_tehran") != today:
+        data["daily_signal_history_date_tehran"] = today
+        data["daily_signal_history"] = []
+
+    utc_hour = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:00Z")
+    if data.get("basket_rebuild_hour_utc") != utc_hour or not data.get("futures_basket") and not data.get("spot_basket"):
+        futures, spot, metrics = build_baskets()
+        data["futures_basket"] = futures
+        data["spot_basket"] = spot
+        data["basket_metrics"] = metrics
+        data["basket_rebuild_hour_utc"] = utc_hour
+        data["removed_until_rebuild"] = []
+
+    if manual_report:
+        send_report([], state, manual=True)
+        save_state(state)
+        return 0
+
+    removed = set(data.get("removed_until_rebuild", []))
+    symbols = [x for x in data.get("futures_basket", []) + data.get("spot_basket", []) if x not in removed]
+    bundles = {}
+    errors = {}
+    with ThreadPoolExecutor(max_workers=WORKERS) as pool:
+        jobs = {pool.submit(_get_symbol_bundle, symbol): symbol for symbol in symbols}
+        for future in as_completed(jobs):
+            symbol = jobs[future]
+            try:
+                _, bundle, status = future.result()
+            except Exception as exc:
+                bundle, status = None, "worker_error:" + str(exc)
+            if bundle:
+                bundles[symbol] = bundle
+            else:
+                errors[symbol] = status
+
+    signals = []
+    reasons = {}
+    candidates = data.setdefault("candidates", {})
+    for symbol in symbols:
+        bundle = bundles.get(symbol)
+        if not bundle:
+            reasons["data_unavailable"] = reasons.get("data_unavailable", 0) + 1
+            continue
+        daily = bundle["c1d"]
+        direction = engine.daily_allowed_direction(_closed_dicts(daily))
+        candidate_state = candidates.get(symbol)
+        result = engine.advance_candidate(
+            candidate_state, symbol=symbol, allowed_direction=direction, now_ms=now,
+            four_hour_line=_line(bundle["c4h"]), one_hour_line=_line(bundle["c1h"]),
+            fifteen_minute_line=_line(bundle["c15"]), five_minute_line=_line(bundle["c5"]),
+            one_minute_line=_line(bundle["c1m"]), four_hour_bar_time_ms=int(bundle["c4h"][-1].time),
+            one_minute_candles=_closed_dicts(bundle["c1m"]),
+            one_hour_bar_time_ms=int(bundle["c1h"][-1].time),
+            fifteen_minute_candles=_closed_dicts(bundle["c15"]),
+        )
+        candidates[symbol] = result.state or {"stage": "IDLE"}
+        if result.reason:
+            reasons[result.reason] = reasons.get(result.reason, 0) + 1
+        if result.emitted:
+            last = bundle["c1m"][-1]
+            metrics = data.get("basket_metrics", {}).get(symbol, {})
+            signal = {
+                "symbol": symbol, "direction": direction,
+                "signal_price": float(last.close),
+                "confirmed_at": int(last.time) + TIMEFRAMES["1m"],
+                "smc_order_block": candidate_state.get("smc_order_block", {}) if isinstance(candidate_state, dict) else {},
+                "changes": _market_metrics(symbol, daily, bundle["c1h"]),
+            }
+            signals.append(signal)
+
+    # Deduplicate and persist every confirmed signal before attempting delivery.
+    known = {(x.get("symbol"), x.get("direction"), int(x.get("signal_time_ms", 0) or 0))
+             for x in data.get("daily_signal_history", []) if isinstance(x, dict)}
+    fresh = []
+    for item in signals:
+        key = (item["symbol"], item["direction"], int(item["confirmed_at"]))
+        if key not in known:
+            fresh.append(item)
+            known.add(key)
+    signals = fresh
+
+    for item in signals:
+        bundle = bundles.get(item["symbol"], {})
+        item["changes"] = _market_metrics(item["symbol"], bundle.get("c1d", []), bundle.get("c1h", []))
+        try:
+            _signal_reporting(item, bundle)
+        except Exception as exc:
+            LOG.warning("Report indicators unavailable for %s: %s", item["symbol"], exc)
+            item["report_technical_ratings"] = {tf: "N/A" for tf in ("5m","15m","30m","1h","4h","1d")}
+            item["report_impulse_macd"] = {tf: "N/A" for tf in ("5m","15m","30m","1h","4h","1d")}
+
+    _history_add(data, signals, today)
+    counts = {
+        "symbols_scanned": len(symbols),
+        "futures_symbols_scanned": sum(1 for x in symbols if not x.startswith("SPOT:")),
+        "spot_symbols_scanned": sum(1 for x in symbols if x.startswith("SPOT:")),
+        "data_errors": len(errors),
+        "daily_direction_missing": sum(1 for x in bundles if engine.daily_allowed_direction(_closed_dicts(bundles[x]["c1d"])) is None),
+        "candidates_waiting": sum(1 for x in candidates.values() if x.get("stage") not in (None, "IDLE")),
+        "signals_emitted": len(signals),
+        **reasons,
+    }
+    data["last_cycle_filter_rejections"] = counts
+    data["last_cycle_filter_rejections_at_ms"] = now
+    LOG.info("Scanner 4 cycle: symbols=%d data_errors=%d signals=%d pending=%d reasons=%s",
+             len(symbols), len(errors), len(signals), counts["candidates_waiting"], reasons)
+    save_state(state)
+
+    if signals or not data.get("initial_status_report_sent"):
+        send_report(signals, state, manual=False)
+        data["initial_status_report_sent"] = True
+        save_state(state)
+    return 0
+
+
+def handle_remove(symbol: str) -> bool:
+    state = load_state()
+    data = state[STATE_KEY]
+    allowed = set(data.get("futures_basket", [])) | set(data.get("spot_basket", []))
+    if symbol not in allowed:
+        return False
+    removed = set(data.get("removed_until_rebuild", []))
+    removed.add(symbol)
+    data["removed_until_rebuild"] = sorted(removed)
+    data.get("candidates", {}).pop(symbol, None)
+    save_state(state)
+    return True
+
+
+def send_manual_report():
+    return run_cycle(manual_report=True)
+
+
+if __name__ == "__main__":
+    import sys
+    logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"),
+                        format="%(asctime)s %(levelname)s %(message)s")
+    if "--manual-report-only" in sys.argv:
+        raise SystemExit(send_manual_report())
+    raise SystemExit(run_cycle())

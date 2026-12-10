@@ -160,6 +160,17 @@ With next-4h-open entry, 1.5 ATR stop, 1.5R target:
 
 
 
+
+### The three families have different pre-start states
+
+Their 4h/1h indicator states are not interchangeable:
+- **Sweep/reclaim:** in the strict candidate, 4h Impulse histogram was positive in 100% of Futures events, rising in 95.8%, SQZMOM positive in 91.5%, and 4h EMA20 slope positive in 94.4%. The 1h direction was still opposed in 80.3% of Futures events. This is a failed upside sweep during a still-bullish 4h pullback; do not require bearish 4h/1h momentum confirmation.
+- **10-bar range break:** 4h EMA20 slope was negative in 95.5% of Futures events, and the 1h direction was not opposed in the sample. This is more like an established 4h downside break; 1h alignment can be a confluence for this family.
+- **Compression release:** median current range was about 1.59 prior ATR on Futures, and 1h direction was rarely opposed. This is a volatility-expansion family; entry timing should be tested separately from the sweep/reversal family.
+
+Therefore, the 1h rule must be family-specific. A universal 1h-alignment gate would remove many of the best sweep/reclaim starts.
+
+
 ### Composite result after merging overlapping start families
 
 Because the three patterns often occur in the same 4h episode, I also merged same-asset, same-direction events within a seven-day horizon and kept only the earliest start event in each cluster. This is a more realistic "any of the three start types" composite than adding family counts:

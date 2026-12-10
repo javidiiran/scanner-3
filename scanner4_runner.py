@@ -916,7 +916,7 @@ def _create_scanner4_1h_chart(symbol: str, output_dir: str, filename: str) -> st
     )
     market._draw_candles(price_ax, candles)
     price_ax.set_title(
-        f"{symbol} | 1h | 50 closed candles | Scanner 4 SMC + MD histogram slope",
+        f"{symbol} | 1h | 50 closed candles | MD histogram endpoint slope",
         fontsize=12, weight="bold",
     )
     price_ax.set_ylabel("Price")
@@ -1455,6 +1455,23 @@ def _self_test():
     assert _slope_label(-1) == "منفی"
     assert _slope_label(0) == "خنثی"
     assert _slope_label(None) == "N/A"
+    original_fetch_cached = _fetch_cached_candles
+    try:
+        chart_fixture = []
+        for i in range(100):
+            close = 100.0 + i * 0.1 + ((i % 5) - 2) * 0.03
+            chart_fixture.append(market.Candle(
+                time=i * TIMEFRAMES["1h"], open=close - 0.05,
+                high=close + 0.4, low=close - 0.4, close=close, volume=100.0,
+            ))
+        _fetch_cached_candles = lambda symbol, timeframe, interval: chart_fixture
+        with tempfile.TemporaryDirectory(prefix="scanner4-chart-test-") as directory:
+            chart_path = _create_scanner4_1h_chart("PF_TESTUSD", directory, "test.png")
+            assert Path(chart_path).is_file() and Path(chart_path).stat().st_size > 1000
+            with Path(chart_path).open("rb") as chart_file:
+                assert chart_file.read(8) == b"\\x89PNG\\r\\n\\x1a\\n"
+    finally:
+        _fetch_cached_candles = original_fetch_cached
     assert _motor_label("motor1").startswith("موتور ۱ | تریگر تغییر شیب ۱ساعته")
     assert _motor_label("motor2").startswith("موتور ۲ | تریگر تغییر شیب ۳۰دقیقه")
     assert _motor_label("motor3").startswith("موتور ۳ | تریگر تغییر شیب ۱۵دقیقه")

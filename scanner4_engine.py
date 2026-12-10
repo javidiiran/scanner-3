@@ -151,6 +151,7 @@ def advance_candidate(
     fifteen_minute_line: Iterable[float],
     five_minute_line: Iterable[float],
     one_minute_line: Iterable[float],
+    one_minute_candles: Iterable[dict[str, Any]] = (),
     four_hour_bar_time_ms: int,
     one_hour_bar_time_ms: int | None = None,
     fifteen_minute_candles: Iterable[dict[str, Any]] = (),
@@ -208,12 +209,28 @@ def advance_candidate(
         return CandidateResult(current, reason="waiting_15m_5m_smc")
 
     if stage == "WAIT_1M_TURN":
-        minute_slopes = slope_values(one_minute_line)
-        latest = minute_slopes[-1] if minute_slopes else 0
+        minute_values = list(one_minute_line)
+        minute_slopes = slope_values(minute_values)
         target = 1 if allowed_direction == "BUY" else -1
-        previous = int(current.get("last_1m_slope", 0))
-        current["last_1m_slope"] = latest
-        if previous != target and latest == target:
+        rows1m = list(one_minute_candles)
+        stage2_at = int(current.get("stage2_at_ms", now_ms))
+        found_turn = False
+        if rows1m and len(rows1m) == len(minute_values):
+            # Replay every closed 1m bar after Stage 2 began. This prevents a
+            # brief valid turn being missed while the 40-symbol scan is running.
+            for candle_index in range(2, len(rows1m)):
+                closed_at = int(rows1m[candle_index].get("time", 0)) + 60 * 1000
+                prior_slope = minute_slopes[candle_index - 2]
+                current_slope = minute_slopes[candle_index - 1]
+                if closed_at > stage2_at and prior_slope != target and current_slope == target:
+                    found_turn = True
+                    break
+        else:
+            latest = minute_slopes[-1] if minute_slopes else 0
+            previous = int(current.get("last_1m_slope", 0))
+            found_turn = previous != target and latest == target
+            current["last_1m_slope"] = latest
+        if found_turn:
             return CandidateResult(
                 {"stage": "IDLE", "last_4h_trigger_bar_time_ms": last_4h},
                 emitted=True, reason="one_minute_slope_turn",

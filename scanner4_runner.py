@@ -13,6 +13,7 @@ import math
 import os
 import tempfile
 import time
+import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from pathlib import Path
@@ -33,6 +34,26 @@ TIMEFRAMES = {
 }
 TF_KEYS = {"1m":"c1m","5m":"c5","15m":"c15","1h":"c1h","4h":"c4h","1d":"c1d"}
 TG = requests.Session()
+_CACHE_LOCK = threading.Lock()
+CANDLE_CACHE: dict[tuple[str, str], tuple[int, list[Any]]] = {}
+
+
+def _fetch_cached_candles(symbol: str, timeframe: str, interval_ms: int):
+    key = (symbol, timeframe)
+    now_ms = int(time.time() * 1000)
+    with _CACHE_LOCK:
+        cached = CANDLE_CACHE.get(key)
+    if cached:
+        refresh_at, candles = cached
+        if candles and now_ms < refresh_at and not market.candle_is_stale(candles[-1], interval_ms, now_ms):
+            return candles
+    candles = market.fetch_candles(symbol, timeframe, interval_ms)
+    if candles:
+        # A candle with open time T is followed by the next fully closed bar at T+2*interval.
+        refresh_at = int(candles[-1].time) + 2 * interval_ms
+        with _CACHE_LOCK:
+            CANDLE_CACHE[key] = (refresh_at, candles)
+    return candles
 
 
 def _default_state() -> dict[str, Any]:
@@ -152,7 +173,7 @@ def _closed_dicts(candles) -> list[dict[str, Any]]:
 
 def _daily_rank_one(symbol: str, market_type: str, asset_key: str):
     try:
-        candles = market.fetch_candles(symbol, "1d", TIMEFRAMES["1d"])
+        candles = _fetch_cached_candles(symbol, "1d", TIMEFRAMES["1d"])
         if len(candles) < 35 or market.candle_is_stale(candles[-1], TIMEFRAMES["1d"]):
             return symbol, None
         adx_series = market.adx_values(candles, 14)
@@ -196,7 +217,8 @@ def select_baskets(metrics: dict[str, dict[str, Any]]) -> tuple[list[str], list[
     return [x["symbol"] for x in future_selected], [x["symbol"] for x in spot_selected]
 
 
-def build_baskets() -> tuple[list[str], list[str], dict[str, dict[str, Any]]]:
+def build_baskets(cached_metrics: dict[str, dict[str, Any]] | None = None,
+                  refresh_daily: bool = True) -> tuple[list[str], list[str], dict[str, dict[str, Any]]]:
     futures = market.get_instruments()
     spot = market.get_spot_instruments()
     future_tickers = market.get_tickers()
@@ -216,12 +238,18 @@ def build_baskets() -> tuple[list[str], list[str], dict[str, dict[str, Any]]]:
             spot_meta[symbol] = _asset_key(symbol, pair)
 
     tasks = []
+    active_meta = {}
     for symbol, asset in future_meta.items():
-        tasks.append((symbol, "FUTURES", asset))
+        active_meta[symbol] = ("FUTURES", asset)
     for symbol, asset in spot_meta.items():
-        tasks.append((symbol, "SPOT", asset))
-    metrics = {}
-    with ThreadPoolExecutor(max_workers=WORKERS) as pool:
+        active_meta[symbol] = ("SPOT", asset)
+    cached_metrics = cached_metrics if isinstance(cached_metrics, dict) else {}
+    metrics = {symbol: dict(cached_metrics[symbol]) for symbol in active_meta
+               if not refresh_daily and symbol in cached_metrics}
+    for symbol, (kind, asset) in active_meta.items():
+        if refresh_daily or symbol not in metrics:
+            tasks.append((symbol, kind, asset))
+    with ThreadPoolExecutor(max_workers=min(4, WORKERS)) as pool:
         jobs = [pool.submit(_daily_rank_one, symbol, kind, asset) for symbol, kind, asset in tasks]
         for future in as_completed(jobs):
             try:
@@ -256,7 +284,7 @@ def _get_symbol_bundle(symbol: str):
     errors = []
     for tf, interval in TIMEFRAMES.items():
         try:
-            candles = market.fetch_candles(symbol, tf, interval)
+            candles = _fetch_cached_candles(symbol, tf, interval)
             if not candles:
                 errors.append(tf + ":empty")
                 continue
@@ -434,7 +462,7 @@ def _manual_report_text(data: dict[str, Any]) -> str:
     prices = {}
     for symbol in symbols:
         try:
-            candles = market.fetch_candles(symbol, "1m", TIMEFRAMES["1m"])
+            candles = _fetch_cached_candles(symbol, "1m", TIMEFRAMES["1m"])
             prices[symbol] = candles[-1].close if candles and not market.candle_is_stale(candles[-1], TIMEFRAMES["1m"]) else None
         except Exception:
             prices[symbol] = None
@@ -522,11 +550,17 @@ def run_cycle(manual_report=False) -> int:
         data["daily_signal_history"] = []
 
     utc_hour = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:00Z")
+    utc_date = datetime.now(timezone.utc).date().isoformat()
     if data.get("basket_rebuild_hour_utc") != utc_hour or not data.get("futures_basket") and not data.get("spot_basket"):
-        futures, spot, metrics = build_baskets()
+        refresh_daily = data.get("daily_metrics_date_utc") != utc_date or not data.get("basket_metrics")
+        futures, spot, metrics = build_baskets(
+            cached_metrics=data.get("basket_metrics", {}),
+            refresh_daily=refresh_daily,
+        )
         data["futures_basket"] = futures
         data["spot_basket"] = spot
         data["basket_metrics"] = metrics
+        data["daily_metrics_date_utc"] = utc_date if refresh_daily else data.get("daily_metrics_date_utc")
         data["basket_rebuild_hour_utc"] = utc_hour
         data["removed_until_rebuild"] = []
 

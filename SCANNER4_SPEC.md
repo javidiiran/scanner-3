@@ -1,145 +1,78 @@
-# Scanner 4 — implementation contract
+# Scanner 4 — production contract
 
-Scanner 4 is built independently on the \`scanner4-build\` branch of
-\`javidiiran/scanner-3\`. The current \`main\` branch and Scanner 3 production
-workflow remain untouched until Scanner 4 has passed live validation and a
-controlled replacement is explicitly approved.
+## Market universe and four baskets
 
-## Market baskets
+Scanner 4 scans Kraken Futures and Kraken Spot. No orders are placed.
 
-1. **Basket 1:** the 20 highest-ranked Kraken Futures assets by daily ADX+ER.
-2. **Basket 2:** the 20 highest-ranked Kraken Spot assets by daily ADX+ER,
-   excluding every underlying asset already present in Basket 1. Continue down
-   the Spot ranking until 20 distinct non-overlapping assets are selected.
-3. **Basket 3:** the 10 largest positive rolling-24h percentage price movers
-   and the 10 largest negative rolling-24h percentage price movers on Kraken
-   Futures (20 total). Change is close-to-close over 25 consecutive closed 1h
-   candles and is refreshed at each exact UTC-hour basket rebuild. Basket 3 is
-   independent of daily ADX/ER availability and may overlap Baskets 1 and 2.
-4. **Basket 4:** the 10 Futures underlyings with the largest positive
-   percentage growth in traded volume. Compare the latest 24 consecutive
-   closed 1h volume candles with the preceding 24 closed 1h volume candles.
-   Skip missing/non-finite volume, gaps, or zero previous-window volume.
-   Refresh on every exact UTC-hour basket rebuild; Basket 4 may overlap any
-   other basket.
-5. BTC (PF_XBTUSD) and gold (PF_XAUTUSD) are always scanned by both motors,
-   even when absent from all four baskets. If either is already in a basket,
-   it is not scanned a second time under an extra always-watch membership.
-   When neither is in a basket, signal provenance is recorded as always_watch
-   (permanent BTC/gold monitoring). Their current status is included in the
-   initial/automatic signal reports and a compact update is sent at least once
-   per UTC hour.
-6. The scan universe is the union of the four baskets and any BTC/XAUT assets
-   not already represented in a basket. Basket 1 and Basket 2 underlying
-   overlap is forbidden; Baskets 3 and 4 may overlap either ranked basket.
-4. Daily strength score matches the existing Scanner 3 daily ranking formula:
-   \`(clamp(ADX_1d, 0, 100) + 100 * clamp(ER_1d, 0, 1)) / 2\`.
-   ER is Kaufman's 14-change efficiency ratio over contiguous closed daily
-   candles. Assets are ranked uniquely within each market; ties use asset key
-   then symbol for deterministic order.
-7. Basket membership is rebuilt on each exact UTC hour. Daily ADX/ER metrics
-   for Baskets 1 and 2 are refreshed once per UTC day and cached between daily
-   closes; Basket 3 rolling-24h price changes and Basket 4 rolling-24h volume
-   growth are refreshed on every hourly rebuild.
-   Futures symbols remain eligible for Basket 3 when daily ADX/ER is unavailable.
-   A member removed
-   by a Telegram delete control is excluded from scanning until the next
-   hourly basket rebuild.
-6. Each basket report lists weekly, daily, and hourly percentage change,
-   daily direction label, ADX/ER score and market-local rank. The weekly
-   movement circle is shown before each symbol.
+1. **Basket 1 — Futures ADX+ER:** the 20 highest-ranked Futures underlyings by the daily combined ADX+ER score.
+2. **Basket 2 — Spot ADX+ER:** the 20 highest-ranked Spot underlyings, excluding every underlying already present in Basket 1. The two ranked baskets must not overlap.
+3. **Basket 3 — Futures price movers:** the 10 strongest positive and 10 strongest negative rolling-24-hour Futures price changes. Calculate close-to-close change from 25 consecutive closed 1h candles. This basket may overlap Baskets 1, 2, and 4.
+4. **Basket 4 — Futures volume growth:** the 10 Futures underlyings with the largest positive percentage growth in traded volume, comparing the latest 24 consecutive closed 1h candles with the preceding 24 closed 1h candles. Reject gaps, invalid volume, and zero prior volume. This basket may overlap the other baskets.
 
-## Direction label
+All four baskets are rebuilt on the exact UTC hour. Daily ADX+ER ranks are refreshed once per UTC day; rolling 24h price and volume metrics are refreshed on each hourly rebuild. Basket 3 does not require an ADX+ER score. A member removed from a basket through Telegram is excluded from that membership until the next hourly rebuild; replacement must come from the same basket and, for Basket 3, the same gain/loss side.
 
-- Display weekly, daily, and hourly percentage changes alongside each symbol.
-- All four baskets are evaluated independently for both BUY and SELL on every
-  scan cycle. Daily direction derived from the latest three valid closed daily
-  candles remains report context only; it never gates either direction.
-- Each motor keeps separate pending candidate state for BUY and SELL, so an
-  opposite-direction setup cannot overwrite or cancel the other direction.
+BTC and XAUT are always scanned. If either underlying already appears in a basket, it is not scanned again under a separate always-watch membership. Basket 1 and Basket 2 are asset-unique against each other; Basket 3 and Basket 4 may overlap any basket.
 
-## Signal state machine
+## Direction and MACD slope definition
 
-All slope and candle tests use CLOSED candles. No minimum slope magnitude is
-imposed: any non-zero slope reversal toward the candidate signal direction is eligible.
+Every member of all four baskets is evaluated for **both BUY and SELL**. Daily direction is derived from the latest three valid closed daily candles and is report context only; it is not a gate that blocks either direction.
 
-1. **4h trigger** — A fresh change in the Impulse MACD main line (MD) slope
-   toward the candidate signal direction starts Stage 1. No MD/Signal crossover
-   is used.
-2. **1h confirmation** — The first fresh 1h MD slope change confirmed by a
-   1h candle that CLOSED after the 4h trigger is required.
-3. **15m + 5m + SMC gate** — Latest closed 15m and 5m MD slopes must both point
-   in the candidate signal direction on the same scan evaluation. A direction-aligned
-   LuxAlgo SMC Order Block must be formed after the confirming 1h candle has
-   CLOSED. The latest closed 15m price candle itself must close through the OB
-   in the signal direction. Any later re-entry invalidates the breakout.
-4. **Stage 2** — After the 1h + 15m + 5m + SMC gate passes, wait without a time
-   limit for the first fresh 1m MD slope change toward the same direction.
-   Closed 1m candles after Stage 2 starts are replayed so a turn is not lost
-   while the other basket symbols are being scanned. That event emits the
-   signal; earlier filters are not re-evaluated.
-5. Stage 1 expires four hours after the 4h trigger in either Stage-1 waiting
-   state. A consumed 4h candle cannot arm another candidate.
+All signal calculations use closed candles. The slope reference is the LazyBear Impulse MACD histogram (MD bars), not the MD/Signal crossover and not the relative position of MD versus Signal:
 
-The LuxAlgo OB builder is ported from Scanner 3 / Scanner 10.3, retaining
-internal length 5, swing length 50, ATR length 200, ATR volatility parsing,
-close-based structure breaks, and high/low mitigation.
+- Calculate the LazyBear MD histogram using SMMA(high/low, 34), ZLEMA(HLC3, 34), and the published neutral value of zero while ZLEMA remains inside the SMMA band.
+- Treat each MD histogram bar value as its endpoint. Connect consecutive bar endpoints to form the slope line.
+- Positive slope means the latest MD endpoint is higher than the preceding endpoint; negative slope means it is lower. A flat slope is neither BUY nor SELL.
+- A slope turn toward BUY means the latest slope becomes positive after a non-positive slope; toward SELL means it becomes negative after a non-negative slope.
+- The same endpoint-line definition is used on 4h, 1h, 30m, 15m, 5m, and 1m.
 
-## Runtime and reporting
+## Three motors
 
-- \`scanner4_engine.py\`: independent Impulse MACD MD calculation, daily
-  direction helper, SMC OB logic and candidate state machine.
-- \`scanner4_runner.py\`: Kraken Futures/Spot adapters, daily ADX/ER basket
-  selection, rolling 24h Futures price/volume comparison, cached candle fetches,
-  persistent candidate/signal state,
-  automatic and manual report generation, chart delivery and basket deletion.
-  It imports Scanner 3's market transport/report indicator helpers only; it
-  does not call or import Scanner 3's signal engine.
-- \`scanner4_continuous.py\`: 350-minute GitHub Actions session, 1-minute scan
-  cadence, Telegram START/STOP/MANUAL REPORT/clear controls, a dedicated «لیست ارزها»
-  button, and basket-specific per-member removal controls with immediate
-  ranked replacement.
-- Each signal explicitly identifies its basket and originating motor. The
-  same asset can be independently evaluated in Basket 3 and a ranked basket;
-  its signal record preserves that basket provenance.
-- Automated reports show the control panel, BTC/XAUT status, current-cycle signals,
-  signal basket/motor provenance, and per-signal six-timeframe indicator details;
-  they do not include basket member lists or per-symbol delete buttons.
-- Manual reports alone show all four basket member lists with per-symbol delete
-  controls, filter/cycle statistics, BTC/XAUT status, and today's full signal
-  history with issue time, issue price, current price, adverse-direction ❌,
-  and the originating basket and motor for each signal.
-- Each automated signal line displays the originating motor and basket:
-  Motor 1 is labeled «تریگر تغییر شیب MD چهار‌ساعته + تأیید تغییر شیب یک‌ساعته»;
-  Motor 2 is labeled «هم‌جهتی MD چهار‌ساعته و یک‌ساعته با جهت سیگنال + تریگر تغییر شیب ۳۰دقیقه‌ای»;
-  the basket is explicitly labeled 1, 2, 3, or 4.
-  The automatic report also retains weekly/daily/hourly price changes and both
-  six-timeframe indicator rows for every signal: Technical Ratings and Impulse
-  MACD direction/status at 5m, 15m, 30m, 1h, 4h, and 1d.
-- The automatic BTC/XAUT always-watch status displays the same weekly/daily/hourly
-  changes and the same six-timeframe Technical Ratings and Impulse MACD rows
-  as signal entries. For both BTC/XAUT status and signal entries, each of the
-  six timeframe states is represented only by a direction circle: 🟢 bullish,
-  🔴 bearish, ⚪ neutral/unavailable. Indicator rows are report-only and must
-  never be used by either motor as a signal gate or trigger.
-- In the manual daily-signal history, each signal row contains only issue time,
-  symbol/direction, motor type, basket type, issue price, current price, and
-  the adverse-direction ❌ when applicable. It does not show weekly/daily/hourly
-  changes or six-timeframe MACD/Technical Ratings details.
-- Daily signal history resets at Tehran midnight. Every confirmed signal is
-  persisted with its issue timestamp and price before report delivery.
-- Report text and controls are sent before supplemental signal charts.
+The 4h timeframe is **never a trigger**. It is only a direction-alignment filter.
 
-## Validation and activation
+- **Motor 1:** fresh 1h histogram-slope turn is the initial trigger; the 4h histogram slope must already align with the candidate direction.
+- **Motor 2:** fresh 30m histogram-slope turn is the initial trigger; both 1h and 4h slopes must align.
+- **Motor 3:** fresh 15m histogram-slope turn is the initial trigger; 30m, 1h, and 4h slopes must align.
 
-- \`.github/workflows/scanner4-validation.yml\` compiles all Scanner 4 modules
-  and runs engine, basket-selection, and Telegram-control self-tests.
-- \`.github/workflows/scanner4-continuous.yml\` is the separate scheduled and
-  manually triggerable live scanner action. It persists \`state.json\` and
-  \`scan_control.json\` on the Scanner 4 branch.
-- CI passing proves syntax and deterministic self-tests only. It does not
-  prove that Telegram secrets are present, that Kraken returns all required
-  history for every selected market, or that a live market has already
-  produced the full multi-timeframe setup.
-- Scanner 3's legacy Python source remains as a rollback/reference layer only;
-  its old continuous workflow is no longer active.
+The three motors differ only in their initial trigger and its required higher-timeframe alignment. Once triggered, all three use the exact same downstream sequence.
+
+## Shared sequential confirmation path
+
+1. **15m + SMC:** after the motor trigger candle has closed, wait for a fresh closed 15m candle whose histogram-endpoint slope points in the signal direction. The Scanner 3 / LuxAlgo SMC Order Block algorithm must identify a direction-aligned confirmed box created after the trigger. The latest closed 15m price candle must close beyond that box in the signal direction. The breakout is not valid if the close does not clear the box.
+2. **5m:** only after the 15m slope and SMC breakout are confirmed, wait for a fresh closed 5m candle whose histogram-endpoint slope points in the signal direction. This confirmation must occur within 30 minutes of the 15m SMC breakout close. If it does not, expire that candidate.
+3. **1m:** after 5m confirmation, wait without a time limit for the first closed 1m candle where the histogram-endpoint slope changes toward the signal direction. The slope may turn toward the signal even if the MD value is above or below zero. This is the final stage and emits the signal immediately.
+4. No completed stage is revisited. After the candidate advances, earlier alignment, 15m, and SMC gates are not rechecked.
+
+The SMC implementation retains the LuxAlgo internal and swing Order Block construction used by Scanner 3: internal length 5, swing length 50, ATR length 200, volatility parsing, close-based structure breaks, and high/low mitigation. When several eligible boxes exist, an older box that broke on an earlier candle must not hide a different eligible box whose valid breakout is on the latest closed candle.
+
+## Duplicate control and signal records
+
+A one-hour cooldown applies to the same underlying symbol and motor, regardless of basket membership or BUY/SELL direction. A symbol appearing in multiple baskets is evaluated by the same motor state, not independent copies of that motor.
+
+Every final signal records:
+- symbol, BUY/SELL, basket provenance, and motor;
+- trigger candle time and trigger close time;
+- 15m SMC breakout close time and Order Block bounds/type;
+- 5m confirmation close time;
+- final 1m confirmation close time and the close price of that exact 1m candle.
+
+Signal history is persisted before Telegram delivery. Daily signal history resets at Tehran midnight. No raw OHLC candle archive or research dataset is written to GitHub; the persisted state contains basket metrics, pending candidate state, cooldowns, and signal history only.
+
+## Telegram and runtime
+
+- The continuous runner scans every 60 seconds during a 350-minute GitHub Actions session.
+- The live workflow is scheduled every six hours and can also be started manually. Concurrency must not cancel the active Scanner 4 run; old-run cleanup must never cancel the current run.
+- START/STOP, manual report, basket list, basket-member removal, and daily-signal clear controls remain available.
+- Automatic reports identify all three motors and all four baskets, show signal price/time and stage timestamps, and retain report-only Technical Ratings and Impulse MACD status circles.
+- Manual reports show per-motor/per-filter rejection counts separately, current BTC/XAUT status, and today's signals with issue price/time, current price, basket, and motor.
+- Indicator report rows are informational only; they are not signal gates.
+- Scanner 4 does not execute trades and does not run a historical backtest as part of its live workflow.
+
+## Code boundaries and validation
+
+- `scanner4_engine.py`: histogram-endpoint slope, daily direction helper, LuxAlgo SMC Order Block lifecycle, and the shared three-motor state machine.
+- `scanner4_runner.py`: Kraken market access through the existing market adapter, four basket selection, persistent state, per-motor cooldown, diagnostics, and Telegram reporting.
+- `scanner4_continuous.py`: 350-minute live session and Telegram control polling.
+- `scanner.py` is imported for Kraken transport, candle utilities, ADX/ER, and report/chart helpers only; Scanner 4 does not invoke Scanner 3's signal engines or entry point.
+- `.github/workflows/scanner4-validation.yml` compiles the modules and runs deterministic engine, basket/runner, and continuous-control tests.
+- `.github/workflows/scanner4-continuous.yml` is the only live Scanner 4 workflow and persists `state.json` and `scan_control.json`.
+- Passing CI proves syntax and deterministic self-tests. It does not by itself prove that Telegram secrets are configured, Kraken data is available for every symbol, or that a live market has completed the full signal sequence.

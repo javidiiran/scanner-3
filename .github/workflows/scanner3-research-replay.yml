@@ -4,6 +4,9 @@ on:
     branches: [research/50-asset-start-study]
     paths:
       - "research/replay_100_engine.py"
+      - "scanner.py"
+      - "scanner3_engine.py"
+      - "backtest_scanner3.py"
       - ".github/workflows/scanner3-research-replay.yml"
   workflow_dispatch:
     inputs:

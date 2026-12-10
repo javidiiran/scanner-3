@@ -628,6 +628,15 @@ def run_scanner3(manual_report=False):
         "all_market_signals":len(emitted),**reasons}
     st["last_cycle_filter_rejections"]=counts
     st["last_cycle_filter_rejections_at_ms"]=now
+    rejection_summary = ", ".join(
+        f"{key}={value}" for key, value in sorted(reasons.items(), key=lambda item: (-item[1], item[0]))[:12]
+    ) or "none"
+    LOG.info(
+        "Scanner 3 cycle metrics: scanned=%d (spot=%d futures=%d), candidates=%d, "
+        "signals_emitted=%d, pending_1m=%d, data_errors=%d, rejections=[%s]",
+        len(symbols), len(spot_symbols), len(futures_symbols), len(final),
+        len(emitted), len(pending), counts["data_errors"], rejection_summary,
+    )
     s.save_state(state)
     initial=st.get("initial_status_report_visible_sent") is True
     if not emitted and initial and not manual_report: return 0

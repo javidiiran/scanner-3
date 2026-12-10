@@ -1,6 +1,6 @@
 # Scanner 3 — Next Phase Execution Plan
 
-Status: implementation plan only. No production signal code changed.
+Status: active empirical research. Initial data collection and first-pass historical experiments have been executed; extended data and final candidate replay remain in progress. No production signal code changed.
 
 ## Verified repository state (2026-12-10)
 
@@ -121,3 +121,30 @@ Only after deterministic replay, untouched out-of-sample testing, and live shado
 - Initial feature probes show weak and fold-sensitive out-of-sample classification. The newly tested OBV/CMF/MFI, sweep/reclaim, divergence and volatility-expansion features have not yet demonstrated robust incremental value. No signal filter is accepted.
 - The exact production-engine replay is currently being run on the 51 Futures contracts over the last two matured days. Its result must be inspected before entry rules are changed.
 - Production main and Scanner 7.97 remain unchanged. The research PR remains Draft and must not be merged automatically.
+
+
+## Current verified execution status — 2026-12-10
+
+### Frozen data and coverage
+- Original frozen 100-asset artifact: workflow run [48494683193](https://github.com/javidiiran/scanner-3/actions/runs/48494683193), artifact ID 16377447163.
+- Original manifest covers 100 distinct assets, 95 Spot pair mappings, and 51 Futures contracts. Market mappings are reused exactly; the extended collection does not reselect or silently replace assets.
+- Separate Spot entry supplement: workflow run [48506551792](https://github.com/javidiiran/scanner-3/actions/runs/48506551792), artifact ID 16384700876. It successfully collected 95 Spot pairs × 5m/15m (190 series, about 721 candles per series). Five sample assets have no Spot pair.
+- The Spot supplement's initial replay exposed a timestamp-column mismatch (\`time\` versus \`timestamp_ms\`); the loader has been corrected to accept both. Do not rely on the first merged Spot entry replay.
+- Extended Futures collection is in progress using the same frozen manifest: 1m 7d, 5m 30d, 15m 90d, and 1h/4h/1d 180d. The workflow reuses frozen pair/contract mappings to avoid transient market-listing API failures.
+- Kraken Spot REST remains limited to the latest 720 candles per interval. Spot 5m/15m currently covers only about 2.5/7.5 days. The official multi-part OHLCVT archive is documented in \`DATA_SOURCE_CONSTRAINTS.md\` but has not been ingested.
+
+### Completed first-pass experiments
+- Mature cross catalogue: 7,076 1h and 3,214 4h mature Impulse MACD transitions across the frozen Spot/Futures sample.
+- Five-fold held-out asset/time tests found that requiring both the asset's daily Impulse direction and BTC's daily Impulse direction to match the candidate direction improved total cross precision in all five folds. This is a context feature, not yet a universal hard gate; the sample is regime-skewed.
+- Other tested features (EMA slope, MACD histogram acceleration, 3-bar ROC, BTC-relative ROC, close location, range expansion, volume ratio, ADX/ER) did not show a similarly consistent OOS improvement.
+- The current exact unified 1h engine's first two-day replay produced 14 signals (6 wins, 8 losses), gross mean +0.071R and net mean -0.417R at 10 bps. BUY and SELL results were asymmetric; the SELL path was weak. This is too small for a production conclusion.
+- Preliminary 4h entry candidate: 4h cross + asset daily alignment + 5m SQZMOM + 15m Impulse alignment. On 20 liquid-subset entries it produced 15 wins and +0.435R net/trade at 10 bps with a 1 ATR stop; a 1.5 ATR stop remained positive at 20 bps (+0.039R). This is only a 14-day exploratory sample and has not passed independent validation.
+- Mandatory SMC fresh-break/retest entry gates were late and weak in the first sample. SMC is now being tested as optional confluence/stop-location context rather than a mandatory late trigger.
+- Research details and all limitations are in \`FIRST_PASS_RESULTS.md\`.
+
+### Immediate next actions
+1. Finish and audit the extended Futures artifact: per-series row counts, gaps, duplicate timestamps, OHLC validity, volume/activity, and exact 100-asset identity.
+2. Rerun the entry-family experiment on the extended Futures history and merged Spot supplement, separated by Spot/Futures, BUY/SELL, and 1h/4h. Include rolling as-of liquidity, stop sensitivity, asset+BTC daily context, SMC confluence, and asset/time holdout diagnostics.
+3. Rerun the exact current engine over the full matured 1m window and capture reason counts plus the counterfactual outcomes of candidates held at the 1m confirmation gate.
+4. Build a research-only candidate with the three required routes: 1h trend start, 1h continuation/re-entry, and 4h start with daily context. Keep the three routes distinguishable in evaluation while producing one unified signal output.
+5. Replay that candidate over the same frozen 100 assets, compare missed/late/false starts and entry quality against historical events, correct it, and rerun. No production merge before robust validation and shadow testing.

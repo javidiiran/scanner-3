@@ -186,3 +186,25 @@ The other tested features did not provide a comparable consistent improvement:
 - ADX-rising + ER reduced coverage substantially and did not outperform the dual-daily-context rule in the held-out folds.
 
 Current research implication: use asset daily + BTC daily alignment as a context score or a selective high-confidence route, not yet as a universal hard gate. The sample is still dominated by one recent market regime; the next validation must include more history and separate BUY/SELL and Spot/Futures results.
+
+
+## 13. Stop-distance sensitivity and SMC confluence
+
+For the 4h cross + asset-daily alignment + 5m SQZMOM + 15m Impulse direction method, the same 20 liquid-subset entries were replayed with different stop distances (target remains 1.5R):
+- 1.0 ATR stop: 15/20 wins (75.0%); net +0.435R/trade at 10 bps, approximately flat at 20 bps.
+- 1.5 ATR stop: 13/20 wins (65.0%); net +0.332R at 10 bps and +0.039R at 20 bps.
+- 2.0 ATR stop: 11/20 wins (55.0%); net +0.155R at 10 bps and -0.065R at 20 bps.
+
+The 1.5 ATR stop is currently the most robust of these three under the harsher 20 bps cost assumption. It is not yet a final stop rule.
+
+Adding BTC daily alignment to this entry family retained 19 entries and was slightly weaker than asset-daily alignment alone (1 ATR net +0.381R at 10 bps; 1.5 ATR +0.272R; 2 ATR +0.085R). The BTC daily context clearly improves the cross-event filter overall, but it does not automatically improve every later entry family. Keep these decisions separate.
+
+A zero-delay 4h immediate-entry alternative, restricted to both asset and BTC daily alignment, produced 20 entries, 13 wins, and net +0.325R at 10 bps with a 2 ATR stop (+0.025R at 20 bps). This is a second early-entry hypothesis to compare with the 65-minute SQZMOM/15m-Impulse route.
+
+SMC confluence at the candidate entry was also measured:
+- The best 4h SQZMOM/15m-Impulse route had no same-direction active OB-zone matches in this small sample.
+- A recent same-direction fresh OB break subset had 6 entries, 4 wins, and +0.108R net at 10 bps, below the full daily-aligned candidate's +0.435R.
+- The recent OB-retest subset had only one entry and it lost.
+- The zero-delay immediate route had two active-zone matches and both won, but two observations are not evidence.
+
+Current implication: do not require a new SMC break/retest before entry. Test SMC as optional score/stop-location context; preserve the earlier SQZMOM/Impulse entry route. All these entry findings remain preliminary because they are based on only 14 days of 5m Futures history and a small set of daily-aligned entries.

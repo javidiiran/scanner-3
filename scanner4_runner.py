@@ -533,11 +533,12 @@ def _indicator_rows(ratings: dict[str, Any], impulse: dict[str, Any]) -> list[st
 
 def _motor_label(motor_id: str | None) -> str:
     if motor_id == "motor1":
-        return "موتور ۱ | تریگر تغییر شیب MD چهار‌ساعته + تأیید تغییر شیب یک‌ساعته"
+        return "موتور ۱ | تریگر تغییر شیب MACD یک‌ساعته + هم‌جهتی چهار‌ساعته"
     if motor_id == "motor2":
-        return "موتور ۲ | هم‌جهتی MD چهار‌ساعته و یک‌ساعته با جهت سیگنال + تریگر تغییر شیب ۳۰دقیقه‌ای"
+        return "موتور ۲ | تریگر تغییر شیب MACD نیم‌ساعته + هم‌جهتی یک‌ساعته و چهار‌ساعته"
+    if motor_id == "motor3":
+        return "موتور ۳ | تریگر تغییر شیب MACD پانزده‌دقیقه‌ای + هم‌جهتی نیم‌ساعته، یک‌ساعته و چهار‌ساعته"
     return "موتور نامشخص"
-
 
 def _basket_label(basket_id: str | None) -> str:
     return {
@@ -1335,14 +1336,23 @@ def _self_test():
     assert _replacement_symbol(replacement_data, "futures_volume_growth", volume_growth[0]) == "PF_F10USD"
     assert _fmt(1.25) == "+1.25%"
     breakdown = _manual_filter_breakdown({
-        "symbols_scanned": 30, "motor1:waiting_15m_5m_smc": 4,
-        "motor2:waiting_15m_5m_smc": 6, "motor1:waiting_1m_turn": 2,
+        "symbols_scanned": 30,
+        "motor1:smc_box_not_broken": 4,
+        "motor2:smc_box_not_broken": 6,
+        "motor1:waiting_1m_turn": 2,
+        "motor3:waiting_15m_trigger": 3,
+        "motor3:candidates_waiting": 1,
     })
-    assert any("هم‌جهتی شیب‌های ۱۵ و ۵ دقیقه" in line and line.endswith(": 10") for line in breakdown)
-    assert any("انتظار برای تغییر شیب تأییدی ۱دقیقه: 2" in line for line in breakdown)
-    assert all("موتور ۱" not in line and "موتور ۲" not in line for line in breakdown)
-    assert _motor_label("motor1").startswith("موتور ۱ | تریگر تغییر شیب MD چهار‌ساعته")
-    assert _motor_label("motor2").startswith("موتور ۲ | هم‌جهتی MD چهار‌ساعته و یک‌ساعته")
+    assert any("موتور اول — تریگر ۱ساعته" in line for line in breakdown)
+    assert any("موتور دوم — تریگر نیم‌ساعته" in line for line in breakdown)
+    assert any("موتور سوم — تریگر ۱۵دقیقه‌ای" in line for line in breakdown)
+    assert any("فیلتر SMC: شکست معتبر باکس رخ نداده: 4" in line for line in breakdown)
+    assert any("فیلتر SMC: شکست معتبر باکس رخ نداده: 6" in line for line in breakdown)
+    assert not any(line.endswith(": 10") for line in breakdown)
+    assert any("انتظار برای تغییر شیب تأییدی" in line for line in breakdown) is False
+    assert _motor_label("motor1").startswith("موتور ۱ | تریگر تغییر شیب MACD یک‌ساعته")
+    assert _motor_label("motor2").startswith("موتور ۲ | تریگر تغییر شیب MACD نیم‌ساعته")
+    assert _motor_label("motor3").startswith("موتور ۳ | تریگر تغییر شیب MACD پانزده‌دقیقه‌ای")
     assert _basket_label("futures_adxer").startswith("سبد ۱")
     assert _basket_label("spot_adxer").startswith("سبد ۲")
     assert _basket_label("futures_movers").startswith("سبد ۳")

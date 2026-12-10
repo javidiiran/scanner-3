@@ -83,14 +83,35 @@ jobs:
 
       - name: Persist Scanner 4 state and scan control
         if: always()
+        env:
+          TARGET_REF: ${{ github.ref_name }}
         run: |
+          set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           if [ -f state.json ]; then git add state.json; fi
           if [ -f scan_control.json ]; then git add scan_control.json; fi
           if ! git diff --cached --quiet; then
             git commit -m "Persist Scanner 4 state and scan control [skip ci]"
-            git push
+            pushed=false
+            for attempt in 1 2 3 4 5; do
+              echo "Safe state-persist attempt $attempt/5"
+              git fetch origin "$TARGET_REF"
+              if ! git rebase "origin/$TARGET_REF"; then
+                echo "State persistence rebase conflict; aborting to protect newer repository data." >&2
+                git rebase --abort || true
+                exit 1
+              fi
+              if git push origin "HEAD:$TARGET_REF"; then
+                pushed=true
+                break
+              fi
+              sleep 5
+            done
+            if [ "$pushed" != "true" ]; then
+              echo "Could not persist Scanner 4 state after five safe retries." >&2
+              exit 1
+            fi
           else
             echo "No Scanner 4 state changes to persist."
           fi

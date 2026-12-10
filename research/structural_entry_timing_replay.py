@@ -144,7 +144,7 @@ def diagnostics(rows, seed=3972026):
 
 def replay_group(data_dir, coverage, events, group_name, variant_name):
     if not events:
-        return []
+        return [], {}
     clean = [{
         "asset": e["asset"], "venue": "futures", "timeframe": "4h",
         "direction": e["direction"], "event_time_ms": int(e["event_time_ms"]),

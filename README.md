@@ -11,7 +11,7 @@ Scanner 4 is the live Kraken Futures + Spot market scanner. It evaluates four ho
 - Motor 3: 15m histogram-slope trigger; 30m + 1h + 4h alignment.
 - Shared confirmation: 15m slope + confirmed LuxAlgo SMC breakout, then 5m slope within 30 minutes, then unlimited 1m slope turn.
 - MACD slope is measured by connecting the endpoints of LazyBear Impulse-MACD histogram (MD) bars.
-- One-hour cooldown per symbol and motor, across baskets and directions.
+- One-hour cooldown per symbol, motor, and direction, shared across basket memberships.
 - Telegram automatic/manual reports and basket controls. No order execution and no live-workflow backtest.
 
 See [SCANNER4_SPEC.md](SCANNER4_SPEC.md) for the full production contract.

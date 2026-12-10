@@ -106,7 +106,7 @@ def load_state() -> dict[str, Any]:
     for key in ("futures_basket", "spot_basket", "movers_basket", "removed_until_rebuild", "daily_signal_history"):
         if not isinstance(data.get(key), list):
             data[key] = []
-    for key in ("basket_metrics", "candidates", "last_cycle_filter_rejections"):
+    for key in ("basket_metrics", "candidates", "last_cycle_filter_rejections", "always_watch_status"):
         if not isinstance(data.get(key), dict):
             data[key] = {}
     return state
@@ -474,6 +474,9 @@ def _always_watch_status_text(data: dict[str, Any]) -> str:
         if not item:
             lines.append(f"{labels[symbol]} | دادهٔ وضعیت هنوز دریافت نشده")
             continue
+        if item.get("error"):
+            lines.append(f"{labels[symbol]} | دریافت داده ناموفق: {item['error']}")
+            continue
         direction = item.get("direction") or "بدون جهت روزانه"
         lines.append(f"{labels[symbol]} | قیمت: {market._format_price(item.get('price'))} | جهت روزانه: {direction} | 1d: {_fmt(item.get('change1d'))} | 7d: {_fmt(item.get('change7d'))} | 1h: {_fmt(item.get('change1h'))}")
     return "\n".join(lines)
@@ -707,6 +710,12 @@ def run_cycle(manual_report=False) -> int:
                 bundles[symbol] = bundle
             else:
                 errors[symbol] = status
+
+    for symbol in ALWAYS_WATCH_SYMBOLS:
+        if symbol in errors:
+            data.setdefault("always_watch_status", {})[symbol] = {
+                "error": errors[symbol], "updated_at_ms": now,
+            }
 
     signals = []
     reasons = {}

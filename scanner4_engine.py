@@ -195,9 +195,9 @@ def advance_motor_candidate(
 
     The slope input is the LazyBear Impulse-MACD histogram itself: each bar's
     MD endpoint is joined to the next endpoint and its delta defines slope.
-    Shared path: 15m slope + confirmed SMC breakout -> 5m slope within 30m
-    -> unlimited wait for a fresh 1m slope turn. Earlier gates are never
-    re-evaluated after their stage has completed.
+    Shared path: confirmed 15m SMC price breakout (no additional 15m MACD
+    slope gate) -> 5m histogram-endpoint slope aligned within 30m -> unlimited
+    wait for a fresh 1m slope turn. Earlier gates are never re-evaluated.
     """
     current = dict(state or {})
     consumed_trigger = int(current.get("last_trigger_bar_time_ms", -1))
@@ -249,9 +249,9 @@ def advance_motor_candidate(
         return CandidateResult(current, reason="initial_trigger_confirmed")
 
     if stage == "WAIT_15M_SMC":
-        if not latest_slope_matches(fifteen_minute_line, allowed_direction):
-            return CandidateResult(current, reason="waiting_15m_histogram_slope")
-
+        # The 15m timeframe is used here only for the SMC Order Block price
+        # breakout. Its MACD slope is not a second confirmation gate: for
+        # Motor 3, 15m slope already served as the initial trigger.
         candles15 = list(fifteen_minute_candles)
         trigger_close = int(current.get("trigger_confirmed_at_ms", 0))
         if not candles15 or int(candles15[-1].get("time", 0)) + 15 * 60 * 1000 <= trigger_close:
@@ -273,7 +273,7 @@ def advance_motor_candidate(
         current["smc_confirmed_at_ms"] = breakout_close
         current["stage_started_at_ms"] = breakout_close
         current["last_5m_checked_bar_time_ms"] = -1
-        return CandidateResult(current, reason="15m_slope_and_smc_confirmed")
+        return CandidateResult(current, reason="15m_smc_breakout_confirmed")
 
     if stage == "WAIT_5M":
         smc_time = int(current.get("smc_confirmed_at_ms", 0))
@@ -659,7 +659,8 @@ def _self_test() -> None:
     )
     assert blocked.reason == "higher_timeframe_alignment_rejected"
 
-    # Sequential shared gates: 15m+SMC -> fresh 5m within 30m -> 1m slope turn.
+    # Sequential shared gates: 15m SMC price breakout (without a 15m
+    # slope gate) -> aligned 5m slope within 30m -> 1m slope turn.
     original_ob = aligned_15m_order_block_breakout
     try:
         aligned_15m_order_block_breakout = lambda *args, **kwargs: {
@@ -672,11 +673,13 @@ def _self_test() -> None:
             allowed_direction="BUY", now_ms=1_000_000,
             trigger_line=[0, -1, 0.5], trigger_bar_time_ms=60_000,
             trigger_interval_ms=3_600_000, alignment_lines=aligned,
-            fifteen_minute_line=[0, 1], five_minute_line=[0, 1],
+            # 15m MACD may be opposite here: after the trigger, 15m is SMC-only.
+            fifteen_minute_line=[0, -1], five_minute_line=[0, 1],
             one_minute_line=[0, -1], five_minute_bar_time_ms=1_800_000,
             one_minute_candles=[], fifteen_minute_candles=[{"time": 900_000}],
         )
         assert waiting5.state and waiting5.state["stage"] == "WAIT_5M"
+        assert waiting5.reason == "15m_smc_breakout_confirmed"
         assert waiting5.state["smc_confirmed_at_ms"] == 1_800_000
 
         waiting1 = advance_motor_candidate(

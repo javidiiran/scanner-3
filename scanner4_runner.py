@@ -712,6 +712,59 @@ def _signal_text(signals: list[dict[str, Any]], data: dict[str, Any], manual=Fal
     return "\n".join(lines)
 
 
+def _manual_filter_breakdown(counts: dict[str, Any]) -> list[str]:
+    """Translate detailed candidate-stage counters to Persian and aggregate across engines."""
+    labels = {
+        "symbols_scanned": "دارایی‌های یکتای واردشده به چرخه اسکن",
+        "futures_symbols_scanned": "دارایی‌های فیوچرز بررسی‌شده",
+        "spot_symbols_scanned": "دارایی‌های اسپات بررسی‌شده",
+        "data_errors": "خطاهای دریافت یا آماده‌سازی داده",
+        "daily_direction_missing": "نبود سه کندل روزانه معتبر برای تعیین برچسب روند (صرفاً اطلاعاتی؛ مانع سیگنال نیست)",
+        "candidates_waiting": "نامزدهای در حال انتظار بین مراحل تأیید",
+        "signals_emitted": "سیگنال‌های تأیید و صادرشده",
+    }
+    reason_labels = {
+        "no_trigger": "تغییر شیب آغازگر ۴ساعته هنوز تأیید نشده",
+        "four_hour_trigger": "تغییر شیب آغازگر ۴ساعته تأیید شد",
+        "waiting_one_hour_turn": "انتظار برای تأیید تغییر شیب ۱ساعته",
+        "one_hour_turn_confirmed": "تغییر شیب ۱ساعته تأیید شد",
+        "waiting_15m_5m_smc": "هم‌جهتی شیب‌های ۱۵ و ۵ دقیقه و شکست معتبر بلوک سفارش هنوز کامل نشده",
+        "15m_5m_and_smc_confirmed": "هم‌جهتی ۱۵ و ۵ دقیقه و شکست معتبر بلوک سفارش تأیید شد",
+        "waiting_1m_turn": "انتظار برای تغییر شیب تأییدی ۱دقیقه",
+        "one_minute_slope_turn": "تغییر شیب تأییدی ۱دقیقه رخ داد",
+        "stage1_expired": "نامزد پیش از تکمیل مرحله اول منقضی شد",
+        "motor2_waiting_30m_trigger": "شرایط آغازگر ۳۰دقیقه‌ای (هم‌جهتی ۴ساعت/۱ساعت و تغییر شیب) کامل نشده",
+        "invalid_signal_direction": "جهت نامعتبر برای ارزیابی",
+        "motor2_invalid_signal_direction": "جهت نامعتبر برای ارزیابی",
+    }
+    totals: dict[str, int] = {}
+    unknown: dict[str, int] = {}
+    for raw_key, raw_value in counts.items():
+        try:
+            value = int(raw_value)
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if ":" in raw_key:
+            _, reason = raw_key.split(":", 1)
+            target = totals if reason in reason_labels else unknown
+            target[reason] = target.get(reason, 0) + value
+        elif raw_key in labels:
+            totals[raw_key] = value
+        else:
+            unknown[raw_key] = value
+    lines = ["جزئیات فیلترها و مراحل بررسی (تجمیع‌شده؛ بدون تفکیک موتور):"]
+    for key, label in labels.items():
+        if key in totals:
+            lines.append(f"• {label}: {totals[key]}")
+    for key, label in reason_labels.items():
+        if key in totals:
+            lines.append(f"• {label}: {totals[key]}")
+    for key, value in sorted(unknown.items()):
+        lines.append(f"• شمارنده تکمیلی ({key}): {value}")
+    lines.append("توضیح: شمارنده‌های مراحل، تعداد ارزیابی نامزدها در هر دو جهت BUY و SELL را نشان می‌دهند؛ یک ارز ممکن است در چند مرحله شمرده شود.")
+    return lines
+
+
 def _manual_report_text(data: dict[str, Any]) -> str:
     today = datetime.now(TEHRAN).date().isoformat()
     history = data.get("daily_signal_history", [])
@@ -736,7 +789,7 @@ def _manual_report_text(data: dict[str, Any]) -> str:
         f"زمان آخرین چرخه اسکن: {checked_label}", "",
         "📊 آمار چرخه و فیلترها",
     ]
-    lines.extend(f"{key}: {value}" for key, value in sorted(counts.items()))
+    lines.extend(_manual_filter_breakdown(counts))
     lines.extend(["", _always_watch_status_text(data), "", "━━ سیگنال‌های روزانه ━━"])
     valid_history = []
     for row in history:
@@ -1251,6 +1304,13 @@ def _self_test():
     assert _replacement_symbol(replacement_data, "futures_movers", movers[0]) == "PF_F9USD"
     assert _replacement_symbol(replacement_data, "futures_volume_growth", volume_growth[0]) == "PF_F10USD"
     assert _fmt(1.25) == "+1.25%"
+    breakdown = _manual_filter_breakdown({
+        "symbols_scanned": 30, "motor1:waiting_15m_5m_smc": 4,
+        "motor2:waiting_15m_5m_smc": 6, "motor1:waiting_1m_turn": 2,
+    })
+    assert any("هم‌جهتی شیب‌های ۱۵ و ۵ دقیقه" in line and line.endswith(": 10") for line in breakdown)
+    assert any("انتظار برای تغییر شیب تأییدی ۱دقیقه: 2" in line for line in breakdown)
+    assert all("موتور ۱" not in line and "موتور ۲" not in line for line in breakdown)
     assert _motor_label("motor1").startswith("موتور ۱ | تریگر تغییر شیب MD چهار‌ساعته")
     assert _motor_label("motor2").startswith("موتور ۲ | هم‌جهتی MD چهار‌ساعته و یک‌ساعته")
     assert _basket_label("futures_adxer").startswith("سبد ۱")

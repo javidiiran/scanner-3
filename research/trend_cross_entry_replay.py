@@ -532,6 +532,47 @@ def entry_family_replay(data_dir, coverage, events):
                         if impulse_j!=direction: continue
                     return jj
                 return None
+            def first_sweep_reclaim(start_idx,end_idx,require_impulse=False):
+                for jj in range(max(12,start_idx),min(end_idx,len(c5)-MAX_HOLD_BARS-1)):
+                    prior=c5[jj-12:jj]
+                    prior_low=min(float(x.low) for x in prior)
+                    prior_high=max(float(x.high) for x in prior)
+                    candle=c5[jj]
+                    rng=max(0.0,float(candle.high)-float(candle.low))
+                    clv=(float(candle.close)-float(candle.low))/rng if rng>0 else .5
+                    if direction=="BUY":
+                        valid=float(candle.low)<prior_low and float(candle.close)>prior_low and clv>=.60
+                    else:
+                        valid=float(candle.high)>prior_high and float(candle.close)<prior_high and clv<=.40
+                    if not valid: continue
+                    if require_impulse:
+                        asof_j=c5_close_times[jj]
+                        kk=bisect.bisect_right(c15_close_times,asof_j)-1
+                        if kk<0 or md15[kk] is None or sg15[kk] is None: continue
+                        if s.impulse_direction_from_values([md15[kk]],[sg15[kk]],c15[kk].close)!=direction: continue
+                    return jj
+                return None
+
+            def first_ema_reclaim(start_idx,end_idx,require_impulse=False):
+                for jj in range(max(20,start_idx),min(end_idx,len(c5)-MAX_HOLD_BARS-1)):
+                    if ema5[jj] is None or ema5[jj-1] is None: continue
+                    candle=c5[jj]
+                    slope=float(ema5[jj])-float(ema5[jj-3]) if jj>=3 and ema5[jj-3] is not None else 0.0
+                    rng=max(0.0,float(candle.high)-float(candle.low))
+                    clv=(float(candle.close)-float(candle.low))/rng if rng>0 else .5
+                    if direction=="BUY":
+                        valid=float(candle.low)<=float(ema5[jj]) and float(candle.close)>float(ema5[jj]) and slope>0 and clv>=.55
+                    else:
+                        valid=float(candle.high)>=float(ema5[jj]) and float(candle.close)<float(ema5[jj]) and slope<0 and clv<=.45
+                    if not valid: continue
+                    if require_impulse:
+                        asof_j=c5_close_times[jj]
+                        kk=bisect.bisect_right(c15_close_times,asof_j)-1
+                        if kk<0 or md15[kk] is None or sg15[kk] is None: continue
+                        if s.impulse_direction_from_values([md15[kk]],[sg15[kk]],c15[kk].close)!=direction: continue
+                    return jj
+                return None
+
             def pre_cross_candidates(pre_start_ms,pre_end_ms,require_impulse=False,require_color=False):
                 j0=bisect.bisect_left(c5_close_times,int(pre_start_ms))
                 j1=bisect.bisect_left(c5_close_times,int(pre_end_ms))
@@ -577,6 +618,13 @@ def entry_family_replay(data_dir, coverage, events):
             pre_candidates=pre_cross_candidates(cross_ms-pre_window_bars*TF_MS["5m"],cross_ms,False,False)
             pre_impulse=pre_cross_candidates(cross_ms-pre_window_bars*TF_MS["5m"],cross_ms,True,False)
             pre_color=pre_cross_candidates(cross_ms-pre_window_bars*TF_MS["5m"],cross_ms,False,True)
+            pre_start_idx=bisect.bisect_left(c5_close_times,cross_ms-pre_window_bars*TF_MS["5m"])
+            pre_end_idx=bisect.bisect_left(c5_close_times,cross_ms)
+            pre_sweeps=[]
+            pre_sweeps_impulse=[]
+            for jj in range(max(12,pre_start_idx),min(pre_end_idx,len(c5)-MAX_HOLD_BARS-1)):
+                if first_sweep_reclaim(jj,jj+1,False) is not None: pre_sweeps.append(jj)
+                if first_sweep_reclaim(jj,jj+1,True) is not None: pre_sweeps_impulse.append(jj)
             methods={"sqzmom5":first_sqz,"sqzmom5_15m_color":first_sqz_color,
                      "sqzmom5_15m_impulse":first_sqz_impulse,"pullback_sqzmom5":first_pullback_sqz,
                      "pre_cross_first_sqzmom5":pre_candidates[0] if pre_candidates else None,
@@ -584,7 +632,15 @@ def entry_family_replay(data_dir, coverage, events):
                      "pre_cross_first_sqzmom5_15m_impulse":pre_impulse[0] if pre_impulse else None,
                      "pre_cross_last_sqzmom5_15m_impulse":pre_impulse[-1] if pre_impulse else None,
                      "pre_cross_first_sqzmom5_15m_color":pre_color[0] if pre_color else None,
-                     "pre_cross_last_sqzmom5_15m_color":pre_color[-1] if pre_color else None}
+                     "pre_cross_last_sqzmom5_15m_color":pre_color[-1] if pre_color else None,
+                     "sweep_reclaim5":first_sweep_reclaim(start,end,False),
+                     "sweep_reclaim5_15m_impulse":first_sweep_reclaim(start,end,True),
+                     "ema20_reclaim5":first_ema_reclaim(start,end,False),
+                     "ema20_reclaim5_15m_impulse":first_ema_reclaim(start,end,True),
+                     "pre_cross_first_sweep_reclaim5":pre_sweeps[0] if pre_sweeps else None,
+                     "pre_cross_last_sweep_reclaim5":pre_sweeps[-1] if pre_sweeps else None,
+                     "pre_cross_first_sweep_reclaim5_15m_impulse":pre_sweeps_impulse[0] if pre_sweeps_impulse else None,
+                     "pre_cross_last_sweep_reclaim5_15m_impulse":pre_sweeps_impulse[-1] if pre_sweeps_impulse else None}
             if smc_fresh_ms is not None:
                 methods["smc_fresh_break_sqzmom5"]=first_sqzmom_after(smc_fresh_ms,cross_ms+window_bars*TF_MS["5m"],False)
                 methods["smc_fresh_break_sqzmom5_15m_impulse"]=first_sqzmom_after(smc_fresh_ms,cross_ms+window_bars*TF_MS["5m"],True)
@@ -642,7 +698,10 @@ def summarize_entries(records):
                            "smc_fresh_break_sqzmom5","smc_fresh_break_sqzmom5_15m_impulse",
                            "smc_retest_sqzmom5","smc_retest_sqzmom5_15m_impulse","pre_cross_first_sqzmom5","pre_cross_last_sqzmom5",
                            "pre_cross_first_sqzmom5_15m_impulse","pre_cross_last_sqzmom5_15m_impulse",
-                           "pre_cross_first_sqzmom5_15m_color","pre_cross_last_sqzmom5_15m_color"):
+                           "pre_cross_first_sqzmom5_15m_color","pre_cross_last_sqzmom5_15m_color","sweep_reclaim5","sweep_reclaim5_15m_impulse",
+                           "ema20_reclaim5","ema20_reclaim5_15m_impulse","pre_cross_first_sweep_reclaim5",
+                           "pre_cross_last_sweep_reclaim5","pre_cross_first_sweep_reclaim5_15m_impulse",
+                           "pre_cross_last_sweep_reclaim5_15m_impulse"):
                 out[tf][venue][method]={}
                 for stop_atr in (1.0,1.5,2.0):
                     rows=[r for r in records if r["timeframe"]==tf and r["venue"]==venue
@@ -674,7 +733,10 @@ def entry_asset_time_holdout(records):
                            "smc_fresh_break_sqzmom5","smc_fresh_break_sqzmom5_15m_impulse",
                            "smc_retest_sqzmom5","smc_retest_sqzmom5_15m_impulse","pre_cross_first_sqzmom5","pre_cross_last_sqzmom5",
                            "pre_cross_first_sqzmom5_15m_impulse","pre_cross_last_sqzmom5_15m_impulse",
-                           "pre_cross_first_sqzmom5_15m_color","pre_cross_last_sqzmom5_15m_color"):
+                           "pre_cross_first_sqzmom5_15m_color","pre_cross_last_sqzmom5_15m_color","sweep_reclaim5","sweep_reclaim5_15m_impulse",
+                           "ema20_reclaim5","ema20_reclaim5_15m_impulse","pre_cross_first_sweep_reclaim5",
+                           "pre_cross_last_sweep_reclaim5","pre_cross_first_sweep_reclaim5_15m_impulse",
+                           "pre_cross_last_sweep_reclaim5_15m_impulse"):
                 out[tf][venue][method]={}
                 for stop_atr in (1.0,1.5,2.0):
                     rows=[r for r in records if r["timeframe"]==tf and r["venue"]==venue and r["method"]==method
@@ -702,7 +764,10 @@ def entry_asset_time_holdout(records):
 def entry_feature_filter_summary(records):
     out={}
     methods=("pre_cross_first_sqzmom5","pre_cross_first_sqzmom5_15m_impulse",
-             "sqzmom5_15m_impulse","smc_fresh_break_sqzmom5")
+             "sqzmom5_15m_impulse","smc_fresh_break_sqzmom5","sweep_reclaim5",
+             "sweep_reclaim5_15m_impulse","ema20_reclaim5","ema20_reclaim5_15m_impulse",
+             "pre_cross_first_sweep_reclaim5","pre_cross_last_sweep_reclaim5",
+             "pre_cross_first_sweep_reclaim5_15m_impulse","pre_cross_last_sweep_reclaim5_15m_impulse")
     filters={
         "volume_5m_ge_1_2":lambda r:r["volume_5m_ge_1_2"],
         "volume_5m_ge_1_5":lambda r:r["volume_5m_ge_1_5"],

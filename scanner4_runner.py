@@ -399,6 +399,23 @@ def _circle(value):
     except (TypeError, ValueError):
         return "⚪"
 
+def _indicator_circle(value):
+    normalized = str(value or "").strip().upper().replace(" ", "_")
+    if normalized in ("BUY", "STRONG_BUY", "BULLISH", "UP", "POSITIVE"):
+        return "🟢"
+    if normalized in ("SELL", "STRONG_SELL", "BEARISH", "DOWN", "NEGATIVE"):
+        return "🔴"
+    return "⚪"
+
+
+def _indicator_rows(ratings: dict[str, Any], impulse: dict[str, Any]) -> list[str]:
+    tfs = ("5m", "15m", "30m", "1h", "4h", "1d")
+    rating_row = "Technical Ratings (5m→1d): " + " | ".join(
+        f"{tf}: {_indicator_circle(ratings.get(tf))}" for tf in tfs)
+    macd_row = "Impulse MACD (5m→1d): " + " | ".join(
+        f"{tf}: {_indicator_circle(impulse.get(tf))}" for tf in tfs)
+    return [rating_row, macd_row]
+
 
 def _motor_label(motor_id: str | None) -> str:
     if motor_id == "motor1":
@@ -517,7 +534,9 @@ def _always_watch_status_text(data: dict[str, Any]) -> str:
             lines.append(f"{labels[symbol]} | دریافت داده ناموفق: {item['error']}")
             continue
         direction = item.get("direction") or "بدون جهت روزانه"
-        lines.append(f"{labels[symbol]} | قیمت: {market._format_price(item.get('price'))} | جهت روزانه: {direction} | 1d: {_fmt(item.get('change1d'))} | 7d: {_fmt(item.get('change7d'))} | 1h: {_fmt(item.get('change1h'))}")
+        lines.append(f"{labels[symbol]} | قیمت: {market._format_price(item.get('price'))} | جهت روزانه: {direction} | 7d: {_fmt(item.get('change7d'))} | 1d: {_fmt(item.get('change1d'))} | 1h: {_fmt(item.get('change1h'))}")
+        lines.extend(_indicator_rows(item.get("report_technical_ratings", {}),
+                                     item.get("report_impulse_macd", {})))
     return "\n".join(lines)
 
 
@@ -551,11 +570,7 @@ def _signal_text(signals: list[dict[str, Any]], data: dict[str, Any], manual=Fal
             if not manual:
                 ratings = item.get("report_technical_ratings", {})
                 impulse = item.get("report_impulse_macd", {})
-                tfs = ("5m", "15m", "30m", "1h", "4h", "1d")
-                def colored(value):
-                    return "🟢" if value in ("BUY", "STRONG_BUY") else "🔴" if value in ("SELL", "STRONG_SELL") else "⚪"
-                lines.append("Technical Ratings (5m→1d): " + " | ".join(f"{tf}: {colored(ratings.get(tf))} {ratings.get(tf,'N/A')}" for tf in tfs))
-                lines.append("Impulse MACD (5m→1d): " + " | ".join(f"{tf}: {colored(impulse.get(tf))} {impulse.get(tf,'N/A')}" for tf in tfs))
+                lines.extend(_indicator_rows(ratings, impulse))
                 ob = item.get("smc_order_block", {})
                 lines.append(f"SMC: {ob.get('ob_kind','N/A')} | OB [{ob.get('ob_low','N/A')} .. {ob.get('ob_high','N/A')}] | شکست بسته‌شدن 15m")
             lines.append("")
@@ -794,11 +809,18 @@ def run_cycle(manual_report=False) -> int:
         metrics.update(changes)
         metrics["daily_direction"] = engine.daily_allowed_direction(_closed_dicts(bundle["c1d"]))
         if symbol in ALWAYS_WATCH_SYMBOLS:
-            data.setdefault("always_watch_status", {})[symbol] = {
+            status_item = {
                 "price": float(bundle["c1m"][-1].close), "direction": metrics["daily_direction"],
                 **{k: round(float(v), 3) if v is not None else None for k, v in changes.items()},
                 "updated_at_ms": now,
             }
+            try:
+                _signal_reporting(status_item, bundle)
+            except Exception as exc:
+                LOG.warning("Always-watch report indicators unavailable for %s: %s", symbol, exc)
+                status_item["report_technical_ratings"] = {tf: "N/A" for tf in ("5m","15m","30m","1h","4h","1d")}
+                status_item["report_impulse_macd"] = {tf: "N/A" for tf in ("5m","15m","30m","1h","4h","1d")}
+            data.setdefault("always_watch_status", {})[symbol] = status_item
 
     for symbol, basket_id in basket_memberships:
         bundle = bundles.get(symbol)
@@ -1035,6 +1057,10 @@ def _self_test():
     assert _basket_label("spot_adxer").startswith("سبد ۲")
     assert _basket_label("futures_movers").startswith("سبد ۳")
     assert _circle(1) == "🟢" and _circle(-1) == "🔴" and _circle(0) == "⚪"
+    assert _indicator_circle("BUY") == "🟢" and _indicator_circle("STRONG_SELL") == "🔴"
+    assert _indicator_circle("NEUTRAL") == "⚪" and _indicator_circle("N/A") == "⚪"
+    assert all("BUY" not in row and "SELL" not in row for row in _indicator_rows(
+        {"5m":"BUY"}, {"5m":"SELL"}))
     print("Scanner 4 runner self-tests: OK")
 
 

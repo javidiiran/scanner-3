@@ -45,6 +45,49 @@ def _directional_bias(candles, length=14):
     return 1 if plus > minus else -1
 
 
+def _higher_timeframe_context(c4h, c1d):
+    """Causal 4h/daily directional context; 4h momentum may still be early/opposed."""
+    def direction(candles, require_slope=False):
+        if len(candles) < 25:
+            return None
+        closes = [float(x.close) for x in candles]
+        ema20 = s.ema(closes, 20)
+        if ema20[-1] is None:
+            return None
+        if require_slope and (len(ema20) < 4 or ema20[-4] is None):
+            return None
+        slope_up = not require_slope or float(ema20[-1]) >= float(ema20[-4])
+        slope_down = not require_slope or float(ema20[-1]) <= float(ema20[-4])
+        if closes[-1] > float(ema20[-1]) and slope_up:
+            return "BUY"
+        if closes[-1] < float(ema20[-1]) and slope_down:
+            return "SELL"
+        return None
+
+    adx4 = s.adx_values(c4h, 14) if len(c4h) >= 28 else []
+    adx1d = s.adx_values(c1d, 14) if len(c1d) >= 28 else []
+    adx4_now = float(adx4[-1]) if adx4 and adx4[-1] is not None else None
+    adx1d_now = float(adx1d[-1]) if adx1d and adx1d[-1] is not None else None
+    er4 = s._timeframe_efficiency_ratio(c4h, 14) if len(c4h) >= 15 else None
+    er1d = s._daily_efficiency_ratio(c1d, 14) if len(c1d) >= 15 else None
+    return {
+        "4h_direction": direction(c4h, require_slope=True),
+        "1d_direction": direction(c1d, require_slope=False),
+        "4h_adx": round(adx4_now, 2) if adx4_now is not None else None,
+        "1d_adx": round(adx1d_now, 2) if adx1d_now is not None else None,
+        "4h_er": round(float(er4), 3) if er4 is not None else None,
+        "1d_er": round(float(er1d), 3) if er1d is not None else None,
+        "4h_bars": len(c4h), "1d_bars": len(c1d),
+    }
+
+
+def _higher_context_allows(direction, context):
+    """Require one aligned 4h/daily direction; do not require both to agree."""
+    if not isinstance(context, dict) or direction not in ("BUY", "SELL"):
+        return False
+    return direction in (context.get("4h_direction"), context.get("1d_direction"))
+
+
 def _entry_confirmation(candles, direction, timeframe):
     """Score a closed-candle entry setup; rating is supporting evidence, never a veto."""
     if len(candles) < 60:
@@ -374,8 +417,9 @@ def _shared_signal_core(symbol,bundle,engine,direction_override=None,higher_cont
     if q["score"]<20:return None,"hourly_start_quality",None
     if phase.get("regime")=="رنج" and float(phase.get("range_score") or 0)>=85:return None,"hourly_range",None
     if phase.get("phase")=="انتهای روند / احتمال فرسودگی" and q["score"]<55:return None,"hourly_exhaustion",None
-    ctx=higher_context or {}; dirs=[ctx.get("4h_direction"),ctx.get("1d_direction")]
-    if sum(1 for x in dirs if x in ("BUY","SELL") and x!=direction)==2:return None,"higher_timeframes_opposed",None
+    ctx=higher_context or bundle.get("higher_context") or {}
+    if not _higher_context_allows(direction, ctx):
+        return None,"higher_context_not_aligned",None
     if continuation:
         checks={"continuation":continuation}
         score=float(continuation["score"])
@@ -405,7 +449,10 @@ def _shared_signal_core(symbol,bundle,engine,direction_override=None,higher_cont
 
 
 def _engine_one(symbol,bundle,asof_ms=None):
-    return _shared_signal_core(symbol,bundle,"ENGINE_ALL_MARKETS",asof_ms=asof_ms)
+    context = bundle.get("higher_context") or _higher_timeframe_context(
+        bundle.get("c4h", []), bundle.get("c1d", []))
+    return _shared_signal_core(symbol,bundle,"ENGINE_ALL_MARKETS",
+        higher_context=context,asof_ms=asof_ms)
 
 
 def _hourly_phase_blocks_signal(phase):
@@ -419,6 +466,11 @@ def _check_pending_one_minute(template):
     try:
         hourly=s.fetch_candles(template["symbol"],"1h",60*60*1000)
         fifteen=s.fetch_candles(template["symbol"],"15m",15*60*1000)
+        four_hour=s.fetch_candles(template["symbol"],"4h",4*60*60*1000)
+        daily=s.fetch_candles(template["symbol"],"1d",DAILY_MS)
+        higher_context=_higher_timeframe_context(four_hour,daily)
+        if not _higher_context_allows(template.get("direction"),higher_context):
+            return {"_discard_pending":True,"_discard_reason":"higher_context_not_aligned"}
         if template.get("setup_type")=="mid_trend_continuation":
             five=s.fetch_candles(template["symbol"],"5m",5*60*1000)
             continuation,continuation_reason=_continuation_pullback_setup(hourly,fifteen,five)

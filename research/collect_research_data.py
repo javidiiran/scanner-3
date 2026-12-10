@@ -98,7 +98,7 @@ def main():
             sample=sorted(sample,key=lambda x:x["rank"])
         if len(sample)<a.count: raise RuntimeError("Not enough Kraken-listed assets; do not lower sample silently")
     manifest={"created_utc":datetime.now(timezone.utc).isoformat(),"seed":frozen_source.get("seed",a.seed),"count":len(sample),
-              "futures_history_days":a.days,"lower_timeframe_lookbacks_days":{"15m":90,"5m":30,"1m":7},
+              "futures_history_days":a.days,"lower_timeframe_lookbacks_days":{"15m":180,"5m":180,"1m":7},
               "sample_symbols_frozen":bool(a.sample_symbols_file or a.frozen_assets_file),
               "source_artifact_id":a.source_artifact_id,
               "source_manifest_created_utc":frozen_source.get("created_utc"),
@@ -108,7 +108,7 @@ def main():
     for i,asset in enumerate(sample,1):
         print("[%d/%d] %s rank=%s"%(i,len(sample),asset["symbol"],asset["rank"]),flush=True)
         for contract in asset["futures"]:
-            for tf,mins,lookback in (("1h",60,a.days),("4h",240,a.days),("1d",1440,a.days),("15m",15,90),("5m",5,30),("1m",1,7)):
+            for tf,mins,lookback in (("1h",60,a.days),("4h",240,a.days),("1d",1440,a.days),("15m",15,180),("5m",5,180),("1m",1,7)):
                 start=now-lookback*86400; rows=[]
                 while start<now:
                     end=min(now,start+mins*60*400)

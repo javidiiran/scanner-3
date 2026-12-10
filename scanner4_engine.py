@@ -747,7 +747,7 @@ def _self_test() -> None:
     assert expired.state and expired.state["stage"] == "IDLE"
     assert expired.reason == "five_minute_confirmation_timeout"
 
-    # One-hour cooldown blocks either direction for the same symbol+motor.
+    # One-hour cooldown blocks a repeat for the same symbol+motor+direction.
     cooled = advance_motor_candidate(
         None, motor_id="motor1", symbol="TEST", basket_id="futures_adxer",
         allowed_direction="BUY", now_ms=200_000,
@@ -759,6 +759,17 @@ def _self_test() -> None:
         cooldown_until_ms=300_000,
     )
     assert cooled.reason == "cooldown_active"
+    opposite_direction = advance_motor_candidate(
+        None, motor_id="motor1", symbol="TEST", basket_id="futures_adxer",
+        allowed_direction="SELL", now_ms=200_000,
+        trigger_line=[0, 1, -0.5], trigger_bar_time_ms=60_000,
+        trigger_interval_ms=3_600_000, alignment_lines={"4h": [0, -1, -2]},
+        fifteen_minute_line=[0, -1], five_minute_line=[0, -1],
+        one_minute_line=[0, 1], five_minute_bar_time_ms=0,
+        one_minute_candles=[], fifteen_minute_candles=[],
+        cooldown_until_ms=0,
+    )
+    assert opposite_direction.state and opposite_direction.state["stage"] == "WAIT_15M_SMC"
 
     # The actual SMC builder remains exercised with a deterministic 260-bar fixture.
     smc_fixture = []

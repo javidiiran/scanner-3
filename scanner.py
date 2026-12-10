@@ -1292,12 +1292,6 @@ def load_state() -> dict:
         "daily_signal_history_date_tehran":None,"daily_signal_history":[],
         "last_cycle_filter_rejections":{},"last_cycle_filter_rejections_at_ms":None,
         "report_date_tehran":None,"report_counter_tehran":0,
-        "basket_hour_utc":None,"daily_basket":[],"daily_basket_complete":False,
-        "daily_trend_basket":[],"daily_trend_basket_complete":False,
-        "daily_mover_basket":[],"daily_mover_basket_complete":False,
-        "daily_mover_basket_hour_utc":None,
-        "daily_mover_changes":{},
-        "daily_strength_metrics":{},"permanently_excluded_symbols":[],
         "initial_status_report_sent":False,"initial_status_report_visible_sent":False,
         "daily_signal_count_tehran_date":None,"daily_signal_count":0}
     for key,value in defaults.items():
@@ -1309,73 +1303,23 @@ def load_state() -> dict:
         data["daily_signal_history"] = []
     if not isinstance(data.get("last_cycle_filter_rejections"), dict):
         data["last_cycle_filter_rejections"] = {}
-    if not isinstance(data.get("daily_basket"),list):
-        data["daily_basket"]=[]
-    if not isinstance(data.get("daily_basket_complete"),bool):
-        data["daily_basket_complete"]=False
-    if not isinstance(data.get("daily_trend_basket"),list):
-        data["daily_trend_basket"]=[]
-    if not isinstance(data.get("daily_trend_basket_complete"),bool):
-        data["daily_trend_basket_complete"]=False
-    if not isinstance(data.get("daily_mover_basket"),list):
-        data["daily_mover_basket"]=[]
-    if not isinstance(data.get("daily_mover_basket_complete"),bool):
-        data["daily_mover_basket_complete"]=False
-    if not isinstance(data.get("daily_mover_changes"),dict):
-        data["daily_mover_changes"]={}
-    if not isinstance(data.get("daily_strength_metrics"),dict):
-        data["daily_strength_metrics"]={}
-    if not isinstance(data.get("permanently_excluded_symbols"),list):
-        data["permanently_excluded_symbols"]=[]
-    data["permanently_excluded_symbols"] = sorted({str(x).upper() for x in data["permanently_excluded_symbols"] if isinstance(x,str) and x.strip()})
     state["schema_version"] = 3
     return state
 
 def save_state(state: dict) -> None:
-    # Share a process lock with the Telegram callback handler so a removal cannot
-    # be lost when the scanner child saves its in-memory state.
+    """Atomically persist scanner state without legacy basket/exclusion merging."""
     STATE_PATH.parent.mkdir(parents=True, exist_ok=True)
-    lock_path = STATE_PATH.with_suffix(".lock")
-    with lock_path.open("a+", encoding="utf-8") as lock_handle:
-        fcntl.flock(lock_handle.fileno(), fcntl.LOCK_EX)
+    lock_path=STATE_PATH.with_suffix(".lock")
+    with lock_path.open("a+",encoding="utf-8") as lock_handle:
+        fcntl.flock(lock_handle.fileno(),fcntl.LOCK_EX)
         try:
-            try:
-                latest = json.loads(STATE_PATH.read_text(encoding="utf-8"))
-                latest_data = latest.get(STATE_KEY, {}) if isinstance(latest, dict) else {}
-            except (FileNotFoundError, json.JSONDecodeError, OSError):
-                latest_data = {}
-            current_data = state.setdefault(STATE_KEY, {})
-            old_basket = {str(x).upper() for x in current_data.get("daily_basket", [])}
-            old_trend_basket = {str(x).upper() for x in current_data.get("daily_trend_basket", [])}
-            old_mover_basket = {str(x).upper() for x in current_data.get("daily_mover_basket", [])}
-            excluded = {str(x).upper() for x in current_data.get("permanently_excluded_symbols", [])}
-            excluded.update(str(x).upper() for x in latest_data.get("permanently_excluded_symbols", []))
-            current_data["permanently_excluded_symbols"] = sorted(excluded)
-            current_data["daily_basket"] = [x for x in current_data.get("daily_basket", []) if str(x).upper() not in excluded]
-            current_data["daily_trend_basket"] = [x for x in current_data.get("daily_trend_basket", []) if str(x).upper() not in excluded]
-            current_data["daily_mover_basket"] = [x for x in current_data.get("daily_mover_basket", []) if str(x).upper() not in excluded]
-            mover_changes = current_data.get("daily_mover_changes")
-            if isinstance(mover_changes, dict):
-                for symbol in excluded:
-                    mover_changes.pop(symbol, None)
-            if old_basket.intersection(excluded):
-                current_data["daily_basket_complete"] = False
-            if old_trend_basket.intersection(excluded):
-                current_data["daily_trend_basket_complete"] = False
-            if old_mover_basket.intersection(excluded):
-                current_data["daily_mover_basket_complete"] = False
-            for key in ("pending_sqzmom15", "pending_rsi_fatigue", "pending_final_impulse5", "pending_final_impulse1m", "last_initial_sqzmom5_candle", "signal_cooldowns_until"):
-                if isinstance(current_data.get(key), dict):
-                    for symbol in excluded:
-                        current_data[key].pop(symbol, None)
-            tmp = STATE_PATH.with_suffix(STATE_PATH.suffix + ".tmp")
-            tmp.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
-            tmp.replace(STATE_PATH)
+            temporary=STATE_PATH.with_suffix(STATE_PATH.suffix+".tmp")
+            temporary.write_text(json.dumps(state,ensure_ascii=False,indent=2),encoding="utf-8")
+            temporary.replace(STATE_PATH)
         finally:
-            fcntl.flock(lock_handle.fileno(), fcntl.LOCK_UN)
+            fcntl.flock(lock_handle.fileno(),fcntl.LOCK_UN)
 
-
-def send_telegram(message: str, basket_symbols: list[str] | None = None) -> bool:
+def send_telegram(message: str) -> bool:
     """Return True only when Telegram confirms delivery of every message chunk."""
     token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
     chat_id = os.getenv("TELEGRAM_CHAT_ID", "").strip()
@@ -1400,24 +1344,14 @@ def send_telegram(message: str, basket_symbols: list[str] | None = None) -> bool
     # Telegram inline keyboards can only appear below their own message.
     # Send a compact controls message immediately BEFORE the report text so
     # every action is visible above the report rather than below it.
-    keyboard = []
-    delete_buttons = []
-    for raw_symbol in dict.fromkeys(str(x).upper() for x in (basket_symbols or [])):
-        callback_data = f"scanner3_remove:{raw_symbol}"
-        if raw_symbol and len(callback_data.encode("utf-8")) <= 64:
-            delete_buttons.append({"text": f"✖ حذف {raw_symbol}", "callback_data": callback_data})
-    for index in range(0, len(delete_buttons), 2):
-        keyboard.append(delete_buttons[index:index + 2])
-    keyboard.append([
-        {"text": "▶ START SCAN", "callback_data": "scanner3_start"},
-        {"text": "■ STOP SCAN", "callback_data": "scanner3_stop"},
-    ])
-    keyboard.append([
-        {"text": "📋 MANUAL REPORT", "callback_data": "scanner3_manual_report"},
-    ])
-    keyboard.append([
-        {"text": "🧰 FILTER REPORT", "callback_data": "scanner3_filter_report"},
-    ])
+    keyboard = [
+        [
+            {"text": "▶ START SCAN", "callback_data": "scanner3_start"},
+            {"text": "■ STOP SCAN", "callback_data": "scanner3_stop"},
+        ],
+        [{"text": "📋 MANUAL REPORT", "callback_data": "scanner3_manual_report"}],
+        [{"text": "🧰 FILTER REPORT", "callback_data": "scanner3_filter_report"}],
+    ]
     reply_markup = {"inline_keyboard": keyboard}
     try:
         controls_payload = {
@@ -1841,8 +1775,7 @@ def create_symbol_1h_chart(symbol: str, output_dir: str, filename: str) -> str:
     return path
 
 
-def send_telegram_report_with_images(message: str, image_items: list[tuple[str, str]],
-                                    basket_symbols: list[str] | None = None) -> bool:
+def send_telegram_report_with_images(message: str, image_items: list[tuple[str, str]]) -> bool:
     """Send chart photos first and the complete searchable text report last."""
     valid_images: list[tuple[str, str]] = []
     for path, caption in image_items:
@@ -1886,8 +1819,8 @@ def send_telegram_report_with_images(message: str, image_items: list[tuple[str, 
             LOG.warning("Photo delivery failed for %s; text report will still be sent last.", path)
 
     # Send the complete report AFTER the photos so it is the latest visible
-    # Telegram message, including BTC status, all three baskets and inline controls.
-    text_delivered = send_telegram(message, basket_symbols=basket_symbols)
+    # Telegram message, including BTC status and inline scan controls.
+    text_delivered = send_telegram(message)
     if not text_delivered:
         LOG.error("Chart photos may have been delivered, but the final text report was not confirmed.")
         return False

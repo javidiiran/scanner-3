@@ -346,15 +346,19 @@ def entry_family_replay(data_dir, coverage, events):
     btc_daily_close_cache={venue:[x.time+TF_MS["1d"] for x in rows] for venue,rows in btc_daily_cache.items()}
     btc_context_cache={venue:{} for venue in ("futures","spot")}
     assets_by_venue={venue:{asset for asset,v,tf in coverage if v==venue} for venue in ("futures","spot")}
+    event_counts={(venue,tf):sum(1 for r in events if r["venue"]==venue and r["timeframe"]==tf)
+                  for venue in ("futures","spot") for tf in ("1h","4h")}
     for venue in ("futures","spot"):
         for tf in ("1h","4h"):
             debug[venue][tf]["assets_in_universe"]=len(assets_by_venue[venue])
+            debug[venue][tf]["events_total"]=event_counts[(venue,tf)]
     for asset in sorted({k[0] for k in coverage}):
       for venue in ("futures","spot"):
         c1m=load_candles(data_dir,coverage.get((asset,venue,"1m")))
         c5=load_candles(data_dir,coverage.get((asset,venue,"5m")))
         c15=load_candles(data_dir,coverage.get((asset,venue,"15m")))
         daily_asset=load_candles(data_dir,coverage.get((asset,venue,"1d")))
+        asset_events_for_venue=[r for r in events if r["asset"]==asset and r["venue"]==venue]
         for tf in ("1h","4h"):
             dbg=debug[venue][tf]
             if len(c5)>=400 and len(c15)>=200:
@@ -365,6 +369,7 @@ def entry_family_replay(data_dir, coverage, events):
                 dbg["lower_tf_end_ms"]=last_ms if dbg["lower_tf_end_ms"] is None else max(dbg["lower_tf_end_ms"],last_ms)
             else:
                 dbg["assets_skipped_short_history"]+=1
+                dbg["events_no_lower_tf_history"]+=sum(r["timeframe"]==tf for r in asset_events_for_venue)
         if len(c5)<400 or len(c15)<200: continue
         c5_times=[x.time for x in c5]
         c5_close_times=[x.time+TF_MS["5m"] for x in c5]
@@ -399,7 +404,6 @@ def entry_family_replay(data_dir, coverage, events):
         for event in asset_events:
             cross_ms=int(event["event_time_ms"]); direction=event["direction"]; tf=event["timeframe"]
             dbg=debug[venue][tf]
-            dbg["events_total"]+=1
             if dbg["event_time_min"] is None or cross_ms<dbg["event_time_min"]: dbg["event_time_min"]=cross_ms
             if dbg["event_time_max"] is None or cross_ms>dbg["event_time_max"]: dbg["event_time_max"]=cross_ms
             first_lower_close=int(c5[0].time)+TF_MS["5m"]
@@ -730,12 +734,12 @@ def main():
                     md.append(f"- {name}, stop={stop_atr} ATR, liquid-only: n={x.get('signals',0)}, win rate={x.get('win_rate')}, net R 5/10/20 bps={x.get('avg_net_r_5bps')}/{x.get('avg_net_r_10bps')}/{x.get('avg_net_r_20bps')}; asset-daily aligned n={aligned.get('signals',0)}, net10={aligned.get('avg_net_r_10bps')}; asset+BTC daily aligned n={both.get('signals',0)}, net10={both.get('avg_net_r_10bps')}.")
             md.append("")
     md += ["## Lower-timeframe coverage and event eligibility","",
-           "| Venue | TF | Assets in universe | Assets with usable 5m/15m | Assets skipped (short history) | Events | Before 5m history | Inside 5m history | After 5m history | Recent (<24h; not replayed) |",
-           "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
+           "| Venue | TF | Assets in universe | Assets with usable 5m/15m | Assets skipped (short history) | Events total | Events missing lower TF | Before 5m history | Inside 5m history | After 5m history | Recent (<24h; not replayed) |",
+           "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
     for venue in ("spot","futures"):
         for tf in ("1h","4h"):
             d=entry_debug[venue][tf]
-            md.append(f"| {venue} | {tf} | {d['assets_in_universe']} | {d['assets_with_lower_tf']} | {d['assets_skipped_short_history']} | {d['events_total']} | {d['events_before_5m_history']} | {d['events_in_5m_history']} | {d['events_after_5m_history']} | {d['events_skipped_recent']} |")
+            md.append(f"| {venue} | {tf} | {d['assets_in_universe']} | {d['assets_with_lower_tf']} | {d['assets_skipped_short_history']} | {d['events_total']} | {d['events_no_lower_tf_history']} | {d['events_before_5m_history']} | {d['events_in_5m_history']} | {d['events_after_5m_history']} | {d['events_skipped_recent']} |")
     md += ["","Times in the replay coverage diagnostics are based on actual received candle timestamps, not requested lookback lengths.","",
            "## Limitations",""]+["- "+x for x in payload["limitations"]]
     out.with_suffix(".md").write_text("\n".join(md)+"\n",encoding="utf-8")

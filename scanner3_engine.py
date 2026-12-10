@@ -638,19 +638,20 @@ def run_scanner3(manual_report=False):
         btcdata={"reason":"unavailable","macd_30m_direction":"N/A","macd_5m_direction":"N/A","rsi_1h":None}
     btcdata["macd_30m_direction"]=s.impulse_macd_direction(btcdata.get("c30",[])) or "N/A" if btcdata.get("reason")=="ok" else "N/A"
     ordered=sorted(emitted,key=lambda x:(x["market_type"],x["symbol"],x["direction"]))
-    for item in ordered:
-        try:
-            item["report_technical_ratings"],item["report_impulse_macd"]=s.fetch_signal_reporting_indicators(
-                item["symbol"],bundles.get(item["symbol"],{}))
-        except Exception as exc:
-            LOG.warning("Report indicators unavailable for %s: %s",item["symbol"],exc)
-            item["report_technical_ratings"]={tf:"N/A" for tf in ("5m","15m","30m","1h","4h","1d")}
-            item["report_impulse_macd"]={tf:"N/A" for tf in ("5m","15m","30m","1h","4h","1d")}
+    if not manual_report:
+        for item in ordered:
+            try:
+                item["report_technical_ratings"],item["report_impulse_macd"]=s.fetch_signal_reporting_indicators(
+                    item["symbol"],bundles.get(item["symbol"],{}))
+            except Exception as exc:
+                LOG.warning("Report indicators unavailable for %s: %s",item["symbol"],exc)
+                item["report_technical_ratings"]={tf:"N/A" for tf in ("5m","15m","30m","1h","4h","1d")}
+                item["report_impulse_macd"]={tf:"N/A" for tf in ("5m","15m","30m","1h","4h","1d")}
     ratings=s.fetch_technical_ratings([btc],bundles=bundles)
     btc_ratings=s.fetch_btc_reporting_technical_ratings(btc,btcdata,ratings.get(btc,{}))
     report_date,report_number=s._next_report_number(st)
     message=s.build_report(report_number,btc,btcdata,ordered,btcdata.get("rsi_1h"),btc_ratings,
-        include_signal_technical_details=True,xaut_symbol=s.XAUT_SYMBOL,xaut_data=bundles.get(s.XAUT_SYMBOL,{}),
+        include_signal_technical_details=not manual_report,xaut_symbol=s.XAUT_SYMBOL,xaut_data=bundles.get(s.XAUT_SYMBOL,{}),
         market_phases=phases)
     message=message.replace("Scanner 7.97","Scanner 3")
     message+=(f"\n\n🌐 پوشش همین چرخه: Futures {len(futures_symbols)} نماد | Spot {len(spot_symbols)} نماد | مجموع {len(symbols)}")

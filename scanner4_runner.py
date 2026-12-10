@@ -340,8 +340,9 @@ def _history_add(data: dict[str, Any], signals: list[dict[str, Any]], today: str
     history = data.get("daily_signal_history")
     if not isinstance(history, list):
         history = []
-    known = {(x.get("symbol"), x.get("direction"), int(x.get("signal_time_ms", 0) or 0))
-             for x in history if isinstance(x, dict)}
+    known = {(x.get("symbol"), x.get("direction"), int(x.get("signal_time_ms", 0) or 0),
+               x.get("basket_id"), x.get("motor_id"))
+              for x in history if isinstance(x, dict)}
     for item in signals:
         stamp = int(item["confirmed_at"])
         signal_day = datetime.fromtimestamp(stamp / 1000, tz=timezone.utc).astimezone(TEHRAN).date().isoformat()
@@ -478,7 +479,11 @@ def _signal_text(signals: list[dict[str, Any]], data: dict[str, Any], manual=Fal
                              "futures_movers": "سبد ۳ | رشد/افت فیوچرز"}
             motor_label = "موتور اول (4h→1h)" if item.get("motor_id") == "motor1" else "موتور دوم (روزانه→30m)"
             lines.append(f"{icon} {item['symbol']} | {direction} | {basket_labels.get(item.get('basket_id'), item.get('basket_id','نامشخص'))} | {motor_label} | MARKET: {market_name} | قیمت صدور: {market._format_price(item.get('signal_price'))}")
-            lines.append(f"رتبه ADX/ER روزانه در بازار {market_name}: {metrics.get('daily_rank','N/A')}/{metrics.get('daily_rank_total','N/A')} | ADX: {metrics.get('adx_1d','N/A')} | ER: {metrics.get('er_1d','N/A')} | امتیاز: {metrics.get('daily_score','N/A')}")
+            if item.get("basket_id") == "futures_movers":
+                rank_text = f"رتبه رشد/افت: {metrics.get('movers_rank','N/A')}/10 ({metrics.get('movers_side','N/A')}) | تغییر روزانه: {_fmt(metrics.get('change1d'))}"
+            else:
+                rank_text = f"رتبه ADX/ER روزانه: {metrics.get('daily_rank','N/A')}/{metrics.get('daily_rank_total','N/A')} | ADX: {metrics.get('adx_1d','N/A')} | ER: {metrics.get('er_1d','N/A')} | امتیاز: {metrics.get('daily_score','N/A')}"
+            lines.append(rank_text)
             changes = item.get("changes", {})
             lines.append(f"7d: {_fmt(changes.get('change7d'))} | 1d: {_fmt(changes.get('change1d'))} | 1h: {_fmt(changes.get('change1h'))}")
             if not manual:
@@ -494,7 +499,11 @@ def _signal_text(signals: list[dict[str, Any]], data: dict[str, Any], manual=Fal
             lines.append("")
     else:
         lines.extend(["", "━━ وضعیت چرخه ━━", "در این چرخه سیگنال نهایی صادر نشد."])
-    lines.append(f"\nسبد Futures: {len(data.get('futures_basket', []))}/20 | سبد Spot: {len(data.get('spot_basket', []))}/20 | مجموع نمادهای فعال: {len([x for x in data.get('futures_basket', [])+data.get('spot_basket', []) if x not in set(data.get('removed_until_rebuild', []))])}")
+    removed = set(data.get("removed_until_rebuild", []))
+    lines.append(f"\nسبد ۱ Futures ADX+ER: {len(data.get('futures_basket', []))}/20 | سبد ۲ Spot ADX+ER: {len(data.get('spot_basket', []))}/20 | سبد ۳ Futures Movers: {len(data.get('movers_basket', []))}/20")
+    active_memberships = sum(1 for key in ("futures_basket","spot_basket","movers_basket")
+                             for symbol in data.get(key, []) if symbol not in removed)
+    lines.append(f"تعداد اعضای فعال با احتساب هم‌پوشانی: {active_memberships}")
     return "\n".join(lines)
 
 
@@ -786,7 +795,10 @@ def handle_remove(symbol: str) -> bool:
     removed = set(data.get("removed_until_rebuild", []))
     removed.add(symbol)
     data["removed_until_rebuild"] = sorted(removed)
-    data.get("candidates", {}).pop(symbol, None)
+    candidates = data.get("candidates", {})
+    for key in list(candidates):
+        if key == symbol or key.endswith("|" + symbol + "|motor1") or key.endswith("|" + symbol + "|motor2"):
+            candidates.pop(key, None)
     save_state(state)
     return True
 
@@ -800,7 +812,8 @@ def _self_test():
     assert _asset_key("SPOT:XBTUSD", "XBT/USD") == "BTC"
     sample = {}
     for i in range(25):
-        sample[f"PF_F{i}USD"] = {"market_type":"FUTURES","asset_key":f"F{i}","daily_score":100-i}
+        sample[f"PF_F{i}USD"] = {"market_type":"FUTURES","asset_key":f"F{i}","daily_score":100-i,
+                                  "change1d": (25-i) if i < 12 else -(i-11)}
     for i in range(25):
         sample[f"SPOT:S{i}USD"] = {"market_type":"SPOT","asset_key":f"S{i}","daily_score":100-i}
     for i in range(5):

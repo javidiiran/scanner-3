@@ -124,7 +124,8 @@ def discover_cross_events(data_dir, coverage):
                     if event_ms-last_seen[direction]<cooldown:
                         continue
                     last_seen[direction]=event_ms
-                    label,bars,matured=first_barrier_label(candles,index,tf,atr)
+                    label,bars,_maturity_check=first_barrier_label(candles,index,tf,atr)
+                    matured=bool(index+HORIZONS[tf] < len(candles))
                     context=daily_context(daily,event_ms)
                     features=event_features(candles,index,tf,md,signal,atr,adx)
                     events.append({
@@ -336,6 +337,15 @@ def main():
     cross_rules=evaluate_cross_rules(events)
     oos=oos_cross_rules(events)
     entries=entry_family_replay(data_dir,coverage,events)
+    maturity_debug={}
+    for tf in ("1h","4h"):
+        subset=[r for r in events if r["timeframe"]==tf]
+        maturity_debug[tf]={
+            "total":len(subset),
+            "matured":sum(bool(r.get("event_matured")) for r in subset),
+            "index_min":min((int(r["event_index"]) for r in subset),default=None),
+            "index_max":max((int(r["event_index"]) for r in subset),default=None),
+        }
     payload={
         "dataset":{"assets":len({k[0] for k in coverage}),"coverage_rows":len(coverage),
                    "spot_assets":len({k[0] for k in coverage if k[1]=="spot"}),
@@ -345,6 +355,7 @@ def main():
                             "same_bar_both_touched":"neutral","no_touch":"neutral"},
         "cross_event_count":len(events),
         "matured_cross_event_count":sum(bool(r.get("event_matured")) for r in events),
+        "maturity_debug":maturity_debug,
         "cross_rules":cross_rules,"cross_oos":oos,
         "entry_family_summary":summarize_entries(entries),
         "entry_records":entries,

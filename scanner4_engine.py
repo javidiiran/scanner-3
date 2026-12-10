@@ -182,6 +182,7 @@ def advance_motor_candidate(
     allowed_direction: str | None, now_ms: int,
     trigger_line: Iterable[float | None], trigger_bar_time_ms: int,
     trigger_interval_ms: int, alignment_lines: dict[str, Iterable[float | None]],
+    trigger_candles: Iterable[dict[str, Any]] = (),
     fifteen_minute_line: Iterable[float | None],
     five_minute_line: Iterable[float | None],
     one_minute_line: Iterable[float | None],
@@ -221,59 +222,103 @@ def advance_motor_candidate(
             reason="cooldown_active",
         )
 
+    # A trigger remains eligible for four full trigger-timeframe intervals
+    # after its closed trigger candle. Replay closed trigger bars so a turn
+    # between market cycles is not missed.
+    def newest_recent_trigger():
+        rows = list(trigger_candles)
+        values = list(trigger_line)
+        target = 1 if allowed_direction == "BUY" else -1
+        if rows and len(rows) == len(values):
+            slopes = slope_values(values)
+            for index in range(len(rows) - 1, 1, -1):
+                bar_time = int(rows[index].get("time", 0))
+                closed_at = bar_time + int(trigger_interval_ms)
+                if closed_at > now_ms or now_ms > closed_at + 4 * int(trigger_interval_ms):
+                    continue
+                if bar_time <= consumed_trigger:
+                    continue
+                if slopes[index - 2] != target and slopes[index - 1] == target:
+                    return bar_time, closed_at
+            return None
+        # Backward-compatible path for direct callers without candle rows.
+        bar_time = int(trigger_bar_time_ms)
+        closed_at = bar_time + int(trigger_interval_ms)
+        if bar_time > consumed_trigger and closed_at <= now_ms and slope_turn(values, allowed_direction):
+            return bar_time, closed_at
+        return None
+
     if stage == "IDLE":
-        trigger_bar = int(trigger_bar_time_ms)
-        if trigger_bar <= consumed_trigger:
+        recent = newest_recent_trigger()
+        if recent is None:
             return CandidateResult(
                 current or {"stage": "IDLE", "last_trigger_bar_time_ms": consumed_trigger},
-                reason="waiting_new_trigger_candle",
+                reason="no_recent_trigger_within_four_candles",
             )
-        current["last_trigger_bar_time_ms"] = trigger_bar
-        if not all(latest_slope_matches(line, allowed_direction)
-                   for line in alignment_lines.values()):
-            return CandidateResult(current, reason="higher_timeframe_alignment_rejected")
-        if not slope_turn(trigger_line, allowed_direction):
-            return CandidateResult(current, reason="trigger_slope_turn_not_found")
-
+        trigger_bar, trigger_close = recent
         current = {
             "symbol": symbol,
             "direction": allowed_direction,
             "motor_id": motor_id,
             "basket_id": basket_id,
-            "stage": "WAIT_15M_SMC",
+            "stage": "WAIT_TRIGGER_WINDOW",
             "created_at_ms": int(now_ms),
             "trigger_bar_time_ms": trigger_bar,
-            "trigger_confirmed_at_ms": trigger_bar + int(trigger_interval_ms),
+            "trigger_confirmed_at_ms": trigger_close,
+            "trigger_deadline_ms": trigger_close + 4 * int(trigger_interval_ms),
             "last_trigger_bar_time_ms": trigger_bar,
+            "alignment_confirmed_at_ms": None,
+            "smc_confirmed_at_ms": None,
         }
-        return CandidateResult(current, reason="initial_trigger_confirmed")
+        stage = "WAIT_TRIGGER_WINDOW"
 
-    if stage == "WAIT_15M_SMC":
-        # The 15m timeframe is used here only for the SMC Order Block price
-        # breakout. Its MACD slope is not a second confirmation gate: for
-        # Motor 3, 15m slope already served as the initial trigger.
-        candles15 = list(fifteen_minute_candles)
+    if stage == "WAIT_TRIGGER_WINDOW":
+        deadline = int(current.get(
+            "trigger_deadline_ms",
+            int(current.get("trigger_confirmed_at_ms", 0)) + 4 * int(trigger_interval_ms),
+        ))
         trigger_close = int(current.get("trigger_confirmed_at_ms", 0))
-        if not candles15 or int(candles15[-1].get("time", 0)) + 15 * 60 * 1000 <= trigger_close:
-            return CandidateResult(current, reason="waiting_fresh_15m_candle")
-        min_ob_index = next(
-            (i for i, row in enumerate(candles15)
-             if int(row.get("time", 0)) >= trigger_close),
-            len(candles15),
-        )
-        ob = aligned_15m_order_block_breakout(
-            candles15, allowed_direction, min_ob_index
-        ) if candles15 else None
-        if not ob:
-            return CandidateResult(current, reason="waiting_15m_smc_breakout")
 
-        breakout_close = int(candles15[-1].get("time", 0)) + 15 * 60 * 1000
-        current["stage"] = "WAIT_5M"
-        current["smc_order_block"] = ob
-        current["smc_confirmed_at_ms"] = breakout_close
-        current["stage_started_at_ms"] = breakout_close
-        current["last_5m_checked_bar_time_ms"] = -1
-        return CandidateResult(current, reason="15m_smc_breakout_confirmed")
+        # Alignment may become valid at any point in this window. Preserve a
+        # pass once observed on the latest fully closed higher-timeframe bars.
+        if current.get("alignment_confirmed_at_ms") is None:
+            if all(latest_slope_matches(line, allowed_direction)
+                   for line in alignment_lines.values()):
+                current["alignment_confirmed_at_ms"] = int(now_ms)
+
+        # Preserve an SMC breakout if it occurs before HTF alignment; both
+        # confirmations must have occurred no later than the four-bar deadline.
+        if current.get("smc_confirmed_at_ms") is None:
+            candles15 = list(fifteen_minute_candles)
+            if candles15:
+                latest_15m_close = int(candles15[-1].get("time", 0)) + 15 * 60 * 1000
+                if trigger_close < latest_15m_close <= deadline and latest_15m_close <= now_ms:
+                    min_ob_index = next(
+                        (i for i, row in enumerate(candles15)
+                         if int(row.get("time", 0)) >= trigger_close),
+                        len(candles15),
+                    )
+                    ob = aligned_15m_order_block_breakout(
+                        candles15, allowed_direction, min_ob_index
+                    )
+                    if ob:
+                        current["smc_order_block"] = ob
+                        current["smc_confirmed_at_ms"] = latest_15m_close
+
+        if (current.get("alignment_confirmed_at_ms") is not None
+                and current.get("smc_confirmed_at_ms") is not None):
+            current["stage"] = "WAIT_5M"
+            current["stage_started_at_ms"] = int(current["smc_confirmed_at_ms"])
+            current["last_5m_checked_bar_time_ms"] = -1
+            return CandidateResult(current, reason="trigger_window_conditions_confirmed")
+
+        if now_ms > deadline:
+            return CandidateResult(
+                {"stage": "IDLE",
+                 "last_trigger_bar_time_ms": int(current.get("last_trigger_bar_time_ms", consumed_trigger))},
+                reason="four_candle_trigger_window_expired",
+            )
+        return CandidateResult(current, reason="waiting_four_candle_window_conditions")
 
     if stage == "WAIT_5M":
         smc_time = int(current.get("smc_confirmed_at_ms", 0))

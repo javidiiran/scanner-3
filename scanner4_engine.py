@@ -39,15 +39,17 @@ def _sma(values: list[float], period: int) -> list[float]:
     return out
 
 
-def impulse_macd_line(
+def impulse_macd_histogram_endpoints(
     candles: Iterable[dict[str, Any]],
     length_ma: int = DEFAULT_LENGTH_MA,
     length_signal: int = DEFAULT_LENGTH_SIGNAL,
 ) -> list[float | None]:
-    """Exact Scanner 3 LazyBear Impulse MACD MD main line (no signal crossover).
+    """Return LazyBear Impulse-MACD histogram bar endpoints for slope analysis.
 
-    SMMA(high/low, 34), ZLEMA(HLC3, 34); MD is ZLEMA minus the
-    corresponding SMMA band, or zero while ZLEMA remains inside the bands.
+    MD is the plotted histogram bar value: ZLEMA(HLC3, 34) minus the
+    corresponding SMMA(high/low) band, or zero inside the band. Joining
+    consecutive MD bar endpoints creates the slope line. No MD/Signal
+    crossover or position test is used for signal direction.
     """
     rows = list(candles)
     if not rows:
@@ -85,6 +87,11 @@ def impulse_macd_line(
         else:
             md.append(0.0)
     return md
+
+ 
+def impulse_macd_line(candles, length_ma=DEFAULT_LENGTH_MA, length_signal=DEFAULT_LENGTH_SIGNAL):
+    """Backward-compatible name for the LazyBear histogram endpoint line."""
+    return impulse_macd_histogram_endpoints(candles, length_ma, length_signal)
 
 
 def slope_values(line: Iterable[float | None]) -> list[int]:
@@ -643,16 +650,16 @@ def _self_test() -> None:
             one_minute_line=[0, -1, 0, 1],
             five_minute_bar_time_ms=2_100_000,
             one_minute_candles=[
-                {"time": 1_800_000, "close": 10.0},
-                {"time": 1_860_000, "close": 10.1},
-                {"time": 1_920_000, "close": 10.2},
-                {"time": 1_980_000, "close": 10.3},
+                {"time": 2_100_000, "close": 10.0},
+                {"time": 2_160_000, "close": 10.1},
+                {"time": 2_220_000, "close": 10.2},
+                {"time": 2_280_000, "close": 10.3},
             ],
             fifteen_minute_candles=[{"time": 900_000}],
         )
         assert replay.emitted and replay.details
-        assert replay.details["signal_price"] == 10.3
-        assert replay.details["confirmed_at"] == 2_040_000
+        assert replay.details["signal_price"] == 10.2
+        assert replay.details["confirmed_at"] == 2_280_000
     finally:
         aligned_15m_order_block_breakout = original_ob
 

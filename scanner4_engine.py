@@ -104,7 +104,7 @@ def slope_turn(line: Iterable[float], direction: str) -> bool:
     """True only when the latest slope reverses toward the requested direction."""
     slopes = slope_values(line)
     target = 1 if direction == "BUY" else -1 if direction == "SELL" else 0
-    return bool(target and len(slopes) >= 2 and slopes[-1] == target and slopes[-2] == -target)
+    return bool(target and len(slopes) >= 2 and slopes[-1] == target and slopes[-2] != target)
 
 
 def daily_allowed_direction(daily_candles: Iterable[dict[str, Any]]) -> str | None:
@@ -207,7 +207,7 @@ def advance_candidate(
         target = 1 if allowed_direction == "BUY" else -1
         previous = int(current.get("last_1m_slope", 0))
         current["last_1m_slope"] = latest
-        if previous == -target and latest == target:
+        if previous != target and latest == target:
             return CandidateResult(
                 {"stage": "IDLE", "last_4h_trigger_bar_time_ms": last_4h},
                 emitted=True, reason="one_minute_slope_turn",

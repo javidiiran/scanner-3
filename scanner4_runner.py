@@ -146,6 +146,18 @@ def save_state(state: dict[str, Any]) -> None:
                 current["removed_until_rebuild"] = sorted(removed)
                 for symbol in removed:
                     current.setdefault("candidates", {}).pop(symbol, None)
+                removed_memberships = (set(old.get("removed_memberships_until_rebuild", []) or [])
+                                       | set(current.get("removed_memberships_until_rebuild", []) or []))
+                current["removed_memberships_until_rebuild"] = sorted(removed_memberships)
+                for membership in removed_memberships:
+                    prefix = membership + "|"
+                    for key in list(current.setdefault("candidates", {})):
+                        if key.startswith(prefix):
+                            current["candidates"].pop(key, None)
+                # A delete callback may have replaced a basket member while a scan was running.
+                for basket_key in ("futures_basket", "spot_basket", "movers_basket"):
+                    if basket_key in old:
+                        current[basket_key] = old[basket_key]
             fd, temp_name = tempfile.mkstemp(prefix="scanner4-state-", suffix=".tmp", dir=str(STATE_PATH.parent))
             os.close(fd)
             temp = Path(temp_name)
@@ -820,10 +832,16 @@ def run_cycle(manual_report=False) -> int:
 
     # Honor basket deletions received while the current market fetch was in flight.
     latest_state = load_state()
-    latest_removed = set(latest_state.get(STATE_KEY, {}).get("removed_until_rebuild", []) or [])
-    if latest_removed:
-        symbols = [symbol for symbol in symbols if symbol not in latest_removed]
-        bundles = {symbol: bundle for symbol, bundle in bundles.items() if symbol not in latest_removed}
+    latest_data = latest_state.get(STATE_KEY, {})
+    latest_removed = set(latest_data.get("removed_until_rebuild", []) or [])
+    latest_removed_memberships = set(latest_data.get("removed_memberships_until_rebuild", []) or [])
+    if latest_removed or latest_removed_memberships:
+        basket_memberships = [(symbol, basket_id) for symbol, basket_id in basket_memberships
+                              if symbol not in latest_removed
+                              and f"{basket_id}|{symbol}" not in latest_removed_memberships]
+        still_used = {symbol for symbol, _ in basket_memberships} | set(ALWAYS_WATCH_SYMBOLS)
+        symbols = [symbol for symbol in symbols if symbol in still_used]
+        bundles = {symbol: bundle for symbol, bundle in bundles.items() if symbol in still_used}
         removed.update(latest_removed)
 
     # Deduplicate and persist every confirmed signal before attempting delivery.

@@ -189,6 +189,14 @@ The 20-bar downside range break was also positive but had fewer observations (49
 These are three different *candidate start types*, not yet three approved engines. Their event windows can overlap, so their counts must not be added as independent trades. The entry-timing study has so far been run only after the failed-upside-sweep family; the range-break and compression-release families still need their own 5m/15m entry comparison. The strict filter also remains regime-sensitive, particularly in August/September.
 
 
+
+### 1h-to-4h linkage result
+
+The automated episode-linkage replay found that only 10.1%–13.6% of same-direction 1h structural episodes were followed by a same-direction 4h structural start within 24 hours (Spot BUY 10.1%, Spot SELL 12.4%, Futures BUY 13.6%, Futures SELL 13.6%). Median lead times among matched events were 4–12 hours. Most 1h episodes did not lead to a 4h event in that window.
+
+This rejects using the 1h structural engine as a mandatory early-warning gate for the 4h start. The primary trend-start anchor should remain 4h; 1h can be shown as context or used for entry timing, but not required to agree.
+
+
 ### The early-start clue: momentum is still bullish at the bearish 4h reversal
 
 A feature check on the strict 4h SELL candidate found a particularly important pattern:
@@ -216,7 +224,7 @@ Relative weakness versus BTC should be included as a graded context feature in t
 
 
 
-A follow-up regime check shows that **BTC daily bearish alone is not enough**: it reduced the strict sweep sample to 20 Futures / 13 Spot trades and did not remove the weak August/September periods. The stronger feature is 12-hour relative weakness versus BTC (asset 4h ROC3 minus BTC 4h ROC3 <0): 26 Futures trades at +0.915R net10 and 17 Spot trades at +1.149R net10. It removed all Spot September losses, although four Futures August trades remained slightly negative. This relative-strength feature is more useful than a hard BTC daily-direction gate, but still needs forward validation.
+The corrected EMA20-based BTC daily context is useful but not sufficient: adding BTC daily bearish direction to daily-aligned + low-ATR sweep events gives 61 Futures trades at +0.605R net10 and 98 Spot trades at +0.476R net10, yet August/September weaknesses remain. Adding 12-hour relative weakness versus BTC (asset 4h ROC3 minus BTC 4h ROC3 <0) to the stricter ADX/volume-filtered sample gives 26 Futures trades at +0.915R net10 and 17 Spot trades at +1.149R net10. The broader daily-aligned + low-ATR + relative-weakness variant gives 47 Futures trades at +0.708R and 41 Spot trades at +0.790R net10. These are different nested filters; neither removes every weak month. Relative strength is a graded feature, not a proven hard gate.
 
 
 ### Filter ablation inside the 4h SELL sweep/reclaim family

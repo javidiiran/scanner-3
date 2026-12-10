@@ -305,7 +305,7 @@ def advance_candidate(
         return CandidateResult(current or {"stage": "IDLE"}, reason=failures[0], reasons=tuple(checks))
     created = {
         "symbol": symbol, "direction": allowed_direction, "stage": "WAIT_15M_5M_OB",
-        "created_at_ms": now_ms, "motor": 1,
+        "created_at_ms": now_ms, "trigger_time_ms": bar_time + 60 * 60 * 1000, "motor": 1,
         "last_1h_trigger_bar_time_ms": bar_time,
         "downstream_after_ms": bar_time + 60 * 60 * 1000,
     }
@@ -355,7 +355,7 @@ def advance_candidate_second_motor(
         return CandidateResult(current or {"stage": "IDLE"}, reason=failures[0], reasons=tuple(checks))
     created = {
         "symbol": symbol, "direction": allowed_direction, "stage": "WAIT_15M_5M_OB",
-        "created_at_ms": now_ms, "motor": 2,
+        "created_at_ms": now_ms, "trigger_time_ms": int(thirty_minute_bar_time_ms) + 30 * 60 * 1000, "motor": 2,
         "last_30m_trigger_bar_time_ms": int(thirty_minute_bar_time_ms),
         "downstream_after_ms": int(thirty_minute_bar_time_ms) + 30 * 60 * 1000,
     }
@@ -407,7 +407,7 @@ def advance_candidate_third_motor(
         return CandidateResult(current or {"stage": "IDLE"}, reason=failures[0], reasons=tuple(checks))
     created = {
         "symbol": symbol, "direction": allowed_direction, "stage": "WAIT_15M_5M_OB",
-        "created_at_ms": now_ms, "motor": 3,
+        "created_at_ms": now_ms, "trigger_time_ms": int(fifteen_minute_bar_time_ms) + 15 * 60 * 1000, "motor": 3,
         "last_15m_trigger_bar_time_ms": int(fifteen_minute_bar_time_ms),
         "downstream_after_ms": int(fifteen_minute_bar_time_ms) + 15 * 60 * 1000,
     }

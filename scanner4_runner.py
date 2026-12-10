@@ -1140,6 +1140,8 @@ def run_cycle(manual_report=False) -> int:
     reasons = {}
     candidates = data.setdefault("candidates", {})
     cooldowns = data.setdefault("signal_cooldowns_until_ms", {})
+    motor_inputs = {"motor1": 0, "motor2": 0, "motor3": 0}
+    motor_outputs = {"motor1": 0, "motor2": 0, "motor3": 0}
     for key, until in list(cooldowns.items()):
         try:
             if int(until) <= now:
@@ -1176,6 +1178,7 @@ def run_cycle(manual_report=False) -> int:
         }
         for signal_direction in ("BUY", "SELL"):
             for motor_id, spec in trigger_specs.items():
+                motor_inputs[motor_id] += 1
                 candidate_key = f"{symbol}|{motor_id}|{signal_direction}"
                 cooldown_key = f"{symbol}|{motor_id}|{signal_direction}"
                 candidate_state = candidates.get(candidate_key)
@@ -1205,6 +1208,7 @@ def run_cycle(manual_report=False) -> int:
                     reason_key = motor_id + ":" + result.reason
                     reasons[reason_key] = reasons.get(reason_key, 0) + 1
                 if result.emitted and result.details:
+                    motor_outputs[motor_id] += 1
                     item = dict(result.details)
                     item["histogram_endpoint_slopes"] = {
                         tf: _latest_histogram_slope(line) for tf, line in lines.items()
@@ -1288,6 +1292,13 @@ def run_cycle(manual_report=False) -> int:
         "candidates_waiting": sum(1 for x in candidates.values() if x.get("stage") not in (None, "IDLE")),
         "signals_emitted": len(signals),
         "active_signal_cooldowns": sum(1 for value in cooldowns.values() if int(value) > now),
+        **{f"{motor_id}:input": motor_inputs[motor_id] for motor_id in motor_inputs},
+        **{f"{motor_id}:output": motor_outputs[motor_id] for motor_id in motor_outputs},
+        **{f"{motor_id}:pending": sum(
+            1 for key, candidate in candidates.items()
+            if f"|{motor_id}|" in key and isinstance(candidate, dict)
+            and candidate.get("stage") not in (None, "IDLE")
+        ) for motor_id in motor_inputs},
         **reasons,
     }
     data["last_cycle_filter_rejections"] = counts

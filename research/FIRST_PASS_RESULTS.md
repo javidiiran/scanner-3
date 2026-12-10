@@ -233,3 +233,6 @@ Spot entry results are not strong enough to support a rule:
 - SMC retest results with one trade are ignored.
 
 This confirms the Spot supplement works technically, but 2.5 days of 5m history is far too short for a robust Spot entry study. The Spot long-history archive or a longer rolling collection is needed. The 4h Futures candidate remains the only promising entry hypothesis in the current small sample, and it still requires the extended Futures replay and independent validation.
+
+
+**Daily-context timing caveat:** the preliminary 4h entry subset figures above used the asset/BTC daily context attached to the higher-timeframe cross event. A later correction moved the context check to the actual 5m entry timestamp to avoid any possible daily-close lookahead. Its first replay unexpectedly returned zero aligned entries, so I added explicit daily-series/index diagnostics and am rerunning it. Until that is resolved, the earlier daily-aligned entry figures are provisional cross-time-context results, not final entry-time-aligned performance.

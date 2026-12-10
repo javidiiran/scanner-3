@@ -564,7 +564,7 @@ def _basket_text(data: dict[str, Any], removed: set[str]) -> tuple[str, list[lis
     for basket_id, market_name, symbols in (("futures_adxer", "سبد ۱ | FUTURES ADX+ER", futures),
                                            ("spot_adxer", "سبد ۲ | SPOT ADX+ER", spot),
                                            ("futures_movers", "سبد ۳ | FUTURES PRICE MOVERS", movers),
-                                           ("futures_volume_growth", "سبد ۴ | FUTURES VOLUME GROWTH", volume_growth))
+                                           ("futures_volume_growth", "سبد ۴ | FUTURES VOLUME GROWTH", volume_growth)):
         lines.append("")
         lines.append("━━ " + market_name + " ━━")
         for symbol in symbols:

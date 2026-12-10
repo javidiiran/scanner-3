@@ -46,19 +46,21 @@ def load_candles(data_dir, coverage_row):
 
 def first_barrier_label(candles, index, timeframe, atr_values):
     horizon=HORIZONS[timeframe]; barrier=BARRIERS[timeframe]
-    if index+horizon>=len(candles) or index>=len(atr_values):
-        return 0, None
+    if index+horizon>=len(candles):
+        return 0, None, False
+    if index>=len(atr_values):
+        return 0, None, False
     atr=atr_values[index]
     if atr is None or not math.isfinite(float(atr)) or atr<=0:
-        return 0, None
+        return 0, None, True
     close=float(candles[index].close)
     upper=close+barrier*float(atr); lower=close-barrier*float(atr)
     for j in range(index+1,index+horizon+1):
         up=candles[j].high>=upper; down=candles[j].low<=lower
-        if up and down: return 0,j-index
-        if up: return 1,j-index
-        if down: return -1,j-index
-    return 0,None
+        if up and down: return 0,j-index,True
+        if up: return 1,j-index,True
+        if down: return -1,j-index,True
+    return 0,None,True
 
 def daily_context(daily, event_close_ms):
     close_times=[x.time+TF_MS["1d"] for x in daily]
@@ -122,7 +124,7 @@ def discover_cross_events(data_dir, coverage):
                     if event_ms-last_seen[direction]<cooldown:
                         continue
                     last_seen[direction]=event_ms
-                    label,bars=first_barrier_label(candles,index,tf,atr)
+                    label,bars,matured=first_barrier_label(candles,index,tf,atr)
                     context=daily_context(daily,event_ms)
                     features=event_features(candles,index,tf,md,signal,atr,adx)
                     events.append({
@@ -169,7 +171,7 @@ def evaluate_cross_rules(events):
     }
     out={}
     for tf in ("1h","4h"):
-        subset=[r for r in events if r["timeframe"]==tf]
+        subset=[r for r in events if r["timeframe"]==tf and r.get("event_matured")]
         out[tf]={"all_events":len(subset),"buy_events":sum(r["direction"]=="BUY" for r in subset),
                  "sell_events":sum(r["direction"]=="SELL" for r in subset),"rules":{}}
         for name,fn in rules.items():
@@ -184,7 +186,7 @@ def evaluate_cross_rules(events):
 def oos_cross_rules(events):
     out={}
     for tf in ("1h","4h"):
-        all_tf=[r for r in events if r["timeframe"]==tf]
+        all_tf=[r for r in events if r["timeframe"]==tf and r.get("event_matured")]
         assets=sorted({r["asset"] for r in all_tf})
         folds=[]
         for fold in range(5):
@@ -342,6 +344,7 @@ def main():
                             "4h":"first +/-4 ATR touch within 42 closed 4h bars",
                             "same_bar_both_touched":"neutral","no_touch":"neutral"},
         "cross_event_count":len(events),
+        "matured_cross_event_count":sum(bool(r.get("event_matured")) for r in events),
         "cross_rules":cross_rules,"cross_oos":oos,
         "entry_family_summary":summarize_entries(entries),
         "entry_records":entries,

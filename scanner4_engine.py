@@ -468,24 +468,29 @@ def advance_candidate_second_motor(
 ) -> CandidateResult:
     """Independent Motor 2: daily direction, aligned 4h/1h, fresh 30m turn."""
     current = dict(state or {})
+    consumed_30m = int(current.get("last_30m_trigger_bar_time_ms", -1))
     if allowed_direction not in ("BUY", "SELL"):
-        return CandidateResult({"stage": "IDLE"}, reason="motor2_no_daily_direction")
+        return CandidateResult({"stage": "IDLE", "last_30m_trigger_bar_time_ms": consumed_30m},
+                               reason="motor2_no_daily_direction")
     if current.get("direction") not in (None, allowed_direction):
-        current = {"stage": "IDLE"}
+        current = {"stage": "IDLE", "last_30m_trigger_bar_time_ms": consumed_30m}
     if current.get("stage", "IDLE") == "IDLE":
         aligned = (latest_slope_matches(four_hour_line, allowed_direction)
                    and latest_slope_matches(one_hour_line, allowed_direction))
-        if not aligned or not slope_turn(thirty_minute_line, allowed_direction):
-            return CandidateResult(current or {"stage": "IDLE"}, reason="motor2_waiting_30m_trigger")
+        fresh_bar = int(thirty_minute_bar_time_ms) > consumed_30m
+        if not fresh_bar or not aligned or not slope_turn(thirty_minute_line, allowed_direction):
+            return CandidateResult(current or {"stage": "IDLE", "last_30m_trigger_bar_time_ms": consumed_30m},
+                                   reason="motor2_waiting_30m_trigger")
         current = {
             "symbol": symbol, "direction": allowed_direction,
             "stage": "WAIT_15M_5M_OB", "created_at_ms": now_ms,
             "one_hour_turn_bar_time_ms": int(thirty_minute_bar_time_ms) + 30 * 60 * 1000,
             "last_4h_trigger_bar_time_ms": int(thirty_minute_bar_time_ms),
+            "last_30m_trigger_bar_time_ms": int(thirty_minute_bar_time_ms),
             "motor": 2,
         }
     # Reuse the exact downstream 15m/5m/SMC and unlimited 1m confirmation path.
-    return advance_candidate(
+    result = advance_candidate(
         current, symbol=symbol, allowed_direction=allowed_direction, now_ms=now_ms,
         four_hour_line=four_hour_line, one_hour_line=one_hour_line,
         fifteen_minute_line=fifteen_minute_line, five_minute_line=five_minute_line,
@@ -494,6 +499,10 @@ def advance_candidate_second_motor(
         one_minute_candles=one_minute_candles,
         fifteen_minute_candles=fifteen_minute_candles,
     )
+    if result.state is not None:
+        result.state["last_30m_trigger_bar_time_ms"] = int(current.get("last_30m_trigger_bar_time_ms", consumed_30m))
+        result.state["motor"] = 2
+    return result
 
 
 def _self_test() -> None:

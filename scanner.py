@@ -2618,5 +2618,5 @@ if __name__ == "__main__":
         try:
             sys.exit(run(manual_report="--manual-report" in sys.argv))
         except Exception:
-            LOG.exception("Scanner 7.97 failed")
+            LOG.exception("Scanner 3 failed")
             sys.exit(1)

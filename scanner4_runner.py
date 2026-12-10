@@ -682,7 +682,7 @@ def _signal_text(signals: list[dict[str, Any]], data: dict[str, Any], manual=Fal
             market_name = "SPOT" if item["symbol"].startswith("SPOT:") else "FUTURES"
             motor_label = _motor_label(item.get("motor_id"))
             basket_label = _basket_label(item.get("basket_id"))
-            lines.append(f"{icon} {item['symbol']} | {direction} | {motor_label} | {basket_label} | MARKET: {market_name} | قیمت صدور: {market._format_price(item.get('signal_price'))}")
+            lines.append(f"{icon} {item['symbol']} | {direction} | نوع سبد: {basket_label} | موتور کاشف: {motor_label} | بازار: {market_name} | قیمت صدور: {market._format_price(item.get('signal_price'))}")
             if item.get("basket_id") == "futures_movers":
                 rank_text = f"رتبه رشد/افت قیمت: {metrics.get('movers_rank','N/A')}/10 ({metrics.get('movers_side','N/A')}) | تغییر قیمت ۲۴ساعته: {_fmt(metrics.get('change24h'))}"
             elif item.get("basket_id") == "futures_volume_growth":

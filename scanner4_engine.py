@@ -587,44 +587,51 @@ def _smc_price_bounds(ob: _SMCOrderBlock):
 
 
 def aligned_15m_order_block_breakout(candles: Iterable[dict[str, Any]], direction: str, min_created_index: int = 0) -> dict[str, Any] | None:
-    """Scanner 3's LuxAlgo OB lifecycle: confirmed aligned box, then close breakout.
+    """Confirm against the newest active INTERNAL 15m order block only.
 
-    The latest closed 15m candle must be the breakout candle or remain beyond
-    the already-broken box; any subsequent re-entry invalidates the setup.
+    The newest active internal box must match the signal direction. The latest
+    supplied candle is expected to be closed by the caller; its close must be
+    at or beyond the direction-facing edge of that box. No historical breakout
+    candle or separate breakout-time window is required.
     """
     rows = list(candles)
-    if len(rows) < max(SMC_OB_ATR_LENGTH, SMC_SWING_LENGTH) + 2:
+    if direction not in ("BUY", "SELL"):
         return None
+    if len(rows) < max(SMC_OB_ATR_LENGTH, SMC_INTERNAL_LENGTH) + 2:
+        return None
+
+    # _smc_build_order_blocks returns active boxes newest-first. Deliberately
+    # inspect only the newest internal box: do not fall back to an older box
+    # when the latest box has the opposite bias or is not confirmed by price.
+    internal_boxes = _smc_build_order_blocks(
+        rows, SMC_INTERNAL_LENGTH, "internal", limit=1
+    )
+    if not internal_boxes:
+        return None
+    ob = internal_boxes[0]
+    if ob.created_index < min_created_index:
+        return None
+
     expected_bias = 1 if direction == "BUY" else -1
-    boxes = _smc_build_all_boxes(rows, for_signal=True)
-    candidates = []
-    for kind, ob in boxes:
-        if ob.bias != expected_bias or ob.created_index < min_created_index:
-            continue
-        lo, hi = _smc_price_bounds(ob)
-        if hi > lo:
-            candidates.append((ob.created_index, 0 if kind == "internal" else 1, kind, ob, lo, hi))
-    # Prefer the earliest eligible OB, but do not let an older box that broke
-    # before the latest candle hide a newer box whose breakout is happening now.
-    for created_index, _, kind, ob, lo, hi in sorted(candidates, key=lambda x: (x[0], x[1])):
-        breakout_index = None
-        for i in range(created_index, len(rows)):
-            close = float(rows[i]["close"])
-            if (direction == "BUY" and close > hi) or (direction == "SELL" and close < lo):
-                breakout_index = i
-                break
-        if breakout_index != len(rows) - 1:
-            continue
-        last_close = float(rows[-1]["close"])
-        if not ((last_close > hi) if direction == "BUY" else (last_close < lo)):
-            continue
-        return {
-            "direction": direction, "ob_kind": kind, "ob_bias": ob.bias,
-            "ob_low": lo, "ob_high": hi, "ob_source_index": ob.source_index,
-            "ob_created_index": created_index, "breakout_index": breakout_index,
-            "breakout_close": last_close,
-        }
-    return None
+    if ob.bias != expected_bias:
+        return None
+
+    lo, hi = _smc_price_bounds(ob)
+    if hi <= lo:
+        return None
+
+    last_close = float(rows[-1]["close"])
+    confirmed = last_close >= hi if direction == "BUY" else last_close <= lo
+    if not confirmed:
+        return None
+
+    return {
+        "direction": direction, "ob_kind": "internal", "ob_bias": ob.bias,
+        "ob_low": lo, "ob_high": hi, "ob_source_index": ob.source_index,
+        "ob_created_index": ob.created_index, "breakout_index": len(rows) - 1,
+        "breakout_close": last_close,
+        "confirmation_rule": "latest_closed_candle_at_or_beyond_latest_internal_ob_edge",
+    }
 
 def _self_test() -> None:
     global aligned_15m_order_block_breakout
@@ -904,6 +911,40 @@ def _self_test() -> None:
         cooldown_until_ms=0,
     )
     assert opposite_direction.state and opposite_direction.state["stage"] == "WAIT_TRIGGER_WINDOW"
+
+    # SMC confirmation uses only the newest active INTERNAL OB and accepts
+    # equality at the directional edge; it must not fall back to an older box.
+    original_builder = _smc_build_order_blocks
+    try:
+        _smc_build_order_blocks = lambda candles, length, kind, limit=SMC_OB_DISPLAY_COUNT: [
+            _SMCOrderBlock(11.0, 10.0, 1, 200, 250)
+        ][:limit]
+        buy_edge = aligned_15m_order_block_breakout(
+            [{"close": 11.0}] * 260, "BUY"
+        )
+        assert buy_edge and buy_edge["ob_kind"] == "internal"
+        assert buy_edge["breakout_close"] == 11.0
+        assert aligned_15m_order_block_breakout(
+            [{"close": 10.99}] * 260, "BUY"
+        ) is None
+        assert aligned_15m_order_block_breakout(
+            [{"close": 10.0}] * 260, "SELL"
+        ) is None
+        _smc_build_order_blocks = lambda candles, length, kind, limit=SMC_OB_DISPLAY_COUNT: [
+            _SMCOrderBlock(11.0, 10.0, -1, 200, 250)
+        ][:limit]
+        sell_edge = aligned_15m_order_block_breakout(
+            [{"close": 10.0}] * 260, "SELL"
+        )
+        assert sell_edge and sell_edge["ob_bias"] == -1
+        assert aligned_15m_order_block_breakout(
+            [{"close": 10.01}] * 260, "SELL"
+        ) is None
+        assert aligned_15m_order_block_breakout(
+            [{"close": 11.0}] * 260, "BUY"
+        ) is None
+    finally:
+        _smc_build_order_blocks = original_builder
 
     # The actual SMC builder remains exercised with a deterministic 260-bar fixture.
     smc_fixture = []

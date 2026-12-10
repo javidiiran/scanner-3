@@ -36,6 +36,14 @@ TF_KEYS = {"1m":"c1m","5m":"c5","15m":"c15","1h":"c1h","4h":"c4h","1d":"c1d"}
 TG = requests.Session()
 _CACHE_LOCK = threading.Lock()
 CANDLE_CACHE: dict[tuple[str, str], tuple[int, list[Any]]] = {}
+_CYCLE_LOCK = threading.Lock()
+
+
+def _serialize_cycle(function):
+    def wrapped(*args, **kwargs):
+        with _CYCLE_LOCK:
+            return function(*args, **kwargs)
+    return wrapped
 
 
 def _fetch_cached_candles(symbol: str, timeframe: str, interval_ms: int):
@@ -549,6 +557,7 @@ def _signal_reporting(item, bundle):
     item["report_impulse_macd"] = impulse
 
 
+@_serialize_cycle
 def run_cycle(manual_report=False) -> int:
     state = load_state()
     data = state[STATE_KEY]
@@ -651,6 +660,14 @@ def run_cycle(manual_report=False) -> int:
                 "changes": _market_metrics(symbol, daily, bundle["c1h"]),
             }
             signals.append(signal)
+
+    # Honor basket deletions received while the current market fetch was in flight.
+    latest_state = load_state()
+    latest_removed = set(latest_state.get(STATE_KEY, {}).get("removed_until_rebuild", []) or [])
+    if latest_removed:
+        symbols = [symbol for symbol in symbols if symbol not in latest_removed]
+        bundles = {symbol: bundle for symbol, bundle in bundles.items() if symbol not in latest_removed}
+        removed.update(latest_removed)
 
     # Deduplicate and persist every confirmed signal before attempting delivery.
     known = {(x.get("symbol"), x.get("direction"), int(x.get("signal_time_ms", 0) or 0))

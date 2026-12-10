@@ -46,7 +46,7 @@ The SMC implementation retains the LuxAlgo internal and swing Order Block constr
 
 ## Duplicate control and signal records
 
-A one-hour cooldown applies to the same underlying symbol and motor, regardless of basket membership or BUY/SELL direction. A symbol appearing in multiple baskets is evaluated by the same motor state, not independent copies of that motor.
+A one-hour cooldown applies to the same underlying symbol, motor, and direction, regardless of basket membership. BUY and SELL candidate states remain independent. A symbol appearing in multiple baskets is evaluated by the same motor state, not independent copies of that motor.
 
 Every final signal records:
 - symbol, BUY/SELL, basket provenance, and motor;

@@ -213,7 +213,7 @@ def _advance_downstream_candidate(
                                         "smc_confirmed" if filters.get("smc", True) else "smc_filter_bypassed"))
     if stage == "WAIT_5M":
         wait_started=int(current.get("five_minute_wait_started_at_ms",now_ms))
-        if filters.get("5m", True) and now_ms-wait_started >= FIVE_MINUTE_WAIT_MS:
+        if filters.get("5m", True) and now_ms-wait_started > FIVE_MINUTE_WAIT_MS:
             return CandidateResult({"stage":"IDLE"},reason="five_minute_timeout",
                                    reasons=("five_minute_timeout",))
         if (not filters.get("5m", True)) or latest_slope_matches(five_minute_line,allowed_direction):

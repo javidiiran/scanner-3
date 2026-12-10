@@ -611,8 +611,8 @@ def _signal_text(signals: list[dict[str, Any]], data: dict[str, Any], manual=Fal
     today, number = _report_number(data)
     lines = [
         f"🔷 𝗥𝗘𝗣𝗢𝗥𝗧 #{str(number).translate(str.maketrans('0123456789','𝟬𝟭𝟮𝟯𝟰𝟱𝟲𝟳𝟴𝟵'))} | Scanner 4 | سه سبد + دو موتور",
-        "موتور ۱: تغییر جهت اولیه MD یک‌ساعته | سپس تأییدهای موتور و مسیر 15m+5m+SMC+1m",
-        "موتور ۲: تغییر جهت اولیه MD نیم‌ساعته | سپس تأییدهای موتور و مسیر 15m+5m+SMC+1m",
+        "موتور ۱: تریگر تغییر شیب MD چهار‌ساعته، سپس تأیید تغییر شیب MD یک‌ساعته و مسیر 15m+5m+SMC+1m",
+        "موتور ۲: هم‌جهتی روزانه/4h/1h، سپس تریگر تغییر شیب MD سی‌دقیقه‌ای و مسیر 15m+5m+SMC+1m",
         f"تاریخ تهران: {today} | زمان: {datetime.now(TEHRAN).strftime('%H:%M:%S')}",
     ]
     if signals:
@@ -626,7 +626,7 @@ def _signal_text(signals: list[dict[str, Any]], data: dict[str, Any], manual=Fal
             basket_label = _basket_label(item.get("basket_id"))
             lines.append(f"{icon} {item['symbol']} | {direction} | {motor_label} | {basket_label} | MARKET: {market_name} | قیمت صدور: {market._format_price(item.get('signal_price'))}")
             if item.get("basket_id") == "futures_movers":
-                rank_text = f"رتبه رشد/افت: {metrics.get('movers_rank','N/A')}/10 ({metrics.get('movers_side','N/A')}) | تغییر روزانه: {_fmt(metrics.get('change1d'))}"
+                rank_text = f"رتبه رشد/افت: {metrics.get('movers_rank','N/A')}/10 ({metrics.get('movers_side','N/A')}) | تغییر شناور ۲۴ساعته: {_fmt(metrics.get('change24h'))}"
             elif item.get("basket_id") == "always_watch":
                 rank_text = "پایش دائمی BTC/طلا؛ خارج از سهمیهٔ سه سبد"
             else:

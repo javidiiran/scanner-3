@@ -26981,10 +26981,12 @@
         "adx_1d": 52.83,
         "er_1d": 0.375,
         "daily_score": 45.15,
-        "change1d": 6.62,
-        "change7d": -14.35,
+        "change1d": 6.615065769995354,
+        "change7d": -14.352213652271416,
         "daily_rank": 18,
-        "daily_rank_total": 194
+        "daily_rank_total": 194,
+        "change1h": -0.19287403044506712,
+        "daily_direction": "BUY"
       },
       "PF_ETHUSD": {
         "market_type": "FUTURES",
@@ -28608,10 +28610,12 @@
         "adx_1d": 23.83,
         "er_1d": 0.43,
         "daily_score": 33.43,
-        "change1d": 1.95,
-        "change7d": 4.72,
+        "change1d": 1.9515333476302743,
+        "change7d": 4.716539552300447,
         "daily_rank": 89,
-        "daily_rank_total": 194
+        "daily_rank_total": 194,
+        "change1h": 0.17532208792667703,
+        "daily_direction": "SELL"
       },
       "PF_SOONUSD": {
         "market_type": "FUTURES",
@@ -37141,26 +37145,294 @@
       "SPOT:VOOIUSD": {
         "stage": "IDLE",
         "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_WLFIUSD|motor1": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_WLFIUSD|motor2": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_MONUSD|motor1": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_MONUSD|motor2": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_FILUSD|motor1": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_FILUSD|motor2": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_COMPUSD|motor1": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_COMPUSD|motor2": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_XPLUSD|motor1": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_XPLUSD|motor2": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_SYNUSD|motor1": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_SYNUSD|motor2": {
+        "symbol": "PF_SYNUSD",
+        "direction": "BUY",
+        "stage": "WAIT_15M_5M_OB",
+        "created_at_ms": 1796912409556,
+        "one_hour_turn_bar_time_ms": 1796911200000,
+        "last_4h_trigger_bar_time_ms": 1796909400000,
+        "last_30m_trigger_bar_time_ms": 1796909400000,
+        "motor": 2
+      },
+      "futures_adxer|PF_EIGENUSD|motor1": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_EIGENUSD|motor2": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_CRVUSD|motor1": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_CRVUSD|motor2": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_VIRTUALUSD|motor1": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_VIRTUALUSD|motor2": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_JTOUSD|motor1": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_JTOUSD|motor2": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_BATUSD|motor1": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_BATUSD|motor2": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_PENGUUSD|motor1": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_PENGUUSD|motor2": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_CHZUSD|motor1": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_CHZUSD|motor2": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_ETCUSD|motor1": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_ETCUSD|motor2": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_ENSUSD|motor1": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_ENSUSD|motor2": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_APEUSD|motor1": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_APEUSD|motor2": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|FF_XBTUSD_261225|motor1": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|FF_XBTUSD_261225|motor2": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_FLOWUSD|motor1": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_FLOWUSD|motor2": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_FARTCOINUSD|motor1": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "futures_adxer|PF_FARTCOINUSD|motor2": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:PNTUSD|motor1": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:PNTUSD|motor2": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:CORNUSD|motor1": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:CORNUSD|motor2": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:USDSUSD|motor1": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:USDSUSD|motor2": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:YOMUSD|motor1": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:YOMUSD|motor2": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:VFYUSD|motor1": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:VFYUSD|motor2": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:ALEOUSDT|motor1": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:ALEOUSDT|motor2": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:SCORUSD|motor1": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:SCORUSD|motor2": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:BIGTIMEUSD|motor1": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:BIGTIMEUSD|motor2": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:BLURUSD|motor1": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "spot_adxer|SPOT:BLURUSD|motor2": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "always_watch|PF_XBTUSD|motor1": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "always_watch|PF_XBTUSD|motor2": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
+      },
+      "always_watch|PF_XAUTUSD|motor1": {
+        "stage": "IDLE",
+        "last_4h_trigger_bar_time_ms": -1
+      },
+      "always_watch|PF_XAUTUSD|motor2": {
+        "stage": "IDLE",
+        "last_30m_trigger_bar_time_ms": -1
       }
     },
     "daily_signal_history": [],
     "daily_signal_history_date_tehran": "2026-12-10",
     "last_cycle_filter_rejections": {
-      "symbols_scanned": 40,
-      "futures_symbols_scanned": 20,
+      "symbols_scanned": 42,
+      "futures_symbols_scanned": 22,
       "spot_symbols_scanned": 20,
       "data_errors": 7,
       "daily_direction_missing": 5,
-      "candidates_waiting": 0,
+      "candidates_waiting": 1,
       "signals_emitted": 0,
-      "no_trigger": 28,
-      "no_daily_majority": 5,
+      "motor1:no_trigger": 30,
+      "motor2:motor2_waiting_30m_trigger": 29,
+      "motor2:waiting_15m_5m_smc": 1,
       "data_unavailable": 7
     },
-    "last_cycle_filter_rejections_at_ms": 1796912159447,
+    "last_cycle_filter_rejections_at_ms": 1796912709555,
     "report_date_tehran": "2026-12-10",
     "report_counter_tehran": 1,
     "initial_status_report_sent": true,
-    "daily_metrics_date_utc": "2026-12-10"
+    "daily_metrics_date_utc": "2026-12-10",
+    "movers_basket": [],
+    "always_watch_status": {
+      "PF_XBTUSD": {
+        "price": 48331.0,
+        "direction": "BUY",
+        "change1d": 6.615,
+        "change7d": -14.352,
+        "change1h": -0.193,
+        "updated_at_ms": 1796912709555
+      },
+      "PF_XAUTUSD": {
+        "price": 3760.3,
+        "direction": "SELL",
+        "change1d": 1.952,
+        "change7d": 4.717,
+        "change1h": 0.175,
+        "updated_at_ms": 1796912709555
+      }
+    },
+    "last_always_watch_status_report_hour_utc": "2026-12-10T14:00Z",
+    "removed_memberships_until_rebuild": []
   }
 }

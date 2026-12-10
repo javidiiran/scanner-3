@@ -339,16 +339,23 @@ def entry_family_replay(data_dir, coverage, events):
                       "events_with_24h_outcome":0,"event_time_min":None,"event_time_max":None}
                   for tf in ("1h","4h")} for venue in ("futures","spot")}
     now_ms=max(int(r["last"]) for r in coverage.values() if r.get("last"))
+    btc_daily_cache={venue:load_candles(data_dir,coverage.get(("BTC",venue,"1d"))) for venue in ("futures","spot")}
+    btc_daily_close_cache={venue:[x.time+TF_MS["1d"] for x in rows] for venue,rows in btc_daily_cache.items()}
+    btc_context_cache={venue:{} for venue in ("futures","spot")}
     for asset in sorted({k[0] for k in coverage}):
       for venue in ("futures","spot"):
         c1m=load_candles(data_dir,coverage.get((asset,venue,"1m")))
         c5=load_candles(data_dir,coverage.get((asset,venue,"5m")))
         c15=load_candles(data_dir,coverage.get((asset,venue,"15m")))
+        daily_asset=load_candles(data_dir,coverage.get((asset,venue,"1d")))
         if len(c5)<400 or len(c15)<200: continue
         debug[venue]["1h"]["assets_with_lower_tf"]+=1
         debug[venue]["4h"]["assets_with_lower_tf"]+=1
         c5_times=[x.time for x in c5]
+        c5_close_times=[x.time+TF_MS["5m"] for x in c5]
         c15_close_times=[x.time+TF_MS["15m"] for x in c15]
+        daily_asset_close_times=[x.time+TF_MS["1d"] for x in daily_asset]
+        daily_asset_context_cache={}
         hist5=s.sqzmom_histogram(c5); colors5=s.histogram_colors(hist5)
         hist15=s.sqzmom_histogram(c15); colors15=s.histogram_colors(hist15)
         md15,sg15=s.impulse_macd_series(c15)
@@ -356,6 +363,19 @@ def entry_family_replay(data_dir, coverage, events):
         smc_tracker=bt.SMCReplay()
         smc_snapshots=[smc_tracker.add(x) for x in c15]
         atr5=s.atr_values(c5,14)
+        def context_flags(asof_ms):
+            ai=bisect.bisect_right(daily_asset_close_times,int(asof_ms))-1
+            if ai>=0 and ai not in daily_asset_context_cache:
+                daily_asset_context_cache[ai]=daily_context(daily_asset,int(asof_ms))
+            asset_ctx=daily_asset_context_cache.get(ai,{})
+            bi=bisect.bisect_right(btc_daily_close_cache[venue],int(asof_ms))-1
+            if bi>=0 and bi not in btc_context_cache[venue]:
+                btc_context_cache[venue][bi]=daily_context(btc_daily_cache[venue],int(asof_ms))
+            btc_ctx=btc_context_cache[venue].get(bi,{})
+            asset_aligned=asset_ctx.get("daily_direction")==direction
+            btc_aligned=btc_ctx.get("daily_direction")==direction
+            return {"daily_aligned":bool(asset_aligned),"btc_daily_aligned":bool(btc_aligned),
+                    "daily_and_btc_aligned":bool(asset_aligned and btc_aligned)}
         asset_events=[r for r in events if r["asset"]==asset and r["venue"]==venue and r["timeframe"] in ("1h","4h")]
         for event in asset_events:
             cross_ms=int(event["event_time_ms"]); direction=event["direction"]; tf=event["timeframe"]
@@ -384,10 +404,7 @@ def entry_family_replay(data_dir, coverage, events):
                         smc=smc_confluence_metrics(smc_snapshots,c15,c15_close_times,atr15,cross_ms,direction,result["entry_price"],cross15_index)
                         records.append({"asset":asset,"venue":venue,"timeframe":tf,"direction":direction,
                             "method":"immediate_5m","signal_time_ms":cross_ms,"entry_delay_minutes":0.0,
-                            "daily_aligned":event["daily_direction"]==direction,
-                            "btc_daily_aligned":event["btc_daily_direction"]==direction,
-                            "daily_and_btc_aligned":event["daily_direction"]==direction and event["btc_daily_direction"]==direction,
-                            **activity,**smc,**result})
+                            **context_flags(cross_ms),**activity,**smc,**result})
             first_sqz=None; first_sqz_color=None; first_sqz_impulse=None
             pullback_seen=False; pullback_index=None; first_pullback_sqz=None
             # Find a fresh aligned OB break formed after the higher-timeframe cross,
@@ -429,6 +446,24 @@ def entry_family_replay(data_dir, coverage, events):
                         if impulse_j!=direction: continue
                     return jj
                 return None
+            def pre_cross_candidates(pre_start_ms,pre_end_ms,require_impulse=False,require_color=False):
+                j0=bisect.bisect_left(c5_close_times,int(pre_start_ms))
+                j1=bisect.bisect_left(c5_close_times,int(pre_end_ms))
+                found=[]
+                for jj in range(max(2,j0),min(j1,len(c5)-MAX_HOLD_BARS-1)):
+                    if any(x is None for x in colors5[jj-2:jj+1]): continue
+                    if s.sqzmom_direction_from_colors(colors5[jj-2:jj+1])!=direction: continue
+                    asof_j=c5_close_times[jj]
+                    kk=bisect.bisect_right(c15_close_times,asof_j)-1
+                    if kk<0: continue
+                    if require_impulse:
+                        if md15[kk] is None or sg15[kk] is None: continue
+                        if s.impulse_direction_from_values(md15[:kk+1],sg15[:kk+1],c15[kk].close)!=direction: continue
+                    if require_color:
+                        if colors15[kk] is None or not s._sqzmom_15m_confirms(colors15[kk],direction): continue
+                    found.append(jj)
+                return found
+
             for j in range(max(2,start-1),end):
                 if j+1>=len(c5) or atr5[j] is None: continue
                 asof=c5[j].time+TF_MS["5m"]
@@ -452,8 +487,18 @@ def entry_family_replay(data_dir, coverage, events):
                 if impulse_dir==direction and first_sqz_impulse is None: first_sqz_impulse=j
                 if pullback_seen and pullback_index is not None and j-pullback_index<=12 and first_pullback_sqz is None:
                     first_pullback_sqz=j
+            pre_window_bars=12 if tf=="1h" else 48
+            pre_candidates=pre_cross_candidates(cross_ms-pre_window_bars*TF_MS["5m"],cross_ms,False,False)
+            pre_impulse=pre_cross_candidates(cross_ms-pre_window_bars*TF_MS["5m"],cross_ms,True,False)
+            pre_color=pre_cross_candidates(cross_ms-pre_window_bars*TF_MS["5m"],cross_ms,False,True)
             methods={"sqzmom5":first_sqz,"sqzmom5_15m_color":first_sqz_color,
-                     "sqzmom5_15m_impulse":first_sqz_impulse,"pullback_sqzmom5":first_pullback_sqz}
+                     "sqzmom5_15m_impulse":first_sqz_impulse,"pullback_sqzmom5":first_pullback_sqz,
+                     "pre_cross_first_sqzmom5":pre_candidates[0] if pre_candidates else None,
+                     "pre_cross_last_sqzmom5":pre_candidates[-1] if pre_candidates else None,
+                     "pre_cross_first_sqzmom5_15m_impulse":pre_impulse[0] if pre_impulse else None,
+                     "pre_cross_last_sqzmom5_15m_impulse":pre_impulse[-1] if pre_impulse else None,
+                     "pre_cross_first_sqzmom5_15m_color":pre_color[0] if pre_color else None,
+                     "pre_cross_last_sqzmom5_15m_color":pre_color[-1] if pre_color else None}
             if smc_fresh_ms is not None:
                 methods["smc_fresh_break_sqzmom5"]=first_sqzmom_after(smc_fresh_ms,cross_ms+window_bars*TF_MS["5m"],False)
                 methods["smc_fresh_break_sqzmom5_15m_impulse"]=first_sqzmom_after(smc_fresh_ms,cross_ms+window_bars*TF_MS["5m"],True)
@@ -471,10 +516,7 @@ def entry_family_replay(data_dir, coverage, events):
                     records.append({"asset":asset,"venue":venue,"timeframe":tf,"direction":direction,
                         "method":method,"signal_time_ms":signal_ms,
                         "entry_delay_minutes":round((signal_ms-cross_ms)/60000,2),
-                        "daily_aligned":event["daily_direction"]==direction,
-                        "btc_daily_aligned":event["btc_daily_direction"]==direction,
-                        "daily_and_btc_aligned":event["daily_direction"]==direction and event["btc_daily_direction"]==direction,
-                        **activity,**smc,**result})
+                        **context_flags(signal_ms),**activity,**smc,**result})
     return records,debug
 
 def summarize_basic(rows):
@@ -510,7 +552,9 @@ def summarize_entries(records):
             out[tf][venue]={}
             for method in ("immediate_5m","sqzmom5","sqzmom5_15m_color","sqzmom5_15m_impulse","pullback_sqzmom5",
                            "smc_fresh_break_sqzmom5","smc_fresh_break_sqzmom5_15m_impulse",
-                           "smc_retest_sqzmom5","smc_retest_sqzmom5_15m_impulse"):
+                           "smc_retest_sqzmom5","smc_retest_sqzmom5_15m_impulse","pre_cross_first_sqzmom5","pre_cross_last_sqzmom5",
+                           "pre_cross_first_sqzmom5_15m_impulse","pre_cross_last_sqzmom5_15m_impulse",
+                           "pre_cross_first_sqzmom5_15m_color","pre_cross_last_sqzmom5_15m_color"):
                 out[tf][venue][method]={}
                 for stop_atr in (1.0,1.5,2.0):
                     rows=[r for r in records if r["timeframe"]==tf and r["venue"]==venue

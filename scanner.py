@@ -2193,7 +2193,7 @@ def _btc_ratings_consensus(ratings: dict[str, str]) -> str | None:
     return None
 
 
-def fetch_symbol_bundle(symbol: str) -> tuple[str, dict[str, Any]]:
+def fetch_symbol_bundle(symbol: str, daily_context: dict[str, Any] | None = None) -> tuple[str, dict[str, Any]]:
     """Fetch closed candles once per symbol for all independent 7.97 stages."""
     try:
         c5 = fetch_candles(symbol, "5m", SQZ_INTERVAL_MS)
@@ -2201,7 +2201,6 @@ def fetch_symbol_bundle(symbol: str) -> tuple[str, dict[str, Any]]:
         c30 = fetch_candles(symbol, "30m", 30 * 60 * 1000)
         c1h = fetch_candles(symbol, "1h", INTERVAL_1H_MS)
         c4h = fetch_candles(symbol, "4h", 4 * 60 * 60 * 1000)
-        c1d = fetch_candles(symbol, "1d", DAILY_INTERVAL_MS)
         if min(len(c5), len(c15), len(c30), len(c1h)) < 60:
             return symbol, {"reason": "insufficient_history"}
         for candles, interval, tf in ((c5,SQZ_INTERVAL_MS,"5m"),(c15,INTERVAL_15M_MS,"15m"),
@@ -2214,10 +2213,14 @@ def fetch_symbol_bundle(symbol: str) -> tuple[str, dict[str, Any]]:
         impulse1h = impulse_macd_direction(c1h)
         from scanner3_engine import _higher_timeframe_context
         context_4h = c4h if c4h and not candle_is_stale(c4h[-1], 4 * 60 * 60 * 1000) else []
-        context_1d = c1d if c1d and not candle_is_stale(c1d[-1], DAILY_INTERVAL_MS) else []
-        higher_context = _higher_timeframe_context(context_4h, context_1d)
+        higher_context = _higher_timeframe_context(context_4h, [])
+        if isinstance(daily_context, dict):
+            higher_context["1d_direction"] = daily_context.get("daily_direction")
+            higher_context["1d_adx"] = daily_context.get("adx_1d")
+            higher_context["1d_er"] = daily_context.get("er_1d")
+            higher_context["1d_bars"] = daily_context.get("daily_bars")
         return symbol, {"reason":"ok", "c5":c5, "c15":c15, "c30":c30, "c1h":c1h,
-                        "c4h":context_4h, "c1d":context_1d, "higher_context":higher_context,
+                        "c4h":context_4h, "higher_context":higher_context,
                         "rsi_1h":rsi1h, "sqz5":detect_sqzmom_signal(c5),
                         "sqz15_color": colors15[-1] if colors15 else None,
                         "macd_1h_direction": impulse1h,

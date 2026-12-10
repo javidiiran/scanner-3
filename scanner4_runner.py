@@ -1391,6 +1391,7 @@ def handle_remove(basket_id: str, symbol: str) -> tuple[bool, str | None]:
 
 
 def _self_test():
+    global _fetch_cached_candles
     assert _asset_key("PF_XBTUSD") == "BTC"
     assert _asset_key("SPOT:XBTUSD", "XBT/USD") == "BTC"
     assert _asset_key("FF_XBTUSD_261225") == "BTC"

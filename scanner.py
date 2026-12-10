@@ -2563,9 +2563,11 @@ def _self_test() -> None:
     assert "Technical Ratings (5m→1d)" in report_text and "1d: ⚪" in report_text
     assert "Impulse MACD (5m→1d)" in report_text and "4h: 🔴" in report_text
     assert "وضعیت حرکتی همین ارز (1H): جهت روند صعودی | مرحله: ابتدای روند" in report_text
-    assert "PF_TESTUSD | FUTURES | BUY" in report_text
-    assert "رتبه ADX+ER روزانه در FUTURES: 7 از 200" in report_text
-    assert "ADX 1d: 24.50 | ER 1d: 0.42" in report_text
+    assert "🔵 PF_TESTUSD 🟢 | MARKET: FUTURES" in report_text
+    assert "1h: N/A | 24h: N/A | 7d: N/A" in report_text
+    assert "رتبه ADX/ER روزانه در بازار FUTURES: 7/200" in report_text
+    assert "ADX: 24.50 | ER: 0.42" in report_text
+    assert "موتور: نامشخص" in report_text
     assert "بازار روند صعودی / ابتدای روند" in report_text
     assert "تقاطع نزولی نزدیک سقف" in report_text
     manual_style_text = build_report(1, "PF_XBTUSD", {"reason":"unavailable"}, [report_signal_test], None,

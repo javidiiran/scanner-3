@@ -574,6 +574,19 @@ def main():
     events=discover_cross_events(data_dir,coverage)
     cross_rules=evaluate_cross_rules(events)
     oos=oos_cross_rules(events)
+    cross_rules_by_venue={}
+    cross_oos_by_venue={}
+    venue_event_summary={}
+    for venue in ("spot","futures"):
+        venue_events=[r for r in events if r["venue"]==venue]
+        cross_rules_by_venue[venue]=evaluate_cross_rules(venue_events)
+        cross_oos_by_venue[venue]=oos_cross_rules(venue_events)
+        venue_event_summary[venue]={
+            tf:{"events":sum(r["timeframe"]==tf for r in venue_events),
+                "matured":sum(r["timeframe"]==tf and bool(r.get("event_matured")) for r in venue_events),
+                "assets":len({r["asset"] for r in venue_events if r["timeframe"]==tf})}
+            for tf in ("1h","4h")
+        }
     entries,entry_debug=entry_family_replay(data_dir,coverage,events)
     maturity_debug={}
     for tf in ("1h","4h"):
@@ -598,16 +611,19 @@ def main():
         "matured_cross_event_count":sum(bool(r.get("event_matured")) for r in events),
         "maturity_debug":maturity_debug,
         "cross_rules":cross_rules,"cross_oos":oos,
+        "cross_rules_by_venue":cross_rules_by_venue,
+        "cross_oos_by_venue":cross_oos_by_venue,
+        "venue_event_summary":venue_event_summary,
         "entry_family_summary":summarize_entries(entries),
         "entry_replay_debug":entry_debug,
         "entry_asset_time_holdout":entry_asset_time_holdout(entries),
         "entry_records":entries,
         "limitations":[
             "Exact Scanner LazyBear Impulse MACD and SQZMOM implementations are used.",
-            "Entry-family timing replay is Futures-only because Spot 5m/15m candles are absent.",
+            "Spot 5m/15m entry candles are only the latest REST supplement (about 2.5/7.5 days); Spot entry statistics have much shorter history than Futures.",
             "1m confirmation is not included in these entry-family variants; the separate exact-engine replay measures the current 1m-gated engine.",
             "The 4h start path is experimental and not part of the production engine.",
-            "SMC OB retest variants are not included in this pass; the exact production engine and SMC-only breakout control are measured separately.",
+            "SMC fresh-break and retest entry variants are exploratory and use the causal research SMC tracker; they are not production gates.",
         "Entry holdout diagnostics are internal robustness checks because the candidate method was selected after inspecting the initial sample; they are not an untouched final test.",
             "No historical order-book, funding, open-interest, or liquidation series is available.",
         ],

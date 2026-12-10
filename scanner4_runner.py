@@ -171,18 +171,33 @@ def save_state(state: dict[str, Any]) -> None:
                             current[basket_key] = old[basket_key]
                 removed_memberships = old_memberships | local_memberships
                 current["removed_memberships_until_rebuild"] = sorted(removed_memberships)
+                basket_id_to_key = {
+                    "futures_adxer": "futures_basket",
+                    "spot_adxer": "spot_basket",
+                    "futures_movers": "movers_basket",
+                    "futures_volume_growth": "volume_growth_basket",
+                }
                 for membership in removed_memberships:
                     try:
-                        symbol = membership.split("|", 1)[1]
-                    except (AttributeError, IndexError):
+                        removed_basket_id, symbol = membership.split("|", 1)
+                    except (AttributeError, ValueError):
                         continue
-                    still_active = any(symbol in current.get(key, [])
-                                        for key in ("futures_basket", "spot_basket", "movers_basket", "volume_growth_basket"))
-                    prefix = symbol + "|" + membership.split("|", 1)[0] + "|"
-                    for key in list(current.setdefault("candidates", {})):
-                        if key.startswith(prefix):
-                            current["candidates"].pop(key, None)
-                    if not still_active:
+                    active_baskets = [
+                        basket_id for basket_id, basket_key in basket_id_to_key.items()
+                        if symbol in current.get(basket_key, [])
+                        and f"{basket_id}|{symbol}" not in removed_memberships
+                    ]
+                    if active_baskets:
+                        # Candidate state is global per symbol+motor+direction.
+                        # If its original basket membership was removed, keep the
+                        # candidate but attribute its eventual signal to a live basket.
+                        replacement_basket = active_baskets[0]
+                        for candidate_key, candidate in current.setdefault("candidates", {}).items():
+                            if (candidate_key.startswith(symbol + "|")
+                                    and isinstance(candidate, dict)
+                                    and candidate.get("basket_id") == removed_basket_id):
+                                candidate["basket_id"] = replacement_basket
+                    else:
                         prefix = symbol + "|"
                         for key in list(current.setdefault("candidates", {})):
                             if key.startswith(prefix):
@@ -190,10 +205,6 @@ def save_state(state: dict[str, Any]) -> None:
                         for key in list(current.setdefault("signal_cooldowns_until_ms", {})):
                             if key.startswith(prefix):
                                 current["signal_cooldowns_until_ms"].pop(key, None)
-                # A delete callback may have replaced a basket member while a scan was running.
-                for basket_key in ("futures_basket", "spot_basket", "movers_basket", "volume_growth_basket"):
-                    if basket_key in old:
-                        current[basket_key] = old[basket_key]
             fd, temp_name = tempfile.mkstemp(prefix="scanner4-state-", suffix=".tmp", dir=str(STATE_PATH.parent))
             os.close(fd)
             temp = Path(temp_name)

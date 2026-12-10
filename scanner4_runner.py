@@ -124,6 +124,15 @@ def save_state(state: dict[str, Any]) -> None:
                 current["daily_reset_generation"] = old_generation
                 current["daily_signal_history"] = []
                 current["daily_signal_history_date_tehran"] = datetime.now(TEHRAN).date().isoformat()
+            # Preserve a Telegram basket-removal click that races an active scan.
+            # A new hourly basket generation intentionally clears the old removals.
+            old_hour = old.get("basket_rebuild_hour_utc")
+            current_hour = current.get("basket_rebuild_hour_utc")
+            if old_hour == current_hour:
+                removed = set(old.get("removed_until_rebuild", []) or []) | set(current.get("removed_until_rebuild", []) or [])
+                current["removed_until_rebuild"] = sorted(removed)
+                for symbol in removed:
+                    current.setdefault("candidates", {}).pop(symbol, None)
             fd, temp_name = tempfile.mkstemp(prefix="scanner4-state-", suffix=".tmp", dir=str(STATE_PATH.parent))
             os.close(fd)
             temp = Path(temp_name)
@@ -565,6 +574,22 @@ def run_cycle(manual_report=False) -> int:
         data["removed_until_rebuild"] = []
 
     if manual_report:
+        active = [x for x in data.get("futures_basket", []) + data.get("spot_basket", [])
+                  if x not in set(data.get("removed_until_rebuild", []))]
+        def display_one(symbol):
+            try:
+                daily = _fetch_cached_candles(symbol, "1d", TIMEFRAMES["1d"])
+                hourly = _fetch_cached_candles(symbol, "1h", TIMEFRAMES["1h"])
+                return symbol, daily, hourly
+            except Exception:
+                return symbol, [], []
+        with ThreadPoolExecutor(max_workers=WORKERS) as pool:
+            jobs = [pool.submit(display_one, symbol) for symbol in active]
+            for future in as_completed(jobs):
+                symbol, daily, hourly = future.result()
+                metrics = data.setdefault("basket_metrics", {}).setdefault(symbol, {})
+                metrics.update(_market_metrics(symbol, daily, hourly))
+                metrics["daily_direction"] = engine.daily_allowed_direction(_closed_dicts(daily))
         send_report([], state, manual=True)
         save_state(state)
         return 0

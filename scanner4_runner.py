@@ -287,13 +287,12 @@ def _unique_market_movers(metrics: dict[str, dict[str, Any]], positive: bool) ->
             change = float(item.get("change24h"))
         except (TypeError, ValueError, OverflowError):
             continue
-        if not math.isfinite(change) or (change <= 0 if positive else change >= 0):
+        if not math.isfinite(change) or change == 0:
             continue
         asset = str(item.get("asset_key") or _asset_key(symbol)).upper()
         candidate = {**item, "asset_key": asset, "symbol": symbol, "change24h": change}
         previous = grouped.get(asset)
-        if previous is None or (change > previous["change24h"] if positive else change < previous["change24h"]):
-            if previous is None or abs(change) > abs(float(previous["change24h"])):
+        if previous is None or abs(change) > abs(float(previous["change24h"])):
             grouped[asset] = candidate
     return [item for item in grouped.values()
             if (float(item["change24h"]) > 0 if positive else float(item["change24h"]) < 0)]
@@ -1142,7 +1141,7 @@ def _self_test():
                         "removed_memberships_until_rebuild": []}
     assert _replacement_symbol(replacement_data, "futures_adxer", futures[0]) == "PF_F20USD"
     assert _replacement_symbol(replacement_data, "spot_adxer", spot[0]) == "SPOT:S20USD"
-    assert _replacement_symbol(replacement_data, "futures_movers", movers[0]) == "PF_F10USD"
+    assert _replacement_symbol(replacement_data, "futures_movers", movers[0]) == "PF_F9USD"
     assert _fmt(1.25) == "+1.25%"
     assert _motor_label("motor1").startswith("موتور ۱ | تریگر تغییر شیب MD چهار‌ساعته")
     assert _motor_label("motor2").startswith("موتور ۲ | هم‌جهتی روزانه")

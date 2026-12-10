@@ -242,12 +242,16 @@ def advance_candidate(
     if current.get("direction") not in (None, allowed_direction):
         current = {"stage": "IDLE", "last_1h_trigger_bar_time_ms": consumed}
     if current.get("stage") in ("WAIT_15M_5M_OB", "WAIT_1M_TURN") and current.get("motor") == 1:
-        return _advance_downstream_candidate(
+        result = _advance_downstream_candidate(
             current, symbol=symbol, allowed_direction=allowed_direction, now_ms=now_ms,
             fifteen_minute_line=fifteen_minute_line, five_minute_line=five_minute_line,
             one_minute_line=one_minute_line, one_minute_candles=one_minute_candles,
             fifteen_minute_candles=fifteen_minute_candles, motor=1,
         )
+        if result.state is not None:
+            result.state["motor"] = 1
+            result.state["last_1h_trigger_bar_time_ms"] = consumed
+        return result
     # Discard all legacy Motor 1 states created by the removed 4h-trigger design.
     if current.get("stage") in ("WAIT_1H_TURN", "WAIT_15M_5M_OB", "WAIT_1M_TURN"):
         current = {"stage": "IDLE", "last_1h_trigger_bar_time_ms": consumed}
@@ -297,6 +301,7 @@ def advance_candidate_second_motor(
         )
         if result.state is not None:
             result.state["motor"] = 2
+            result.state["last_30m_trigger_bar_time_ms"] = consumed
         return result
     aligned_4h = latest_slope_matches(four_hour_line, allowed_direction)
     aligned_1h = latest_slope_matches(one_hour_line, allowed_direction)
@@ -346,6 +351,7 @@ def advance_candidate_third_motor(
         )
         if result.state is not None:
             result.state["motor"] = 3
+            result.state["last_15m_trigger_bar_time_ms"] = consumed
         return result
     aligned_4h = latest_slope_matches(four_hour_line, allowed_direction)
     aligned_1h = latest_slope_matches(one_hour_line, allowed_direction)
@@ -700,7 +706,8 @@ def _self_test() -> None:
         }, "smc_confirmed")
         gate = advance_candidate(
             {"symbol":"TEST","direction":"BUY","stage":"WAIT_15M_5M_OB",
-             "created_at_ms":1,"motor":1,"downstream_after_ms":150_000},
+             "created_at_ms":1,"motor":1,"last_1h_trigger_bar_time_ms":900,
+             "downstream_after_ms":150_000},
             symbol="TEST", allowed_direction="BUY", now_ms=200_000,
             four_hour_line=[0,-1,-0.5], one_hour_line=[0,-1,0.5],
             fifteen_minute_line=[0,1], five_minute_line=[0,1],
@@ -720,6 +727,15 @@ def _self_test() -> None:
             four_hour_bar_time_ms=900,
         )
         assert completed.emitted and completed.reason == "one_minute_slope_turn"
+        assert completed.state and completed.state["last_1h_trigger_bar_time_ms"] == 900
+        no_repeat = advance_candidate(
+            completed.state, symbol="TEST", allowed_direction="BUY", now_ms=500_000,
+            four_hour_line=[0, 1, 2], one_hour_line=[0, -1, 0.5],
+            fifteen_minute_line=[0, 1], five_minute_line=[0, 1],
+            one_minute_line=[0, -1], one_hour_bar_time_ms=900,
+        )
+        assert no_repeat.state and no_repeat.state.get("stage") == "IDLE"
+        assert "waiting_1h_trigger" in no_repeat.reasons
     finally:
         aligned_15m_order_block_breakout_diagnostic = original_diagnostic
 

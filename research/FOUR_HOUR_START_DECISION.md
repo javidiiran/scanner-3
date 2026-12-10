@@ -132,6 +132,36 @@ This is the strongest current entry candidate, but it is still **inconclusive**:
 The separate structural-start catalogue has now been added as research code. It compares 4h/1h range breakouts, sweep/reclaims, compression releases and Impulse transitions, with next-bar outcomes. It has not yet been executed or validated.
 
 
+
+## Independent structural-start results — first 4h catalogue
+
+The first independent structural study completed successfully (run 48512266401, artifact 16387041834). It tested prior-20-bar range sweeps/reclaims, range breaks, compression releases and Impulse transitions on closed 4h and 1h candles, with next-bar 4h/1h open entries, 1.5 ATR stop, 1.5R target, conservative same-bar resolution and 5/10/20 bps cost sensitivity.
+
+The broad result is important:
+- **1h candidates were negative** across the tested structural and momentum families on both venues.
+- 4h range-break and Impulse-transition families were also mostly negative.
+- The strongest unfiltered 4h family was a **SELL-side sweep/reclaim**: the 4h candle sweeps above the prior 20-bar high and closes back below that level, with close-location value in the lower 35% of the candle. It was +0.108R net10 / +0.068R net20 on Futures (484 family-deduplicated events) and +0.045R net10 / -0.050R net20 on Spot (589 events).
+- The BUY-side mirror of this sweep/reclaim family was negative on both venues.
+
+A candidate context combination then stood out on both venues:
+1. 4h SELL sweep/reclaim of the prior 20-bar high, closing back below it;
+2. daily direction also SELL (daily close below its EMA20);
+3. previous 4h ATR percentile rank over the trailing 60 observations at or below 25%;
+4. 4h ADX not rising over the prior three bars;
+5. 4h volume ratio below 4.0 versus the preceding 20-bar median.
+
+With next-4h-open entry, 1.5 ATR stop, 1.5R target:
+- Futures: 71 trades across 41 assets, 63.4% wins, +0.587R net10 and +0.542R net20.
+- Spot: 69 trades across 47 assets, 69.6% wins, +0.698R net10 and +0.657R net20.
+- The time-split diagnostic and asset-cluster bootstrap intervals were positive on both venues. Futures asset-bootstrap 95% net10 interval was approximately +0.343R to +0.824R; Spot was +0.438R to +0.953R. Every one of five asset folds was positive for this selected combination.
+
+This is the strongest candidate found so far and the first structural result that replicated directionally across Spot and Futures. It suggests that early bearish starts may be better identified by **a failed 4h upside liquidity sweep in a compressed, daily-bearish regime** than by a simple breakout or a high-ADX / MACD-cross rule. It also suggests that ADX rising and very large volume spikes should not be mandatory early-start gates.
+
+However, these thresholds were selected after inspecting this same 100-asset sample. The time split, asset folds and bootstrap are therefore diagnostics, not an untouched final test. Do not promote the candidate yet. The BUY-side mirror is not accepted; a separate BUY model must be discovered rather than forcing symmetry.
+
+Important count caveat: the structural report's 69,721 "deduplicated" total is a sum of per-family de-duplication, not the number of unique market episodes across different families. Per-family metrics are valid for their own comparison, but cross-family counts must not be interpreted as independent events. The reporting code will be corrected to publish unique directional episodes separately.
+
+
 ## Next mandatory data acquisition
 
 Before the next 4h entry comparison, extend lower-timeframe coverage so 4h start events and execution bars overlap across the same historical window:

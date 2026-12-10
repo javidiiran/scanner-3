@@ -103,6 +103,7 @@ def load_state() -> dict[str, Any]:
         raise RuntimeError(f"Cannot read {STATE_PATH}: {exc}") from exc
     if not isinstance(state, dict):
         raise RuntimeError("state.json must contain a JSON object")
+    state["schema_version"] = 5
     data = state.setdefault(STATE_KEY, {})
     defaults = _default_state()[STATE_KEY]
     for key, value in defaults.items():
@@ -119,6 +120,8 @@ def load_state() -> dict[str, Any]:
         data["candidates"] = {}
         data["signal_cooldowns_until_ms"] = {}
         data["scanner4_version"] = 2
+        data["initial_status_report_sent"] = False
+        data["last_always_watch_status_report_hour_utc"] = None
     return state
 
 

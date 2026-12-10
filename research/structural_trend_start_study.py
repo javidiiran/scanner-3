@@ -226,11 +226,12 @@ def candidates_for_series(candles, features, timeframe, asset, venue, daily, hou
     return rows
 
 
-def dedupe(rows, interval_ms):
+def dedupe(rows):
     kept, last = [], {}
     for row in sorted(rows, key=lambda x: (x["asset"],x["venue"],x["timeframe"],x["family"],x["direction"],x["signal_time_ms"])):
         key=(row["asset"],row["venue"],row["timeframe"],row["family"],row["direction"])
-        if row["signal_time_ms"] - last.get(key, -10**30) < interval_ms:
+        cooldown = 42 * TF_MS[row["timeframe"]]
+        if row["signal_time_ms"] - last.get(key, -10**30) < cooldown:
             continue
         kept.append(row)
         last[key]=row["signal_time_ms"]
@@ -240,9 +241,12 @@ def dedupe(rows, interval_ms):
 def summarize(rows):
     if not rows:
         return {"signals":0}
-    out={"signals":len(rows),"wins":sum(x["outcome"]=="WIN" for x in rows),
-         "losses":sum(x["outcome"]!="WIN" for x in rows),
-         "win_rate":sum(x["outcome"]=="WIN" for x in rows)/len(rows)}
+    wins=sum(x["outcome"]=="WIN" for x in rows)
+    losses=sum(x["outcome"].startswith("LOSS") for x in rows)
+    timeouts=sum(x["outcome"]=="TIMEOUT" for x in rows)
+    resolved=wins+losses
+    out={"signals":len(rows),"resolved":resolved,"wins":wins,"losses":losses,"timeouts":timeouts,
+         "win_rate":wins/resolved if resolved else None}
     for key in ("realized_r","mfe_r","mae_r","net_r_5bps","net_r_10bps","net_r_20bps"):
         vals=[float(x[key]) for x in rows if x.get(key) is not None]
         out["avg_"+key]=sum(vals)/len(vals) if vals else None
@@ -274,7 +278,7 @@ def main():
                     continue
                 features=build_features(candles)
                 rows.extend(candidates_for_series(candles,features,tf,asset,venue,daily,hourly))
-    clustered=dedupe(rows, 42*TF_MS["4h"])
+    clustered=dedupe(rows)
     report={}
     for tf in ("4h","1h"):
         report[tf]={}

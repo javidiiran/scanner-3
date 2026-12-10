@@ -2532,6 +2532,19 @@ def _self_test() -> None:
     # Scanner 3 weighted entry formula must not require 260 bars merely
     # because the optional Technical Rating has a longer native warm-up.
     import scanner3_engine as scanner3
+    rank_sample = {
+        "SPOT:A":{"market_type":"SPOT","daily_score":80.0},
+        "SPOT:B":{"market_type":"SPOT","daily_score":60.0},
+        "PF_A":{"market_type":"FUTURES","daily_score":90.0},
+        "PF_B":{"market_type":"FUTURES","daily_score":70.0},
+    }
+    scanner3._rank_market_daily_metrics(rank_sample)
+    assert rank_sample["SPOT:A"]["daily_rank"] == 1
+    assert rank_sample["SPOT:A"]["daily_rank_total"] == 2
+    assert rank_sample["PF_A"]["daily_rank"] == 1
+    assert rank_sample["PF_A"]["daily_rank_total"] == 2
+    assert rank_sample["SPOT:B"]["daily_rank"] == 2
+    assert rank_sample["PF_B"]["daily_rank"] == 2
     entry_candles = []
     for i in range(90):
         close = 100.0 + i * 0.01 + math.sin(i * 0.35) * 0.015

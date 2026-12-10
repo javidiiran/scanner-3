@@ -95,33 +95,6 @@ class TelegramScanControl:
         LOG.info("Telegram START/STOP control panel sent (status=%s)", status)
 
 
-    def send_filter_report(self) -> None:
-        """Send the most recent full-market scan and filter statistics."""
-        try:
-            state=json.loads(STATE_PATH.read_text(encoding="utf-8"))
-            data=state.get(STATE_KEY,{}) if isinstance(state,dict) else {}
-            counts=data.get("last_cycle_filter_rejections",{})
-            if not isinstance(counts,dict): counts={}
-        except FileNotFoundError:
-            data,counts={},{}
-        checked=data.get("last_cycle_filter_rejections_at_ms")
-        try:
-            checked_label=time.strftime("%Y-%m-%d %H:%M:%S UTC",time.gmtime(float(checked)/1000)) if checked else "هنوز چرخه‌ای ثبت نشده"
-        except (TypeError,ValueError,OverflowError,OSError):
-            checked_label="نامشخص"
-        labels={"symbols_scanned":"کل نمادهای اسکن‌شده","futures_symbols_scanned":"نمادهای Futures",
-            "spot_symbols_scanned":"نمادهای Spot","daily_rank_coverage":"پوشش رتبه ADX+ER روزانه",
-            "data_errors":"خطاهای داده","all_market_pending_1m":"در انتظار تأیید 1m",
-            "all_market_candidates":"نامزدهای سیگنال","all_market_signals":"سیگنال‌های نهایی"}
-        lines=[f"زمان آخرین چرخه: {checked_label}"]
-        lines.extend(f"{labels.get(key,key)}: {value}" for key,value in sorted(counts.items()))
-        details=[f"{key.removeprefix('all_market_')}: {value}" for key,value in sorted(counts.items())
-            if key.startswith("all_market_") and key not in {"all_market_pending_1m","all_market_candidates","all_market_signals"}]
-        lines.append("\\nمراحل رد فیلترها:\\n"+("\\n".join(details) if details else "در این چرخه موردی رد نشده است."))
-        self._api("sendMessage",{"chat_id":self.chat_id,
-            "text":"🧰 گزارش عملکرد اسکن کامل بازار Scanner 3\\n\\n"+"\\n".join(lines),
-            "disable_web_page_preview":True})
-
     def start(self) -> None:
         # Telegram can transiently reject or time out the first sendMessage call.
         # Retry the control panel instead of silently continuing without controls.
@@ -191,8 +164,25 @@ class TelegramScanControl:
                 LOG.info("START SCAN received; scanning is already enabled")
                 answer = "Scanning is already enabled."
         elif action in ("scanner3_manual_report", "scanner3_filter_report"):
-            # Old FILTER REPORT buttons remain compatible, but now open the same
-            # combined report. This runs independently of the active scan cycle.
+            # The legacy FILTER REPORT callback self-cleans its old Telegram
+            # keyboard, replacing it with the current three controls.
+            if action == "scanner3_filter_report":
+                try:
+                    self._api("editMessageReplyMarkup", {
+                        "chat_id": self.chat_id,
+                        "message_id": message.get("message_id"),
+                        "reply_markup": {"inline_keyboard": [
+                            [
+                                {"text": "▶ START SCAN", "callback_data": "scanner3_start"},
+                                {"text": "■ STOP SCAN", "callback_data": "scanner3_stop"},
+                            ],
+                            [{"text": "📋 MANUAL REPORT", "callback_data": "scanner3_manual_report"}],
+                        ]},
+                    })
+                    LOG.info("Removed legacy FILTER REPORT button from its Telegram message")
+                except Exception:
+                    LOG.exception("Could not remove legacy FILTER REPORT button from Telegram message")
+            # Both callbacks lead to the one combined Manual Report process.
             try:
                 if self.manual_report_process is not None and self.manual_report_process.poll() is None:
                     answer = "Manual report is already being prepared."
@@ -330,7 +320,10 @@ if __name__ == "__main__":
         assert SCANNER_PATH.name == "scanner.py"
         assert CONTROL_PATH.name == "scan_control.json"
         assert any("scanner3_manual_report" in str(value) for value in TelegramScanControl._handle_update.__code__.co_consts)
+        assert "scanner3_filter_report" in TelegramScanControl._handle_update.__code__.co_consts
+        assert "editMessageReplyMarkup" in TelegramScanControl._handle_update.__code__.co_consts
         assert "--manual-report-only" in TelegramScanControl._handle_update.__code__.co_consts
+        assert "FILTER REPORT" not in TelegramScanControl.send_panel.__code__.co_consts
         print("Scanner 3 Continuous Runner self-tests: OK")
         raise SystemExit(0)
     raise SystemExit(run_session())

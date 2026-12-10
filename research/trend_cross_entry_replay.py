@@ -336,9 +336,10 @@ def entry_family_replay(data_dir, coverage, events):
     records=[]
     now_ms=max(int(r["last"]) for r in coverage.values() if r.get("last"))
     for asset in sorted({k[0] for k in coverage}):
-        c1m=load_candles(data_dir,coverage.get((asset,"futures","1m")))
-        c5=load_candles(data_dir,coverage.get((asset,"futures","5m")))
-        c15=load_candles(data_dir,coverage.get((asset,"futures","15m")))
+      for venue in ("futures","spot"):
+        c1m=load_candles(data_dir,coverage.get((asset,venue,"1m")))
+        c5=load_candles(data_dir,coverage.get((asset,venue,"5m")))
+        c15=load_candles(data_dir,coverage.get((asset,venue,"15m")))
         if len(c5)<400 or len(c15)<200: continue
         c5_times=[x.time for x in c5]
         c15_close_times=[x.time+TF_MS["15m"] for x in c15]
@@ -366,7 +367,7 @@ def entry_family_replay(data_dir, coverage, events):
                     result=trade_outcome(c5,immediate_signal,direction,atr5[immediate_signal],stop_atr=stop_atr)
                     if result:
                         smc=smc_confluence_metrics(smc_snapshots,c15,c15_close_times,atr15,cross_ms,direction,result["entry_price"],cross15_index)
-                        records.append({"asset":asset,"venue":"futures","timeframe":tf,"direction":direction,
+                        records.append({"asset":asset,"venue":venue,"timeframe":tf,"direction":direction,
                             "method":"immediate_5m","signal_time_ms":cross_ms,"entry_delay_minutes":0.0,
                             "daily_aligned":event["daily_direction"]==direction,
                             "btc_daily_aligned":event["btc_daily_direction"]==direction,
@@ -481,58 +482,63 @@ def summarize_entries(records):
     out={}
     for tf in ("1h","4h"):
         out[tf]={}
-        for method in ("immediate_5m","sqzmom5","sqzmom5_15m_color","sqzmom5_15m_impulse","pullback_sqzmom5",
-                       "smc_fresh_break_sqzmom5","smc_fresh_break_sqzmom5_15m_impulse",
-                       "smc_retest_sqzmom5","smc_retest_sqzmom5_15m_impulse"):
-            out[tf][method]={}
-            for stop_atr in (1.0,1.5,2.0):
-                rows=[r for r in records if r["timeframe"]==tf and r["method"]==method and r["stop_atr"]==stop_atr]
-                liquid=[r for r in rows if r["liquid_entry"]]
-                engine_liquid=[r for r in rows if r["engine_liquid_entry"]]
-                out[tf][method][str(stop_atr)]={
-                    "all":summarize_rows(rows),
-                    "liquid_entry":summarize_rows(liquid),
-                    "liquid_daily_aligned":summarize_rows([r for r in liquid if r["daily_aligned"]]),
-                    "liquid_daily_unaligned":summarize_rows([r for r in liquid if not r["daily_aligned"]]),
-                    "liquid_daily_and_btc_aligned":summarize_rows([r for r in liquid if r["daily_and_btc_aligned"]]),
-                    "liquid_daily_aligned_smc_zone":summarize_rows([r for r in liquid if r["daily_aligned"] and r["smc_active_zone_match"]]),
-                    "liquid_daily_aligned_smc_post_cross_zone":summarize_rows([r for r in liquid if r["daily_aligned"] and r["smc_post_cross_zone_match"]]),
-                    "liquid_daily_aligned_smc_recent_break":summarize_rows([r for r in liquid if r["daily_aligned"] and r["smc_recent_fresh_break"]]),
-                    "liquid_daily_aligned_smc_recent_retest":summarize_rows([r for r in liquid if r["daily_aligned"] and r["smc_recent_retest"]]),
-                    "engine_liquid_entry":summarize_rows(engine_liquid),
-                    "engine_liquid_daily_aligned":summarize_rows([r for r in engine_liquid if r["daily_aligned"]]),
-                }
+        for venue in ("futures","spot"):
+            out[tf][venue]={}
+            for method in ("immediate_5m","sqzmom5","sqzmom5_15m_color","sqzmom5_15m_impulse","pullback_sqzmom5",
+                           "smc_fresh_break_sqzmom5","smc_fresh_break_sqzmom5_15m_impulse",
+                           "smc_retest_sqzmom5","smc_retest_sqzmom5_15m_impulse"):
+                out[tf][venue][method]={}
+                for stop_atr in (1.0,1.5,2.0):
+                    rows=[r for r in records if r["timeframe"]==tf and r["venue"]==venue
+                          and r["method"]==method and r["stop_atr"]==stop_atr]
+                    liquid=[r for r in rows if r["liquid_entry"]]
+                    engine_liquid=[r for r in rows if r["engine_liquid_entry"]]
+                    out[tf][venue][method][str(stop_atr)]={
+                        "all":summarize_rows(rows),
+                        "liquid_entry":summarize_rows(liquid),
+                        "liquid_daily_aligned":summarize_rows([r for r in liquid if r["daily_aligned"]]),
+                        "liquid_daily_unaligned":summarize_rows([r for r in liquid if not r["daily_aligned"]]),
+                        "liquid_daily_and_btc_aligned":summarize_rows([r for r in liquid if r["daily_and_btc_aligned"]]),
+                        "liquid_daily_aligned_smc_zone":summarize_rows([r for r in liquid if r["daily_aligned"] and r["smc_active_zone_match"]]),
+                        "liquid_daily_aligned_smc_post_cross_zone":summarize_rows([r for r in liquid if r["daily_aligned"] and r["smc_post_cross_zone_match"]]),
+                        "liquid_daily_aligned_smc_recent_break":summarize_rows([r for r in liquid if r["daily_aligned"] and r["smc_recent_fresh_break"]]),
+                        "liquid_daily_aligned_smc_recent_retest":summarize_rows([r for r in liquid if r["daily_aligned"] and r["smc_recent_retest"]]),
+                        "engine_liquid_entry":summarize_rows(engine_liquid),
+                        "engine_liquid_daily_aligned":summarize_rows([r for r in engine_liquid if r["daily_aligned"]]),
+                    }
     return out
 
 def entry_asset_time_holdout(records):
     out={}
     for tf in ("1h","4h"):
         out[tf]={}
-        for method in ("immediate_5m","sqzmom5","sqzmom5_15m_color","sqzmom5_15m_impulse","pullback_sqzmom5",
-                       "smc_fresh_break_sqzmom5","smc_fresh_break_sqzmom5_15m_impulse",
-                       "smc_retest_sqzmom5","smc_retest_sqzmom5_15m_impulse"):
-            out[tf][method]={}
-            for stop_atr in (1.0,1.5,2.0):
-                rows=[r for r in records if r["timeframe"]==tf and r["method"]==method
-                      and r["stop_atr"]==stop_atr and r["liquid_entry"]]
-                assets=sorted({r["asset"] for r in rows})
-                if len(rows)<10 or not assets:
-                    out[tf][method][str(stop_atr)]={"folds":[],"note":"too few liquid entries for holdout"}
-                    continue
-                times=sorted(int(r["signal_time_ms"]) for r in rows)
-                cutoff=times[int(.70*(len(times)-1))]
-                folds=[]
-                for fold in range(5):
-                    held=set(assets[fold::5])
-                    test=[r for r in rows if r["asset"] in held and int(r["signal_time_ms"])>cutoff]
-                    folds.append({
-                        "fold":fold,"test_signals":len(test),"test_assets":len({r["asset"] for r in test}),
-                        "all":summarize_rows(test),
-                        "daily_aligned":summarize_rows([r for r in test if r["daily_aligned"]]),
-                        "daily_and_btc_aligned":summarize_rows([r for r in test if r["daily_and_btc_aligned"]]),
-                    })
-                out[tf][method][str(stop_atr)]={"folds":folds,
-                    "note":"asset/time holdout diagnostic; candidate selection used the same initial sample, so this is not an untouched final test"}
+        for venue in ("futures","spot"):
+            out[tf][venue]={}
+            for method in ("immediate_5m","sqzmom5","sqzmom5_15m_color","sqzmom5_15m_impulse","pullback_sqzmom5",
+                           "smc_fresh_break_sqzmom5","smc_fresh_break_sqzmom5_15m_impulse",
+                           "smc_retest_sqzmom5","smc_retest_sqzmom5_15m_impulse"):
+                out[tf][venue][method]={}
+                for stop_atr in (1.0,1.5,2.0):
+                    rows=[r for r in records if r["timeframe"]==tf and r["venue"]==venue and r["method"]==method
+                          and r["stop_atr"]==stop_atr and r["liquid_entry"]]
+                    assets=sorted({r["asset"] for r in rows})
+                    if len(rows)<10 or not assets:
+                        out[tf][venue][method][str(stop_atr)]={"folds":[],"note":"too few liquid entries for holdout"}
+                        continue
+                    times=sorted(int(r["signal_time_ms"]) for r in rows)
+                    cutoff=times[int(.70*(len(times)-1))]
+                    folds=[]
+                    for fold in range(5):
+                        held=set(assets[fold::5])
+                        test=[r for r in rows if r["asset"] in held and int(r["signal_time_ms"])>cutoff]
+                        folds.append({
+                            "fold":fold,"test_signals":len(test),"test_assets":len({r["asset"] for r in test}),
+                            "all":summarize_rows(test),
+                            "daily_aligned":summarize_rows([r for r in test if r["daily_aligned"]]),
+                            "daily_and_btc_aligned":summarize_rows([r for r in test if r["daily_and_btc_aligned"]]),
+                        })
+                    out[tf][venue][method][str(stop_atr)]={"folds":folds,
+                        "note":"asset/time holdout diagnostic; candidate selection used the same initial sample, so this is not an untouched final test"}
     return out
 
 def main():
@@ -597,13 +603,15 @@ def main():
         "",
         "## Entry family results","",
     ]
-    for tf,methods in payload["entry_family_summary"].items():
+    for tf,venues in payload["entry_family_summary"].items():
         md += [f"### {tf}",""]
-        for name,stops in methods.items():
-            for stop_atr,scopes in stops.items():
-                x=scopes["liquid_entry"]; aligned=scopes["liquid_daily_aligned"]; both=scopes["liquid_daily_and_btc_aligned"]
-                md.append(f"- {name}, stop={stop_atr} ATR, liquid-only: n={x.get('signals',0)}, win rate={x.get('win_rate')}, net R 5/10/20 bps={x.get('avg_net_r_5bps')}/{x.get('avg_net_r_10bps')}/{x.get('avg_net_r_20bps')}; asset-daily aligned n={aligned.get('signals',0)}, net10={aligned.get('avg_net_r_10bps')}; asset+BTC daily aligned n={both.get('signals',0)}, net10={both.get('avg_net_r_10bps')}.")
-        md.append("")
+        for venue,methods in venues.items():
+            md += [f"#### {venue}",""]
+            for name,stops in methods.items():
+                for stop_atr,scopes in stops.items():
+                    x=scopes["liquid_entry"]; aligned=scopes["liquid_daily_aligned"]; both=scopes["liquid_daily_and_btc_aligned"]
+                    md.append(f"- {name}, stop={stop_atr} ATR, liquid-only: n={x.get('signals',0)}, win rate={x.get('win_rate')}, net R 5/10/20 bps={x.get('avg_net_r_5bps')}/{x.get('avg_net_r_10bps')}/{x.get('avg_net_r_20bps')}; asset-daily aligned n={aligned.get('signals',0)}, net10={aligned.get('avg_net_r_10bps')}; asset+BTC daily aligned n={both.get('signals',0)}, net10={both.get('avg_net_r_10bps')}.")
+            md.append("")
     md += ["## Limitations",""]+["- "+x for x in payload["limitations"]]
     out.with_suffix(".md").write_text("\n".join(md)+"\n",encoding="utf-8")
     print(json.dumps({"cross_event_count":len(events),"cross_rules":cross_rules,

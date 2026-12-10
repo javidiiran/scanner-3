@@ -107,7 +107,7 @@ def load_state() -> dict[str, Any]:
     defaults = _default_state()[STATE_KEY]
     for key, value in defaults.items():
         data.setdefault(key, value)
-    for key in ("futures_basket", "spot_basket", "movers_basket", "removed_until_rebuild", "removed_memberships_until_rebuild", "daily_signal_history"):
+    for key in ("futures_basket", "spot_basket", "movers_basket", "volume_growth_basket", "removed_until_rebuild", "removed_memberships_until_rebuild", "daily_signal_history"):
         if not isinstance(data.get(key), list):
             data[key] = []
     for key in ("basket_metrics", "candidates", "last_cycle_filter_rejections", "always_watch_status", "signal_cooldowns_until_ms"):
@@ -166,7 +166,7 @@ def save_state(state: dict[str, Any]) -> None:
                 # If the persisted state has a deletion the running cycle has not seen,
                 # retain the already-replaced persisted basket lists.
                 if old_memberships - local_memberships:
-                    for basket_key in ("futures_basket", "spot_basket", "movers_basket"):
+                    for basket_key in ("futures_basket", "spot_basket", "movers_basket", "volume_growth_basket"):
                         if basket_key in old:
                             current[basket_key] = old[basket_key]
                 removed_memberships = old_memberships | local_memberships
@@ -493,7 +493,7 @@ def _get_symbol_bundle(symbol: str):
 
 
 def _line(candles) -> list[float | None]:
-    return engine.impulse_macd_line(_closed_dicts(candles))
+    return engine.impulse_macd_histogram_endpoints(_closed_dicts(candles))
 
 
 def _history_add(data: dict[str, Any], signals: list[dict[str, Any]], today: str) -> None:
@@ -732,7 +732,7 @@ def _signal_text(signals: list[dict[str, Any]], data: dict[str, Any], manual=Fal
             elif item.get("basket_id") == "futures_volume_growth":
                 rank_text = f"رتبه رشد حجم: {metrics.get('volume_growth_rank','N/A')}/10 | رشد حجم ۲۴ساعته در مقایسه با ۲۴ساعت قبل: {_fmt(metrics.get('volume_change24h'))}"
             elif item.get("basket_id") == "always_watch":
-                rank_text = "پایش دائمی BTC/طلا؛ خارج از سهمیهٔ سه سبد"
+                rank_text = "پایش دائمی BTC/طلا؛ خارج از سهمیهٔ چهار سبد"
             else:
                 rank_text = f"رتبه ADX/ER روزانه: {metrics.get('daily_rank','N/A')}/{metrics.get('daily_rank_total','N/A')} | ADX: {metrics.get('adx_1d','N/A')} | ER: {metrics.get('er_1d','N/A')} | امتیاز: {metrics.get('daily_score','N/A')}"
             lines.append(rank_text)

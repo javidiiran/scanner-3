@@ -483,9 +483,8 @@ def _build_market_daily_ranks(symbols, tickers):
                 return symbol,None
             market="SPOT" if str(symbol).upper().startswith("SPOT:") else "FUTURES"
             ticker=tickers.get(symbol) or {}
-            pair=str(ticker.get("pair") or symbol).upper()
+            pair=str(ticker.get("pair") or (symbol.split(":",1)[1] if market=="SPOT" and ":" in symbol else symbol)).upper()
             asset_key=pair.split(":",1)[0].split("/",1)[0]
-            if asset_key.startswith("SPOT:"): asset_key=asset_key.split(":",1)[1]
             change=s.ticker_change_24h(ticker) if market=="FUTURES" else None
             if market=="SPOT" and candles[-2].close>0:
                 change=(float(candles[-1].close)/float(candles[-2].close)-1.0)*100.0

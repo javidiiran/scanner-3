@@ -111,14 +111,17 @@ def main():
             for tf,mins,lookback in (("1h",60,a.days),("4h",240,a.days),("1d",1440,a.days),("15m",15,180),("5m",5,180),("1m",1,7)):
                 start=now-lookback*86400; rows=[]
                 while start<now:
-                    end=min(now,start+mins*60*400)
+                    # Kraken chart history accepts large bounded windows; 4,500 bars
+                    # per request cuts the 180-day lower-TF collection from >10k calls
+                    # to about 1.1k across the frozen 51-contract Futures sample.
+                    end=min(now,start+mins*60*4499)
                     url="https://futures.kraken.com/api/charts/v1/trade/%s/%s?from=%d&to=%d"%(contract,tf,start,end)
-                    try: data=get(url); batch=data.get("candles",[])
-                    except Exception: batch=[]
+                    data=get(url)
+                    batch=data.get("candles",[])
                     for c in batch:
                         t=int(c["time"]); t=t*1000 if t<10**12 else t
                         rows.append([t,c.get("open"),c.get("high"),c.get("low"),c.get("close"),c.get("volume")])
-                    start=end; time.sleep(.1)
+                    start=end+mins*60; time.sleep(.1)
                 uniq={r[0]:r for r in rows}; rows=[uniq[k] for k in sorted(uniq)]
                 rel="futures/%s_%s_%s.csv.gz"%(asset["symbol"],contract,tf)
                 path=out/rel; path.parent.mkdir(parents=True,exist_ok=True)

@@ -1,4 +1,4 @@
-name: Scanner 3 Continuous Runner
+name: Scanner 3 Manual Recovery
 
 on:
   # Manual fallback only. The primary continuous session queues its own successor.

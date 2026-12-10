@@ -142,6 +142,11 @@ Only after deterministic replay, untouched out-of-sample testing, and live shado
 - Mandatory SMC fresh-break/retest entry gates were late and weak in the first sample. SMC is now being tested as optional confluence/stop-location context rather than a mandatory late trigger.
 - Research details and all limitations are in \`FIRST_PASS_RESULTS.md\`.
 
+
+- Venue-separated OOS replay confirms the dual asset+BTC daily context improves 1h and 4h cross precision in all five held-out folds for both Spot and Futures. Full fold values are in `FIRST_PASS_RESULTS.md`.
+- The corrected entry-time replay shows the preliminary 4h Futures entry edge is almost entirely SELL (19 SELL, 1 BUY among 20 daily-aligned entries); 1h entry families remain weak after realistic costs. Treat the 4h route as SELL-only research until extended data says otherwise.
+- The merged initial artifact plus Spot supplement passed a strict audit: 781 series, 100 frozen assets, zero critical issues and no irregular timestamp gaps. The initial Futures lower-timeframe coverage is still only 3 days of 1m and 14 days of 5m.
+
 ### Immediate next actions
 1. Finish and audit the extended Futures artifact: per-series row counts, gaps, duplicate timestamps, OHLC validity, volume/activity, and exact 100-asset identity.
 2. Rerun the entry-family experiment on the extended Futures history and merged Spot supplement, separated by Spot/Futures, BUY/SELL, and 1h/4h. Include rolling as-of liquidity, stop sensitivity, asset+BTC daily context, SMC confluence, and asset/time holdout diagnostics.

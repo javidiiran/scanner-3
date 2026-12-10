@@ -3,6 +3,16 @@ name: Scanner 3 Continuous Runner
 
 on:
   workflow_dispatch:
+  schedule:
+    - cron: "*/15 * * * *"
+  push:
+    branches:
+      - main
+    paths:
+      - "scanner.py"
+      - "scanner3_engine.py"
+      - "continuous_runner.py"
+      - ".github/workflows/scan.yml"
 
 permissions:
   contents: write
@@ -50,6 +60,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           persist-credentials: true
+          fetch-depth: 0
 
       - name: Set up Python 3.11
         uses: actions/setup-python@v5
@@ -79,7 +90,10 @@ jobs:
 
       - name: Persist Scanner 3 state and scan control
         if: always()
+        env:
+          TARGET_REF: ${{ github.ref_name }}
         run: |
+          set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           if [ -f state.json ]; then
@@ -92,7 +106,26 @@ jobs:
           fi
           if ! git diff --cached --quiet; then
             git commit -m "Persist Scanner 3 control and state [skip ci]"
-            git push
+            pushed=false
+            for attempt in 1 2 3 4 5; do
+              echo "Persist push attempt $attempt/5"
+              git fetch origin "$TARGET_REF"
+              if ! git rebase "origin/$TARGET_REF"; then
+                echo "State persistence rebase conflict; aborting to protect newer repository data." >&2
+                git rebase --abort || true
+                exit 1
+              fi
+              if git push origin "HEAD:$TARGET_REF"; then
+                pushed=true
+                echo "Scanner 3 state persisted successfully."
+                break
+              fi
+              sleep 5
+            done
+            if [ "$pushed" != "true" ]; then
+              echo "Could not persist Scanner 3 state after five safe retries." >&2
+              exit 1
+            fi
           else
             echo "No state or control changes to persist."
           fi

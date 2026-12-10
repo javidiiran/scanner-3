@@ -292,3 +292,29 @@ The asset+BTC daily context remains the strongest trend-start quality filter in 
 - Spot entry statistics remain too short for a meaningful conclusion: the latest Spot 5m supplement covers only about 2.5 days, yielding 99 mature 1h and 8 mature 4h entry events.
 
 **Decision:** none of the tested entry methods is ready for production. The short-sample 4h result is explicitly withdrawn. The research has validated a useful trend-start classification filter, but not yet a reliable point-of-entry rule. Continue with new causal entry families and a genuinely untouched validation window; do not lower standards or promote a negative/near-zero expectancy method just to complete the scanner.
+
+
+## 20. Exact current unified engine — six-day Futures replay
+
+The exact current production engine_one was replayed over six matured days on all 51 Futures contracts in the frozen sample (85 signals total). It does not include a new 4h engine; this is a measurement of the current 1h start/continuation logic.
+
+- 85 signals: 40 wins, 45 losses; 47.1% win rate.
+- Gross average: +0.1765R. Net average: +0.0229R at 5 bps, **-0.1307R at 10 bps**, and -0.4379R at 20 bps.
+- BUY: 39 signals, 48.7% wins, -0.1235R net at 10 bps.
+- SELL: 46 signals, 45.7% wins, -0.1368R net at 10 bps.
+- Neither direction has a cost-adjusted edge in this replay.
+
+### One-minute confirmation gate diagnostic
+
+The engine produced 457 raw one_minute_pending evaluations. After deduplication and maturity checks:
+- 117 distinct pending candidates were evaluable.
+- 74 (63.2%) later passed the 1m direction gate within four hours; average confirmation delay was 46.35 minutes.
+- All 117 were pending because the 1m Impulse direction disagreed with the higher-timeframe candidate; none were pending due to missing or stale 1m data.
+- Counterfactual next-5m-open entries for all pending candidates: 53.8% wins, +0.346R gross average, -0.0066R net at 10 bps, -0.359R at 20 bps.
+- The 74 eventually confirmed candidates averaged +0.0139R net at 10 bps and -0.290R at 20 bps. The 43 not confirmed within four hours averaged -0.0418R net at 10 bps.
+
+**Interpretation:** the 1m gate delays candidates by roughly 46 minutes on average, but its eventual confirmation does not create a meaningful cost-adjusted edge in this sample. The problem is not simply stale 1m data; the underlying entry candidates themselves are weak. The gate should be evaluated as an optional timing refinement, not assumed to be the missing source of profitability.
+
+The engine rejection counters are raw per-bar evaluations, not unique candidate counts. The largest were continuation-hourly-range (38,084), continuation-hourly-trend-weak (13,494), continuation-hourly-exhaustion (11,852), and continuation-pullback-not-at-SMC-zone (19,521). These counts identify where the current continuation path spends most of its time rejecting bars; they are not independent counts of unique market setups.
+
+**Decision:** the current unified engine is not ready for production. It still lacks the independent 4h start route requested for Scanner 3, and its current 1h signals are negative after 10 bps costs. Continue research; do not loosen filters merely to increase signal count.

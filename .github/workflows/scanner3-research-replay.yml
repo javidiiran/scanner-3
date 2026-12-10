@@ -50,12 +50,19 @@ jobs:
           mkdir scanner3_research_data
           unzip -q scanner3_research_data.zip -d scanner3_research_data
           test -s scanner3_research_data/manifest.json
+      - name: Audit frozen research dataset
+        run: |
+          python -u research/audit_research_data.py --data-dir scanner3_research_data --expected-assets 100
       - name: Replay exact production engine on all available Futures contracts
         run: |
           python -u research/replay_100_engine.py \
             --data scanner3_research_data \
             --days "$REPLAY_DAYS" \
             --output scanner3_engine_replay_100.json
+      - name: Copy data quality audit into replay artifact
+        run: |
+          cp scanner3_research_data/data_quality_audit.json .
+          cp scanner3_research_data/data_quality_audit.md .
       - name: Upload replay outputs
         uses: actions/upload-artifact@v4
         with:
@@ -64,5 +71,7 @@ jobs:
             scanner3_engine_replay_100.json
             scanner3_engine_replay_100.csv
             scanner3_engine_replay_100.md
+            data_quality_audit.json
+            data_quality_audit.md
           if-no-files-found: warn
           retention-days: 30

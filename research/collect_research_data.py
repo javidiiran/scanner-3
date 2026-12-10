@@ -66,7 +66,7 @@ def main():
     for i,asset in enumerate(sample,1):
         print("[%d/%d] %s rank=%s"%(i,len(sample),asset["symbol"],asset["rank"]),flush=True)
         for contract in asset["futures"]:
-            for tf,mins,lookback in (("1h",60,a.days),("4h",240,a.days),("1d",1440,a.days),("15m",15,30),("5m",5,14),("1m",1,3)):
+            for tf,mins,lookback in (("1h",60,days),("4h",240,days),("1d",1440,days),("15m",15,30),("5m",5,14),("1m",1,3)):
                 start=now-lookback*86400; rows=[]
                 while start<now:
                     end=min(now,start+mins*60*400)

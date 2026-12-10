@@ -157,7 +157,18 @@ With next-4h-open entry, 1.5 ATR stop, 1.5R target:
 
 
 
-### Regime stability and BTC-relative context
+
+### The early-start clue: momentum is still bullish at the bearish 4h reversal
+
+A feature check on the strict 4h SELL candidate found a particularly important pattern:
+- Futures: 71/71 events had a positive 4h Impulse-MACD histogram; 68/71 had a rising histogram over the prior three bars; 65/71 had positive SQZMOM (mostly light-green); and 67/71 had a positive 4h EMA20 slope.
+- In those same Futures events, 57/71 still had the 1h EMA20 direction opposed to the SELL setup (still pointing up).
+- Spot showed the same tendency: 66/69 positive Impulse histogram, 64/69 rising histogram, 63/69 positive SQZMOM and 63/69 positive 4h EMA20 slope.
+
+This means the candidate is not waiting for 4h MACD/SQZMOM to turn bearish. It detects a **failed upside liquidity sweep while the 4h pullback still looks bullish**, inside a bearish daily regime. That is likely why it can identify the next bearish leg earlier. A mandatory bearish 4h Impulse, bearish 4h SQZMOM, or bearish 1h alignment would reject most of these events and likely make the scanner late. Treat these momentum readings as pre-reversal context, not hard directional gates.
+
+
+## Regime stability and BTC-relative context
 
 A month-by-month check weakens any claim of general robustness. For the strict candidate (daily aligned, ATR rank <=25%, ADX not rising, volume ratio <4):
 - Futures monthly net10: July 5 trades +0.936R; August 9 -0.679R; September 8 -0.437R; October 38 +0.932R; November 10 +0.973R; December 1 +1.469R.

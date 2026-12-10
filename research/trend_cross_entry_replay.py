@@ -368,7 +368,10 @@ def entry_family_replay(data_dir, coverage, events):
                         smc=smc_confluence_metrics(smc_snapshots,c15,c15_close_times,atr15,cross_ms,direction,result["entry_price"],cross15_index)
                         records.append({"asset":asset,"venue":"futures","timeframe":tf,"direction":direction,
                             "method":"immediate_5m","signal_time_ms":cross_ms,"entry_delay_minutes":0.0,
-                            "daily_aligned":event["daily_direction"]==direction,**activity,**smc,**result})
+                            "daily_aligned":event["daily_direction"]==direction,
+                            "btc_daily_aligned":event["btc_daily_direction"]==direction,
+                            "daily_and_btc_aligned":event["daily_direction"]==direction and event["btc_daily_direction"]==direction,
+                            **activity,**smc,**result})
             first_sqz=None; first_sqz_color=None; first_sqz_impulse=None
             pullback_seen=False; pullback_index=None; first_pullback_sqz=None
             # Find a fresh aligned OB break formed after the higher-timeframe cross,
@@ -452,7 +455,10 @@ def entry_family_replay(data_dir, coverage, events):
                     records.append({"asset":asset,"venue":"futures","timeframe":tf,"direction":direction,
                         "method":method,"signal_time_ms":signal_ms,
                         "entry_delay_minutes":round((signal_ms-cross_ms)/60000,2),
-                        "daily_aligned":event["daily_direction"]==direction,**activity,**smc,**result})
+                        "daily_aligned":event["daily_direction"]==direction,
+                        "btc_daily_aligned":event["btc_daily_direction"]==direction,
+                        "daily_and_btc_aligned":event["daily_direction"]==direction and event["btc_daily_direction"]==direction,
+                        **activity,**smc,**result})
     return records
 
 def summarize_rows(rows):
@@ -488,6 +494,7 @@ def summarize_entries(records):
                     "liquid_entry":summarize_rows(liquid),
                     "liquid_daily_aligned":summarize_rows([r for r in liquid if r["daily_aligned"]]),
                     "liquid_daily_unaligned":summarize_rows([r for r in liquid if not r["daily_aligned"]]),
+                    "liquid_daily_and_btc_aligned":summarize_rows([r for r in liquid if r["daily_and_btc_aligned"]]),
                     "liquid_daily_aligned_smc_zone":summarize_rows([r for r in liquid if r["daily_aligned"] and r["smc_active_zone_match"]]),
                     "liquid_daily_aligned_smc_post_cross_zone":summarize_rows([r for r in liquid if r["daily_aligned"] and r["smc_post_cross_zone_match"]]),
                     "liquid_daily_aligned_smc_recent_break":summarize_rows([r for r in liquid if r["daily_aligned"] and r["smc_recent_fresh_break"]]),
@@ -522,6 +529,7 @@ def entry_asset_time_holdout(records):
                         "fold":fold,"test_signals":len(test),"test_assets":len({r["asset"] for r in test}),
                         "all":summarize_rows(test),
                         "daily_aligned":summarize_rows([r for r in test if r["daily_aligned"]]),
+                        "daily_and_btc_aligned":summarize_rows([r for r in test if r["daily_and_btc_aligned"]]),
                     })
                 out[tf][method][str(stop_atr)]={"folds":folds,
                     "note":"asset/time holdout diagnostic; candidate selection used the same initial sample, so this is not an untouched final test"}
@@ -593,8 +601,8 @@ def main():
         md += [f"### {tf}",""]
         for name,stops in methods.items():
             for stop_atr,scopes in stops.items():
-                x=scopes["liquid_entry"]; aligned=scopes["liquid_daily_aligned"]
-                md.append(f"- {name}, stop={stop_atr} ATR, liquid-only: n={x.get('signals',0)}, win rate={x.get('win_rate')}, net R 5/10/20 bps={x.get('avg_net_r_5bps')}/{x.get('avg_net_r_10bps')}/{x.get('avg_net_r_20bps')}; daily-aligned subset n={aligned.get('signals',0)}, win rate={aligned.get('win_rate')}, net10={aligned.get('avg_net_r_10bps')}.")
+                x=scopes["liquid_entry"]; aligned=scopes["liquid_daily_aligned"]; both=scopes["liquid_daily_and_btc_aligned"]
+                md.append(f"- {name}, stop={stop_atr} ATR, liquid-only: n={x.get('signals',0)}, win rate={x.get('win_rate')}, net R 5/10/20 bps={x.get('avg_net_r_5bps')}/{x.get('avg_net_r_10bps')}/{x.get('avg_net_r_20bps')}; asset-daily aligned n={aligned.get('signals',0)}, net10={aligned.get('avg_net_r_10bps')}; asset+BTC daily aligned n={both.get('signals',0)}, net10={both.get('avg_net_r_10bps')}.")
         md.append("")
     md += ["## Limitations",""]+["- "+x for x in payload["limitations"]]
     out.with_suffix(".md").write_text("\n".join(md)+"\n",encoding="utf-8")

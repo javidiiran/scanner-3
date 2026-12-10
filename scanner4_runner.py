@@ -1349,7 +1349,7 @@ def _self_test():
     assert any("فیلتر SMC: شکست معتبر باکس رخ نداده: 4" in line for line in breakdown)
     assert any("فیلتر SMC: شکست معتبر باکس رخ نداده: 6" in line for line in breakdown)
     assert not any(line.endswith(": 10") for line in breakdown)
-    assert any("انتظار برای تغییر شیب تأییدی" in line for line in breakdown) is False
+    assert any("تریگر تغییر شیب MACD پانزده‌دقیقه‌ای: هنوز تأیید نشده: 3" in line for line in breakdown)
     assert _motor_label("motor1").startswith("موتور ۱ | تریگر تغییر شیب MACD یک‌ساعته")
     assert _motor_label("motor2").startswith("موتور ۲ | تریگر تغییر شیب MACD نیم‌ساعته")
     assert _motor_label("motor3").startswith("موتور ۳ | تریگر تغییر شیب MACD پانزده‌دقیقه‌ای")

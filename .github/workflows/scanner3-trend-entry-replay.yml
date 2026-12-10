@@ -4,6 +4,7 @@ on:
     branches: [research/50-asset-start-study]
     paths:
       - "research/trend_cross_entry_replay.py"
+      - "research/structural_trend_start_study.py"
       - ".github/workflows/scanner3-trend-entry-replay.yml"
   workflow_dispatch:
     inputs:
@@ -88,6 +89,12 @@ jobs:
           python -u research/trend_cross_entry_replay.py \
             --data scanner3_research_data \
             --output scanner3_trend_cross_entry_replay.json
+      - name: Run independent 4h structural trend-start and 1h early-warning study
+        run: |
+          python -m py_compile research/structural_trend_start_study.py
+          python -u research/structural_trend_start_study.py \
+            --data scanner3_research_data \
+            --output scanner3_structural_trend_start.json
       - name: Copy data quality audit into replay artifact
         run: |
           cp scanner3_research_data/data_quality_audit.json .
@@ -100,6 +107,9 @@ jobs:
             scanner3_trend_cross_entry_replay.json
             scanner3_trend_cross_entry_replay.csv
             scanner3_trend_cross_entry_replay.md
+            scanner3_structural_trend_start.json
+            scanner3_structural_trend_start.csv
+            scanner3_structural_trend_start.md
             data_quality_audit.json
             data_quality_audit.md
           if-no-files-found: warn

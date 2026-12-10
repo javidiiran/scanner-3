@@ -489,6 +489,7 @@ def entry_family_replay(data_dir, coverage, events):
                         records.append({"asset":asset,"venue":venue,"timeframe":tf,"direction":direction,
                             "method":"immediate_5m","signal_time_ms":cross_ms,"entry_delay_minutes":0.0,
                             "start_time_ms":cross_ms,"event_family":event.get("family", "impulse_cross"),
+                            "event_families":event.get("families", [event.get("family", "impulse_cross")]),
                             "candidate_variant":event.get("candidate_variant", "baseline"),
                             "daily_direction_at_cross":event.get("daily_direction"),
                             "btc_daily_direction_at_cross":event.get("btc_daily_direction"),

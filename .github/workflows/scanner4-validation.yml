@@ -1,4 +1,4 @@
-name: Scanner 4 Build Validation # validates the latest Scanner 4 basket and always-watch changes
+name: Scanner 4 Build Validation # validates basket, three MACD motors, and per-motor filter diagnostics
 
 on:
   push:

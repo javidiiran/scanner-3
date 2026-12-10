@@ -1,4 +1,4 @@
-name: Scanner 4 Continuous
+name: Scanner 4 Live Continuous Runner
 
 on:
   workflow_dispatch:
@@ -27,7 +27,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
-      - name: Checkout Scanner 4 branch
+      - name: Checkout Scanner 4 production code
         uses: actions/checkout@v4
         with:
           persist-credentials: true

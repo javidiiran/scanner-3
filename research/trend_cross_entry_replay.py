@@ -453,7 +453,7 @@ def entry_family_replay(data_dir, coverage, events):
                     result=trade_outcome(c5,j,direction,atr5[j],stop_atr=stop_atr)
                     if not result: continue
                     smc=smc_confluence_metrics(smc_snapshots,c15,c15_close_times,atr15,signal_ms,direction,result["entry_price"],cross15_index)
-                    records.append({"asset":asset,"venue":"futures","timeframe":tf,"direction":direction,
+                    records.append({"asset":asset,"venue":venue,"timeframe":tf,"direction":direction,
                         "method":method,"signal_time_ms":signal_ms,
                         "entry_delay_minutes":round((signal_ms-cross_ms)/60000,2),
                         "daily_aligned":event["daily_direction"]==direction,

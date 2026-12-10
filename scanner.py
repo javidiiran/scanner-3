@@ -3220,9 +3220,37 @@ def _self_test() -> None:
         entry_candles.append(Candle(i * 900000, close - 0.01, close + 0.08,
                                     close - 0.08, close, 100.0))
     entry_result, entry_reason = scanner3._entry_confirmation(entry_candles, "BUY", "15m")
-    assert scanner3._hourly_phase_blocks_signal({"regime":"رنج","phase":"بازار خنثی"})
-    assert scanner3._hourly_phase_blocks_signal({"regime":"روند صعودی","phase":"انتهای روند / احتمال فرسودگی"})
-    assert not scanner3._hourly_phase_blocks_signal({"regime":"روند صعودی","phase":"ابتدای روند"})
+    # Every signal must match a directional 1h market and be a fresh start or
+    # a confirmed new leg after a pause/pullback.
+    assert scanner3._hourly_phase_blocks_signal(
+        {"regime":"رنج","phase":"بازار خنثی"},"BUY","trend_start",1)
+    assert scanner3._hourly_phase_blocks_signal(
+        {"regime":"روند نزولی","phase":"ابتدای روند"},"BUY","trend_start",1)
+    assert scanner3._hourly_phase_blocks_signal(
+        {"regime":"روند صعودی","phase":"انتهای روند / احتمال فرسودگی"},"BUY","trend_start",1)
+    assert scanner3._hourly_phase_blocks_signal(
+        {"regime":"روند صعودی","phase":"ابتدای روند"},"BUY","trend_start",5)
+    assert not scanner3._hourly_phase_blocks_signal(
+        {"regime":"روند صعودی","phase":"ابتدای روند"},"BUY","trend_start",2)
+    assert not scanner3._hourly_phase_blocks_signal(
+        {"regime":"روند صعودی","phase":"میانه روند"},"BUY","trend_start",2)
+    assert not scanner3._hourly_phase_blocks_signal(
+        {"regime":"روند صعودی","phase":"میانه روند"},"BUY","mid_trend_continuation")
+    assert scanner3._hourly_phase_blocks_signal(
+        {"regime":"روند نزولی","phase":"میانه روند"},"BUY","mid_trend_continuation")
+    def make_hourly_test_candles(closes):
+        result=[]
+        for i,close in enumerate(closes):
+            open_price=closes[i-1] if i else close
+            result.append(Candle(i*3600000,open_price,max(open_price,close)+1,
+                                 min(open_price,close)-1,close,100.0))
+        return result
+    assert scanner3._hourly_pullback_rest_confirmed(
+        make_hourly_test_candles([100,102,104,103,101,102,103,104]),"BUY")
+    assert scanner3._hourly_pullback_rest_confirmed(
+        make_hourly_test_candles([108,106,104,105,107,106,105,104]),"SELL")
+    assert not scanner3._hourly_pullback_rest_confirmed(
+        make_hourly_test_candles([100,101,102,103,104,105,106,107]),"BUY")
     assert entry_reason is None and entry_result["rating"] == "N/A"
     assert 0 <= entry_result["score"] <= 45
     print("Scanner 3 self-tests: OK")

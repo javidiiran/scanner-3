@@ -1,0 +1,328 @@
+#!/usr/bin/env python3
+"""Causal structural 4h trend-start catalogue with a separate 1h early-warning path.
+
+This study deliberately does not define a trend start only by an Impulse-MACD cross.
+It compares structural and momentum event families on closed candles, then simulates
+next-bar entries with conservative stops. Research only; never changes production.
+"""
+from __future__ import annotations
+import argparse, bisect, csv, gzip, json, math, statistics
+from collections import defaultdict
+from pathlib import Path
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+import scanner as s
+
+TF_MS = {"1h": 3_600_000, "4h": 14_400_000, "1d": 86_400_000}
+HORIZON = {"1h": 48, "4h": 42}
+BREAKOUT_WINDOWS = (10, 20)
+STOP_ATR = 1.5
+TARGET_R = 1.5
+COST_BPS = (5, 10, 20)
+
+
+def load_coverage(data_dir):
+    with (data_dir / "coverage.csv").open(newline="", encoding="utf-8") as f:
+        return {(r["symbol"], r["venue"], r["timeframe"]): r for r in csv.DictReader(f)}
+
+
+def load_candles(data_dir, row):
+    if not row or not row.get("file"):
+        return []
+    path = data_dir / row["file"]
+    if not path.exists():
+        return []
+    out = []
+    with gzip.open(path, "rt", newline="", encoding="utf-8") as f:
+        for r in csv.DictReader(f):
+            try:
+                stamp = r.get("timestamp_ms") or r.get("time")
+                out.append(s.Candle(
+                    time=int(float(stamp)), open=float(r["open"]),
+                    high=float(r["high"]), low=float(r["low"]),
+                    close=float(r["close"]), volume=float(r.get("volume") or 0),
+                ))
+            except (TypeError, ValueError, KeyError, OverflowError):
+                continue
+    by_time = {x.time: x for x in out}
+    return [by_time[k] for k in sorted(by_time)]
+
+
+def contiguous(candles, start, end, interval):
+    return all(candles[j].time - candles[j-1].time == interval
+               for j in range(start + 1, end + 1))
+
+
+def simulate(candles, i, direction, atr, interval, horizon):
+    entry_i = i + 1
+    end = entry_i + horizon - 1
+    if end >= len(candles) or not contiguous(candles, i, end, interval):
+        return None
+    entry = float(candles[entry_i].open)
+    risk = float(atr) * STOP_ATR
+    if not math.isfinite(risk) or risk <= 0 or entry <= 0:
+        return None
+    sign = 1 if direction == "BUY" else -1
+    stop = entry - sign * risk
+    target = entry + sign * risk * TARGET_R
+    outcome, exit_price, exit_i = "TIMEOUT", float(candles[end].close), end
+    for j in range(entry_i, end + 1):
+        bar = candles[j]
+        stop_hit = bar.low <= stop if direction == "BUY" else bar.high >= stop
+        target_hit = bar.high >= target if direction == "BUY" else bar.low <= target
+        if stop_hit and target_hit:
+            outcome, exit_price, exit_i = "LOSS_SAME_BAR_CONSERVATIVE", stop, j
+            break
+        if stop_hit:
+            outcome, exit_price, exit_i = "LOSS", stop, j
+            break
+        if target_hit:
+            outcome, exit_price, exit_i = "WIN", target, j
+            break
+    before_exit = candles[entry_i:exit_i]
+    highs = [entry, exit_price] + [float(x.high) for x in before_exit]
+    lows = [entry, exit_price] + [float(x.low) for x in before_exit]
+    if direction == "BUY":
+        mfe = (max(highs) - entry) / risk
+        mae = (min(lows) - entry) / risk
+    else:
+        mfe = (entry - min(lows)) / risk
+        mae = (entry - max(highs)) / risk
+    gross = ((exit_price - entry) / risk) * sign
+    return {
+        "outcome": outcome, "realized_r": gross, "mfe_r": mfe, "mae_r": mae,
+        "entry_price": entry, "exit_price": exit_price,
+        "exit_time_ms": candles[exit_i].time + interval,
+        **{f"net_r_{bps}bps": gross - (entry * bps / 10000.0) / risk for bps in COST_BPS},
+    }
+
+
+def build_features(candles):
+    n = len(candles)
+    atr = s.atr_values(candles, 14)
+    adx = s.adx_values(candles, 14)
+    md, sig = s.impulse_macd_series(candles)
+    sqz = s.sqzmom_histogram(candles)
+    colors = s.histogram_colors(sqz)
+    ema20 = s.ema([float(x.close) for x in candles], 20)
+    features = []
+    for i, c in enumerate(candles):
+        prior20 = candles[max(0, i-20):i]
+        prior10 = candles[max(0, i-10):i]
+        prev_atr = atr[i-1] if i > 0 else None
+        tr = max(c.high-c.low, abs(c.high-candles[i-1].close), abs(c.low-candles[i-1].close)) if i else c.high-c.low
+        atr_hist = [float(x) for x in atr[max(0, i-60):i] if x is not None and math.isfinite(float(x))]
+        atr_rank = (sum(x <= float(prev_atr) for x in atr_hist) / len(atr_hist)) if atr_hist and prev_atr else None
+        prior_vol = [float(x.volume) for x in prior20 if float(x.volume) > 0]
+        vol_med = statistics.median(prior_vol) if prior_vol else None
+        vol_ratio = float(c.volume) / vol_med if vol_med and vol_med > 0 else None
+        rng = max(0.0, float(c.high)-float(c.low))
+        clv = (float(c.close)-float(c.low))/rng if rng > 0 else 0.5
+        hist = float(md[i])-float(sig[i]) if md[i] is not None and sig[i] is not None else None
+        hist_prev = float(md[i-3])-float(sig[i-3]) if i >= 3 and md[i-3] is not None and sig[i-3] is not None else None
+        er = s._timeframe_efficiency_ratio(candles[:i+1], 14) if i >= 14 else None
+        hi20 = max((float(x.high) for x in prior20), default=None)
+        lo20 = min((float(x.low) for x in prior20), default=None)
+        hi10 = max((float(x.high) for x in prior10), default=None)
+        lo10 = min((float(x.low) for x in prior10), default=None)
+        features.append({
+            "atr": float(atr[i]) if atr[i] is not None else None,
+            "adx": float(adx[i]) if adx[i] is not None else None,
+            "adx_rising": bool(adx[i] is not None and i >= 3 and adx[i-3] is not None and adx[i] > adx[i-3]),
+            "er": float(er) if er is not None else None,
+            "atr_rank_60": atr_rank,
+            "tr_atr_prev": tr / float(prev_atr) if prev_atr and prev_atr > 0 else None,
+            "volume_ratio_20": vol_ratio,
+            "close_location": clv,
+            "body_atr": abs(float(c.close)-float(c.open))/float(prev_atr) if prev_atr and prev_atr > 0 else None,
+            "range20_atr": (hi20-lo20)/float(prev_atr) if hi20 is not None and lo20 is not None and prev_atr and prev_atr > 0 else None,
+            "prior_high20": hi20, "prior_low20": lo20,
+            "prior_high10": hi10, "prior_low10": lo10,
+            "ema20_slope_atr": (float(ema20[i])-float(ema20[i-3]))/float(prev_atr) if i >= 3 and ema20[i] is not None and ema20[i-3] is not None and prev_atr else None,
+            "impulse_hist": hist,
+            "impulse_hist_change3": hist-hist_prev if hist is not None and hist_prev is not None else None,
+            "sqzmom": float(sqz[i]) if sqz[i] is not None else None,
+            "sqzmom_color": colors[i],
+            "roc3": float(c.close)/float(candles[i-3].close)-1 if i >= 3 and candles[i-3].close else None,
+        })
+    return features
+
+
+def candidates_for_series(candles, features, timeframe, asset, venue, daily, hourly):
+    interval = TF_MS[timeframe]
+    horizon = HORIZON[timeframe]
+    rows = []
+    for i in range(65, len(candles)-horizon-1):
+        f = features[i]
+        p = features[i-1]
+        if f["atr"] is None or f["prior_high20"] is None or f["prior_low20"] is None:
+            continue
+        c, prev = candles[i], candles[i-1]
+        families = []
+        # Structural range breaks: the prior range is fixed before the current close.
+        for window, high_key, low_key in (
+            (10, "prior_high10", "prior_low10"),
+            (20, "prior_high20", "prior_low20"),
+        ):
+            high, low = f[high_key], f[low_key]
+            prev_high, prev_low = p[high_key], p[low_key]
+            if high is not None and prev_high is not None and c.close > high and prev.close <= prev_high:
+                families.append((f"range_break_{window}", "BUY"))
+            if low is not None and prev_low is not None and c.close < low and prev.close >= prev_low:
+                families.append((f"range_break_{window}", "SELL"))
+        # Liquidity sweep followed by close reclaim of the pre-existing range.
+        low, high = f["prior_low20"], f["prior_high20"]
+        if c.low < low and c.close > low and f["close_location"] >= 0.65:
+            families.append(("sweep_reclaim_20", "BUY"))
+        if c.high > high and c.close < high and f["close_location"] <= 0.35:
+            families.append(("sweep_reclaim_20", "SELL"))
+        # Compression-to-expansion: low prior ATR percentile, then directional range expansion.
+        if p["atr_rank_60"] is not None and p["atr_rank_60"] <= 0.30 and f["tr_atr_prev"] is not None and f["tr_atr_prev"] >= 1.20:
+            if f["close_location"] >= 0.70:
+                families.append(("compression_release", "BUY"))
+            if f["close_location"] <= 0.30:
+                families.append(("compression_release", "SELL"))
+        # Exact LazyBear transition is a control feature, not the only event definition.
+        prev_h, cur_h = p["impulse_hist"], f["impulse_hist"]
+        if prev_h is not None and cur_h is not None:
+            if prev_h <= 0 < cur_h:
+                families.append(("impulse_transition", "BUY"))
+            if prev_h >= 0 > cur_h:
+                families.append(("impulse_transition", "SELL"))
+        if f["volume_ratio_20"] is not None and f["volume_ratio_20"] >= 1.50:
+            for fam, side in list(families):
+                if fam.startswith("range_break_"):
+                    families.append(("volume_" + fam, side))
+        if not families:
+            continue
+        # Context uses only the last fully closed daily/hourly bars at this timestamp.
+        event_close = c.time + interval
+        drows = [x for x in daily if x.time + TF_MS["1d"] <= event_close]
+        hrows = [x for x in hourly if x.time + TF_MS["1h"] <= event_close]
+        daily_dir = None
+        if len(drows) >= 25:
+            dema = s.ema([float(x.close) for x in drows], 20)
+            daily_dir = "BUY" if dema[-1] is not None and drows[-1].close > dema[-1] else "SELL" if dema[-1] is not None and drows[-1].close < dema[-1] else None
+        hourly_dir = None
+        if len(hrows) >= 25:
+            hema = s.ema([float(x.close) for x in hrows], 20)
+            hourly_dir = "BUY" if hema[-1] is not None and hrows[-1].close > hema[-1] else "SELL" if hema[-1] is not None and hrows[-1].close < hema[-1] else None
+        for family, direction in families:
+            result = simulate(candles, i, direction, f["atr"], interval, horizon)
+            if result is None:
+                continue
+            rows.append({
+                "asset": asset, "venue": venue, "timeframe": timeframe,
+                "family": family, "direction": direction,
+                "signal_time_ms": event_close, "signal_time_utc": __import__("datetime").datetime.fromtimestamp(event_close/1000, __import__("datetime").timezone.utc).isoformat(),
+                "daily_direction": daily_dir, "hourly_direction": hourly_dir,
+                "daily_aligned": daily_dir == direction if daily_dir else None,
+                "hourly_aligned": hourly_dir == direction if hourly_dir else None,
+                **{k: f[k] for k in ("atr_rank_60","tr_atr_prev","volume_ratio_20","adx","adx_rising","er","close_location","body_atr","range20_atr","ema20_slope_atr","impulse_hist","impulse_hist_change3","sqzmom","sqzmom_color","roc3")},
+                **result,
+            })
+    return rows
+
+
+def dedupe(rows, interval_ms):
+    kept, last = [], {}
+    for row in sorted(rows, key=lambda x: (x["asset"],x["venue"],x["timeframe"],x["family"],x["direction"],x["signal_time_ms"])):
+        key=(row["asset"],row["venue"],row["timeframe"],row["family"],row["direction"])
+        if row["signal_time_ms"] - last.get(key, -10**30) < interval_ms:
+            continue
+        kept.append(row)
+        last[key]=row["signal_time_ms"]
+    return kept
+
+
+def summarize(rows):
+    if not rows:
+        return {"signals":0}
+    out={"signals":len(rows),"wins":sum(x["outcome"]=="WIN" for x in rows),
+         "losses":sum(x["outcome"]!="WIN" for x in rows),
+         "win_rate":sum(x["outcome"]=="WIN" for x in rows)/len(rows)}
+    for key in ("realized_r","mfe_r","mae_r","net_r_5bps","net_r_10bps","net_r_20bps"):
+        vals=[float(x[key]) for x in rows if x.get(key) is not None]
+        out["avg_"+key]=sum(vals)/len(vals) if vals else None
+        out["median_"+key]=statistics.median(vals) if vals else None
+    out["assets"]=len({x["asset"] for x in rows})
+    out["daily_aligned_n"]=sum(x.get("daily_aligned") is True for x in rows)
+    out["daily_aligned_net10"]=(
+        sum(x["net_r_10bps"] for x in rows if x.get("daily_aligned") is True) /
+        sum(x.get("daily_aligned") is True for x in rows)
+    ) if any(x.get("daily_aligned") is True for x in rows) else None
+    return out
+
+
+def main():
+    ap=argparse.ArgumentParser()
+    ap.add_argument("--data",default="scanner3_research_data")
+    ap.add_argument("--output",default="scanner3_structural_trend_start.json")
+    args=ap.parse_args()
+    data=Path(args.data); coverage=load_coverage(data)
+    assets=sorted({k[0] for k in coverage})
+    rows=[]
+    for venue in ("spot","futures"):
+        for asset in assets:
+            daily=load_candles(data,coverage.get((asset,venue,"1d")))
+            hourly=load_candles(data,coverage.get((asset,venue,"1h")))
+            for tf in ("4h","1h"):
+                candles=load_candles(data,coverage.get((asset,venue,tf)))
+                if len(candles)<100:
+                    continue
+                features=build_features(candles)
+                rows.extend(candidates_for_series(candles,features,tf,asset,venue,daily,hourly))
+    clustered=dedupe(rows, 42*TF_MS["4h"])
+    report={}
+    for tf in ("4h","1h"):
+        report[tf]={}
+        for venue in ("spot","futures"):
+            report[tf][venue]={}
+            for family in sorted({x["family"] for x in rows if x["timeframe"]==tf and x["venue"]==venue}):
+                report[tf][venue][family]={}
+                for side in ("BUY","SELL"):
+                    raw=[x for x in rows if x["timeframe"]==tf and x["venue"]==venue and x["family"]==family and x["direction"]==side]
+                    ded=[x for x in clustered if x["timeframe"]==tf and x["venue"]==venue and x["family"]==family and x["direction"]==side]
+                    report[tf][venue][family][side]={"raw":summarize(raw),"deduplicated":summarize(ded)}
+    payload={
+        "dataset":{"assets":len(assets),"coverage_rows":len(coverage),"spot_assets":len({k[0] for k in coverage if k[1]=="spot"}),"futures_assets":len({k[0] for k in coverage if k[1]=="futures"})},
+        "method":"Independent causal structural candidates on closed 4h and 1h candles; next-bar open entries; 1.5 ATR stop; 1.5R target; conservative same-bar stop first; full-horizon MFE/MAE excluded from trade-lifetime metrics.",
+        "candidate_families":["range_break_10","range_break_20","volume_range_break_10","volume_range_break_20","sweep_reclaim_20","compression_release","impulse_transition"],
+        "raw_candidate_count":len(rows),"deduplicated_candidate_count":len(clustered),
+        "summary":report,"records":rows,
+        "limitations":[
+            "The 4h structural candidates are research labels, not production-approved trend signals.",
+            "Spot lower-timeframe entry execution is not evaluated here; Spot 4h/1h trend discovery is evaluated separately from Futures.",
+            "No historical order-book, funding, open-interest or liquidation series is synthesized.",
+            "The 1h path is an early-warning candidate; it is not allowed to replace 4h confirmation until its independent value is proven.",
+            "Asset/time holdout and bootstrap confidence intervals must be run after the candidate families are frozen.",
+        ],
+    }
+    out=Path(args.output); out.write_text(json.dumps(payload,indent=2,allow_nan=False),encoding="utf-8")
+    if rows:
+        with out.with_suffix(".csv").open("w",newline="",encoding="utf-8") as f:
+            w=csv.DictWriter(f,fieldnames=list(rows[0].keys()));w.writeheader();w.writerows(rows)
+    md=["# Scanner 3 — structural 4h trend-start and 1h early-warning study","",
+        f"- Frozen assets: {payload['dataset']['assets']}; raw candidates: {len(rows)}; de-duplicated: {len(clustered)}.",
+        "- Trend candidates are generated from prior-range breakouts, sweep/reclaims, compression releases and exact Impulse-MACD transitions.",
+        "- Impulse-MACD is one control family, not the sole trend-start definition.",
+        "- All features use closed candles; entries use the next bar open; future candles are used only for trade outcomes.","",
+        "## Results by timeframe, venue, family and direction",""]
+    for tf,venues in report.items():
+        md += [f"### {tf}",""]
+        for venue,families in venues.items():
+            md += [f"#### {venue}",""]
+            for family,sides in families.items():
+                for side,scopes in sides.items():
+                    x=scopes["deduplicated"]
+                    md.append(f"- {family} {side}: n={x.get('signals',0)}, assets={x.get('assets',0)}, win rate={x.get('win_rate')}, net R 5/10/20 bps={x.get('avg_net_r_5bps')}/{x.get('avg_net_r_10bps')}/{x.get('avg_net_r_20bps')}.")
+            md.append("")
+    md += ["## Limitations",""]+["- "+x for x in payload["limitations"]]
+    out.with_suffix(".md").write_text("\n".join(md)+"\n",encoding="utf-8")
+    print(json.dumps({"raw_candidate_count":len(rows),"deduplicated_candidate_count":len(clustered),"summary":report},indent=2,allow_nan=False))
+
+
+if __name__=="__main__":
+    main()

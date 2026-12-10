@@ -588,7 +588,7 @@ def aligned_15m_order_block_breakout(
     return ob
 
 def _self_test() -> None:
-    global aligned_15m_order_block_breakout, _smc_build_all_boxes
+    global aligned_15m_order_block_breakout, aligned_15m_order_block_breakout_diagnostic, _smc_build_all_boxes
     assert daily_allowed_direction([
         {"open": 10, "close": 11},
         {"open": 11, "close": 12},

@@ -219,3 +219,17 @@ A separate Kraken Spot REST supplement succeeded for the same frozen 100-asset s
 - Median zero-volume share was 33.1% on 5m and 7.9% on 15m. Some pairs were almost entirely inactive (for example OUSD), so the Spot entry replay must apply the same as-of activity checks and report eligible coverage separately.
 
 The entry replay workflow merges this Spot supplement with the frozen Futures/Spot research artifact. The first merged replay exposed a schema mismatch: the Spot supplement wrote its timestamp under "time", while the replay loader initially expected "timestamp_ms"; therefore that run did not actually load Spot lower-timeframe candles. The loader has now been corrected to accept both columns, and the Spot/Futures-separated entry replay must be rerun before any Spot entry conclusion is drawn. The official long-history Spot OHLCVT archive remains a separate future data option; it has not been downloaded.
+
+
+## 15. Spot/Futures entry replay after timestamp fix
+
+The merged replay was rerun after fixing the Spot timestamp parser. It now confirms that the Spot 5m/15m supplement is actually loaded:
+- Spot lower-timeframe coverage: 95 assets; 1h cross events with a complete 24h 5m outcome window: 99; 4h events with a complete 24h outcome window: only 8.
+- Futures on the initial lower-timeframe artifact: 390 1h and 113 4h events had a complete 24h outcome window.
+
+Spot entry results are not strong enough to support a rule:
+- Spot 1h entry families were negative after 10 bps costs (for example, immediate entry: 61 trades, 32.8% wins, -0.651R net average).
+- Spot 4h has only 8 mature events. The best isolated result was 5 trades for the 15m-color variant (3 wins, +0.076R net at 10 bps), but its daily-aligned subset had only 2 trades and was negative. This is not meaningful evidence.
+- SMC retest results with one trade are ignored.
+
+This confirms the Spot supplement works technically, but 2.5 days of 5m history is far too short for a robust Spot entry study. The Spot long-history archive or a longer rolling collection is needed. The 4h Futures candidate remains the only promising entry hypothesis in the current small sample, and it still requires the extended Futures replay and independent validation.

@@ -718,7 +718,7 @@ def _signal_text(signals: list[dict[str, Any]], data: dict[str, Any], manual=Fal
             elif item.get("basket_id") == "futures_volume_growth":
                 rank_text = f"رتبه رشد حجم: {metrics.get('volume_growth_rank','N/A')}/10 | رشد حجم ۲۴ساعته در مقایسه با ۲۴ساعت قبل: {_fmt(metrics.get('volume_change24h'))}"
             elif item.get("basket_id") == "always_watch":
-                rank_text = "پایش دائمی BTC/طلا؛ خارج از سهمیهٔ سه سبد"
+                rank_text = "پایش دائمی BTC/طلا؛ خارج از سهمیهٔ چهار سبد"
             else:
                 rank_text = f"رتبه ADX/ER روزانه: {metrics.get('daily_rank','N/A')}/{metrics.get('daily_rank_total','N/A')} | ADX: {metrics.get('adx_1d','N/A')} | ER: {metrics.get('er_1d','N/A')} | امتیاز: {metrics.get('daily_score','N/A')}"
             lines.append(rank_text)

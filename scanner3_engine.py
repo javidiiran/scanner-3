@@ -404,8 +404,8 @@ def _shared_signal_core(symbol,bundle,engine,direction_override=None,higher_cont
     return template,None,None
 
 
-def _engine_one(symbol,bundle):
-    return _shared_signal_core(symbol,bundle,"ENGINE_1_GENERAL")
+def _engine_one(symbol,bundle,asof_ms=None):
+    return _shared_signal_core(symbol,bundle,"ENGINE_ALL_MARKETS",asof_ms=asof_ms)
 
 
 def _hourly_phase_blocks_signal(phase):

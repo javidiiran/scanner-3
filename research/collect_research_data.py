@@ -111,10 +111,9 @@ def main():
             for tf,mins,lookback in (("1h",60,a.days),("4h",240,a.days),("1d",1440,a.days),("15m",15,180),("5m",5,180),("1m",1,7)):
                 start=now-lookback*86400; rows=[]
                 while start<now:
-                    # Kraken chart history accepts large bounded windows; 4,500 bars
-                    # per request cuts the 180-day lower-TF collection from >10k calls
-                    # to about 1.1k across the frozen 51-contract Futures sample.
-                    end=min(now,start+mins*60*4499)
+                    # The Futures chart endpoint truncates responses at about 2,000 bars.
+                    # Stay below that ceiling; larger windows silently skip history.
+                    end=min(now,start+mins*60*1899)
                     url="https://futures.kraken.com/api/charts/v1/trade/%s/%s?from=%d&to=%d"%(contract,tf,start,end)
                     data=get(url)
                     batch=data.get("candles",[])

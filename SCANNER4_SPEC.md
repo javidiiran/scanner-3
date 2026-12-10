@@ -42,30 +42,36 @@ engine will not be imported or called.
 All slope and candle tests use CLOSED candles. No minimum slope magnitude is
 imposed: any non-zero slope reversal toward the allowed direction is eligible.
 
-1. **4h trigger / stage 1 start**
-   - Read the main line (MD) of Impulse MACD on 4h; do not use a MACD/Signal
-     crossover.
-   - A reversal of the MD line's slope toward the symbol's allowed direction
-     starts stage 1.
-2. **Stage 1 filters (maximum four hours)**
-   - 1h: both of the last two closed-candle MD slopes must match the direction.
-   - 15m: latest closed-candle MD slope must match.
-   - 5m: latest closed-candle MD slope must match.
-   - All three conditions must be true together to advance.
-   - If they do not all confirm within four hours, stage 1 expires.
-3. **Stage 2 (unlimited wait)**
-   - After stage 1 confirmation, wait without a time limit for the first new
-     1m MD slope reversal toward the same direction.
-   - That reversal emits the signal and removes the candidate from waiting.
-4. A change in the symbol's allowed daily direction invalidates an opposite
-   pending candidate. A single 4h candle event must never create duplicate
-   candidates or duplicate signals.
+1. **4h trigger**
+   - Read the main line (MD) of Impulse MACD on 4h; no MACD/Signal crossover.
+   - Any fresh change from a non-aligned slope (down/flat for BUY, up/flat for
+     SELL) to a slope toward the allowed direction starts stage 1.
+2. **1h confirmation (within the four-hour stage-1 window)**
+   - The first subsequent closed 1h candle whose MD slope changes toward the
+     allowed direction confirms the hourly gate.
+3. **15m + 5m + SMC gate (same evaluation)**
+   - Latest closed 15m and 5m MD slopes must both point in the allowed
+     direction at the same scan evaluation.
+   - A direction-aligned LuxAlgo SMC Order Block must be confirmed after the
+     1h turn. The latest closed 15m price candle itself must close through that
+     box in the signal direction. Any later re-entry invalidates the breakout.
+   - The LuxAlgo OB builder is ported from Scanner 3 / Scanner 10.3, retaining
+     internal length 5, swing length 50, ATR length 200, ATR volatility
+     parsing, close-based structure breaks, and high/low mitigation.
+4. **Stage 2 (unlimited wait)**
+   - After the 1h + 15m + 5m + SMC gate passes, wait without a time limit for
+     the first new 1m MD slope change toward the same direction.
+   - That 1m event emits the signal. Earlier filters are not rechecked after
+     stage 2 begins.
+5. Stage 1 expires four hours after the 4h trigger. A change in the allowed
+   daily direction invalidates an opposite candidate. A consumed 4h candle
+   cannot arm another candidate.
 
 ## Current implementation status
 
-- `scanner4_engine.py` contains pure indicator helpers, the three-candle
-  direction label, slope-reversal detection, the two-stage candidate state
-  machine, and self-tests.
+- `scanner4_engine.py` contains the exact Scanner 3 LazyBear Impulse MACD MD
+  calculation, three-candle direction label, the two-stage candidate state
+  machine, Scanner 3 LuxAlgo SMC OB port for 15m, and self-tests.
 - Exchange data adapters, daily ADX/ER ranking and unique basket assembly,
   Telegram panel/report implementation, persistent state integration,
   basket deletion controls, and workflow replacement are not yet implemented.

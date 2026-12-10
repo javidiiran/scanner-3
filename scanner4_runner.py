@@ -67,7 +67,7 @@ def _fetch_cached_candles(symbol: str, timeframe: str, interval_ms: int):
 
 def _default_state() -> dict[str, Any]:
     return {
-        "schema_version": 4,
+        "schema_version": 5,
         STATE_KEY: {
             "scanner4_version": 2,
             "basket_rebuild_hour_utc": None,
@@ -75,7 +75,7 @@ def _default_state() -> dict[str, Any]:
             "spot_basket": [],
             "movers_basket": [],
             "volume_growth_basket": [],
-            "basket_schema_version": 1,
+            "basket_schema_version": 2,
             "basket_metrics": {},
             "always_watch_status": {},
             "last_always_watch_status_report_hour_utc": None,
@@ -904,7 +904,7 @@ def run_cycle(manual_report=False) -> int:
     utc_hour = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:00Z")
     utc_date = datetime.now(timezone.utc).date().isoformat()
     if (data.get("basket_rebuild_hour_utc") != utc_hour
-            or data.get("basket_schema_version") != 1
+            or data.get("basket_schema_version") != 2
             or not any(data.get(k) for k in ("futures_basket", "spot_basket", "movers_basket", "volume_growth_basket"))):
         refresh_daily = data.get("daily_metrics_date_utc") != utc_date or not data.get("basket_metrics")
         futures, spot, movers, volume_growth, metrics = build_baskets(
@@ -915,7 +915,7 @@ def run_cycle(manual_report=False) -> int:
         data["spot_basket"] = spot
         data["movers_basket"] = movers
         data["volume_growth_basket"] = volume_growth
-        data["basket_schema_version"] = 1
+        data["basket_schema_version"] = 2
         data["basket_metrics"] = metrics
         data["daily_metrics_date_utc"] = utc_date if refresh_daily else data.get("daily_metrics_date_utc")
         data["basket_rebuild_hour_utc"] = utc_hour

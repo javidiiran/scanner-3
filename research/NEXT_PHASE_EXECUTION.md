@@ -153,7 +153,10 @@ Only after deterministic replay, untouched out-of-sample testing, and live shado
 
 
 - The extended entry replay is complete (workflow run [48509540758](https://github.com/javidiiran/scanner-3/actions/runs/48509540758), artifact ID `16385516123`). It covers 10,308 mature 1h/4h cross events. The dual asset+BTC daily context remains robust across venue-separated OOS folds, but none of the tested entry methods produced a stable positive result after costs. The earlier 14-day 4h SELL edge failed to replicate on 30-day 5m Futures history and is withdrawn. See sections 16–19 in `FIRST_PASS_RESULTS.md`.
-- Current decision: no entry rule is ready for production. Continue discovery of causal first-pullback/structure/volume entry families and validate on a genuinely untouched time window. The exact unified engine's six-day replay and 1m-pending analysis are still running.
+- Current decision: no entry rule is ready for production. Continue discovery of causal first-pullback/structure/volume entry families and validate on a genuinely untouched time window. The exact unified engine's six-day replay is complete: 85 signals, -0.131R average net at 10 bps; 117 deduplicated 1m-pending candidates averaged -0.0066R net at 10 bps and were delayed 46 minutes on average. Details are in section 20 of FIRST_PASS_RESULTS.md.
+
+
+- The latest causal entry-feature replay (workflow run [48510418096](https://github.com/javidiiran/scanner-3/actions/runs/48510418096), artifact ID `16386141321`) tested relative volume, close location, EMA slope, MACD histogram acceleration, Impulse alignment, range expansion, and BTC-relative 5m ROC. A few subsets improved the 10 bps result slightly, but every tested subset remained negative at 20 bps. The next run adds held-out asset/time folds for the most promising filters; none is accepted yet.
 
 ### Immediate next actions
 1. Complete the exact unified-engine six-day replay and analyze rejection reasons, confirmed signals, and counterfactual 5m entries held at the 1m confirmation gate.

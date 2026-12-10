@@ -236,3 +236,39 @@ This confirms the Spot supplement works technically, but 2.5 days of 5m history 
 
 
 **Daily-context timing caveat:** the preliminary 4h entry subset figures above used the asset/BTC daily context attached to the higher-timeframe cross event. A later correction moved the context check to the actual 5m entry timestamp to avoid any possible daily-close lookahead. Its first replay unexpectedly returned zero aligned entries, so I added explicit daily-series/index diagnostics and am rerunning it. Until that is resolved, the earlier daily-aligned entry figures are provisional cross-time-context results, not final entry-time-aligned performance.
+
+
+## 16. Venue-separated trend-start validation
+
+The same cross-event rules were evaluated separately on Spot and Futures, with five held-out asset/time folds per venue. Requiring both the asset's daily Impulse direction and BTC's daily Impulse direction to match the candidate direction improved precision over the unfiltered 1h/4h cross baseline in every fold:
+
+| Venue / timeframe | Baseline precision | Dual-daily precision | Dual-daily OOS fold precision |
+|---|---:|---:|---|
+| Spot 1h | 41.5% | 49.8% | 48.4%, 50.0%, 46.9%, 52.5%, 42.9% |
+| Spot 4h | 30.5% | 39.4% | 50.0%, 47.7%, 60.5%, 54.5%, 50.0% |
+| Futures 1h | 43.3% | 51.6% | 51.6%, 51.3%, 48.8%, 56.6%, 58.3% |
+| Futures 4h | 31.8% | 42.3% | 46.8%, 51.2%, 50.0%, 51.1%, 44.4% |
+
+This is the most consistent trend-start filter found so far. It is a context/quality filter, not an entry trigger: it reduces event coverage, and the entry replay shows that a correctly classified trend can still have a poor entry if the timing rule is late. The result should be tested again on the extended collection before promotion.
+
+## 17. Entry results with daily context evaluated at the actual entry timestamp
+
+The daily context was corrected to be computed as of the actual 5m entry time, not copied from the later 1h/4h cross event. The corrected replay also includes BUY/SELL breakdowns.
+
+- The 4h Futures SQZMOM 5m + 15m Impulse route with asset-daily alignment produced 20 liquid entries: 19 SELL and only 1 BUY. With a 1.5 ATR stop, the combined subset was +0.332R net per trade at 10 bps and +0.039R at 20 bps; the 19 SELL entries averaged +0.272R at 10 bps. This is a promising SELL-only hypothesis, not evidence for a symmetric BUY/SELL rule.
+- At a 1 ATR stop, the same subset was +0.435R at 10 bps but approximately flat at 20 bps. The 1.5 ATR stop is more robust to the harsher cost assumption in this sample.
+- Adding BTC daily alignment left 19 entries, all SELL, and slightly reduced the 1.5 ATR result to +0.272R at 10 bps and -0.035R at 20 bps. BTC daily alignment helps cross classification, but it does not necessarily improve the later entry.
+- The zero-delay 4h immediate route with asset+BTC daily alignment produced 20 SELL entries; at a 2 ATR stop it was +0.325R net at 10 bps and +0.025R at 20 bps. This remains a small, regime-specific sample.
+- The 1h post-cross entry families remained negative after costs. The best 1h early candidate was the last pre-cross 5m SQZMOM signal within the preceding hour, restricted to asset-daily alignment: 87 entries (14 BUY, 73 SELL), +0.137R at 10 bps with a 1 ATR stop, but -0.249R at 20 bps. With a 1.5 ATR stop it fell to +0.065R at 10 bps and -0.193R at 20 bps. This is not robust enough to accept.
+- Spot entry results remain too short and too small to support a rule: only 99 Spot 1h and 8 Spot 4h events had complete 24h outcomes.
+
+**Current decision:** keep the dual-daily context as the best cross-event quality filter; do not promote the current 1h entry logic; retain the 4h Futures SELL route only as a candidate for extended-history replication. BUY requires separate research rather than assuming symmetry.
+
+## 18. Initial data quality audit
+
+The merged initial research artifact plus Spot entry supplement passed the strict audit:
+- 100 frozen assets.
+- 781 candle series audited across Spot/Futures and available timeframes.
+- Zero critical issues: no duplicate timestamps, invalid OHLC, negative volume, non-finite required fields, missing files, or coverage row-count mismatches.
+- No irregular timestamp gaps were found in the audited series.
+- Futures 1m data in this initial artifact is only 3 days (4,320 bars per contract), and Futures 5m is 14 days (4,032 bars per contract); the extended collection is still required for the longer replay.

@@ -151,8 +151,8 @@ def advance_candidate(
     fifteen_minute_line: Iterable[float],
     five_minute_line: Iterable[float],
     one_minute_line: Iterable[float],
-    one_minute_candles: Iterable[dict[str, Any]] = (),
     four_hour_bar_time_ms: int,
+    one_minute_candles: Iterable[dict[str, Any]] = (),
     one_hour_bar_time_ms: int | None = None,
     fifteen_minute_candles: Iterable[dict[str, Any]] = (),
 ) -> CandidateResult:

@@ -99,3 +99,13 @@ Only after deterministic replay, untouched out-of-sample testing, and live shado
 - Do not add a basket or rank-based restriction to live Scanner 3.
 - Do not change production thresholds based on the six-symbol baseline.
 - Do not claim the 50-asset study is complete until its data manifest, coverage report, event catalogue, ablations, and out-of-sample artifacts exist and have been inspected.
+
+
+## Data collection implementation
+
+- Added `research/collect_research_data.py` and isolated workflow `.github/workflows/scanner3-research-data.yml`.
+- Baseline is 100 assets, selected from rank bands 1–50, 51–150, 151–300, and 301–500; BTC is forced into the sample.
+- The collector writes a frozen manifest and separate Spot/Futures OHLC files. Futures coverage requests 180d 1h/4h/1d, 30d 15m, 14d 5m, and 3d 1m. Spot REST coverage is recorded separately and capped by Kraken's 720-candle OHLC limit.
+- A draft research PR exists only to validate this isolated research workflow; it is not approved for merge. Production main remains unchanged.
+- Initial collector attempts exposed a variable-scope bug before data collection. The failure was confirmed from Actions logs and corrected. Do not count those failed attempts as data or results.
+- The corrected collector runs are in progress. A run is not accepted until its job succeeds, its artifact is downloaded, and its manifest plus coverage matrix are inspected.

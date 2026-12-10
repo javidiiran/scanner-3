@@ -103,12 +103,20 @@ class TelegramControl:
         elif action == "scanner4_manual_report":
             threading.Thread(target=app.send_manual_report, name="scanner4-manual-report", daemon=True).start()
             answer = "گزارش دستی در حال آماده‌سازی است."
+        elif action == "scanner4_basket_list":
+            threading.Thread(target=app.send_basket_list, name="scanner4-basket-list", daemon=True).start()
+            answer = "فهرست سه سبد در حال ارسال است."
         elif action == "scanner4_clear_daily_signals":
             count = app.clear_daily_signals()
             answer = f"تاریخچهٔ امروز پاک شد: {count} سیگنال."
         elif action.startswith("scanner4_remove:"):
-            symbol = action.split(":", 1)[1]
-            answer = "نماد از اسکن تا بازسازی بعدی سبد حذف شد." if app.handle_remove(symbol) else "نماد در سبد فعال پیدا نشد."
+            parts = action.split(":", 2)
+            if len(parts) == 3:
+                removed, replacement = app.handle_remove(parts[1], parts[2])
+                answer = (f"از سبد حذف شد؛ جایگزین: {replacement}" if replacement
+                          else "از سبد حذف شد؛ جایگزین واجدشرایطی در رتبه‌بندی موجود نبود.") if removed else "نماد در این سبد پیدا نشد."
+            else:
+                answer = "دکمه قدیمی است؛ فهرست ارزها را دوباره باز کنید."
         self._answer(callback.get("id"), answer)
 
     def close(self):
@@ -150,6 +158,7 @@ def _self_test():
     assert "scanner4_remove:" in TelegramControl._handle_update.__code__.co_consts
     assert "scanner4_clear_daily_signals" in TelegramControl._handle_update.__code__.co_consts
     assert "scanner4_manual_report" in TelegramControl._handle_update.__code__.co_consts
+    assert "scanner4_basket_list" in TelegramControl._handle_update.__code__.co_consts
     print("Scanner 4 continuous runner self-tests: OK")
 
 

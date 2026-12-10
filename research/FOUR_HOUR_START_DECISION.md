@@ -159,6 +159,21 @@ With next-4h-open entry, 1.5 ATR stop, 1.5R target:
 
 
 
+
+### Composite result after merging overlapping start families
+
+Because the three patterns often occur in the same 4h episode, I also merged same-asset, same-direction events within a seven-day horizon and kept only the earliest start event in each cluster. This is a more realistic "any of the three start types" composite than adding family counts:
+
+- Futures: 309 unique directional episodes across 51 assets; 53.7% wins; +0.297R net10 and +0.251R net20.
+- Spot: 376 unique directional episodes across 94 assets; 52.1% wins; +0.206R net10 and +0.097R net20.
+
+The composite remains regime-sensitive:
+- Futures monthly net10: July +0.200R, August -0.447R, September +0.037R, October +0.488R, November +0.642R, December +1.158R.
+- Spot monthly net10: August -0.483R, September -0.349R, October +0.075R, November +0.448R, December +0.893R.
+
+So the three families are better treated as a **single scored 4h bearish-start model with three structural evidence types**, not three independent alerts. It needs a market-regime classifier or stronger BTC-relative context to avoid the weak August/September periods.
+
+
 ### Three distinct 4h bearish-start families emerged
 
 Under the same daily-aligned / ATR-rank <=25% / ADX-not-rising / volume-ratio <4 context, three different 4h structures show positive net expectancy in both venues:

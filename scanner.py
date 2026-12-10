@@ -1032,7 +1032,7 @@ def build_report(report_number: int, btc_symbol: str, btc_data: dict[str, Any],
         f"BTC وضعیت بازار 1H: {btc_phase.get('regime', 'نامشخص')} / {btc_phase.get('phase', 'نامشخص')} | Trend {fmt_num(btc_phase.get('trend_score'))}/100 | Range {fmt_num(btc_phase.get('range_score'))}/100",
         f"RSI 1h: {btc_rsi:.2f}" if btc_rsi is not None else "RSI 1h: N/A",
     ])
-    rating_icons = {"BUY": "🟢", "SELL": "🔴", "NEUTRAL": "⚪", "N/A": "⚪"}
+    rating_icons = {"BUY": "🟢", "STRONG_BUY": "🟢", "SELL": "🔴", "STRONG_SELL": "🔴", "NEUTRAL": "⚪", "N/A": "⚪"}
     if include_signal_technical_details:
         lines.append("BTC Technical Ratings — " + " | ".join(
             f"{tf} {rating_icons.get(str((btc_ratings or {}).get(tf) or 'N/A').upper(), '⚪')}"

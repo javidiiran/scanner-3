@@ -587,54 +587,6 @@ def aligned_15m_order_block_breakout(
     ob, _ = aligned_15m_order_block_breakout_diagnostic(candles, direction, min_created_index)
     return ob
 
-def advance_candidate_second_motor(
-    state: dict[str, Any] | None, *, symbol: str, allowed_direction: str | None,
-    now_ms: int, four_hour_line: Iterable[float], one_hour_line: Iterable[float],
-    thirty_minute_line: Iterable[float], fifteen_minute_line: Iterable[float],
-    five_minute_line: Iterable[float], one_minute_line: Iterable[float],
-    thirty_minute_bar_time_ms: int,
-    one_minute_candles: Iterable[dict[str, Any]] = (),
-    fifteen_minute_candles: Iterable[dict[str, Any]] = (),
-) -> CandidateResult:
-    """Independent Motor 2: direction-aligned 4h/1h, fresh 30m turn; no daily gate."""
-    current = dict(state or {})
-    consumed_30m = int(current.get("last_30m_trigger_bar_time_ms", -1))
-    if allowed_direction not in ("BUY", "SELL"):
-        return CandidateResult({"stage": "IDLE", "last_30m_trigger_bar_time_ms": consumed_30m},
-                               reason="motor2_invalid_signal_direction")
-    if current.get("direction") not in (None, allowed_direction):
-        current = {"stage": "IDLE", "last_30m_trigger_bar_time_ms": consumed_30m}
-    if current.get("stage", "IDLE") == "IDLE":
-        aligned = (latest_slope_matches(four_hour_line, allowed_direction)
-                   and latest_slope_matches(one_hour_line, allowed_direction))
-        fresh_bar = int(thirty_minute_bar_time_ms) > consumed_30m
-        if not fresh_bar or not aligned or not slope_turn(thirty_minute_line, allowed_direction):
-            return CandidateResult(current or {"stage": "IDLE", "last_30m_trigger_bar_time_ms": consumed_30m},
-                                   reason="motor2_waiting_30m_trigger")
-        current = {
-            "symbol": symbol, "direction": allowed_direction,
-            "stage": "WAIT_15M_5M_OB", "created_at_ms": now_ms,
-            "one_hour_turn_bar_time_ms": int(thirty_minute_bar_time_ms) + 30 * 60 * 1000,
-            "last_4h_trigger_bar_time_ms": int(thirty_minute_bar_time_ms),
-            "last_30m_trigger_bar_time_ms": int(thirty_minute_bar_time_ms),
-            "motor": 2,
-        }
-    # Reuse the exact downstream 15m/5m/SMC and unlimited 1m confirmation path.
-    result = advance_candidate(
-        current, symbol=symbol, allowed_direction=allowed_direction, now_ms=now_ms,
-        four_hour_line=four_hour_line, one_hour_line=one_hour_line,
-        fifteen_minute_line=fifteen_minute_line, five_minute_line=five_minute_line,
-        one_minute_line=one_minute_line,
-        four_hour_bar_time_ms=int(thirty_minute_bar_time_ms),
-        one_minute_candles=one_minute_candles,
-        fifteen_minute_candles=fifteen_minute_candles,
-    )
-    if result.state is not None:
-        result.state["last_30m_trigger_bar_time_ms"] = int(current.get("last_30m_trigger_bar_time_ms", consumed_30m))
-        result.state["motor"] = 2
-    return result
-
-
 def _self_test() -> None:
     global aligned_15m_order_block_breakout, _smc_build_all_boxes
     assert daily_allowed_direction([

@@ -69,7 +69,7 @@ def _default_state() -> dict[str, Any]:
     return {
         "schema_version": 5,
         STATE_KEY: {
-            "scanner4_version": 2,
+            "scanner4_version": 3,
             "basket_rebuild_hour_utc": None,
             "futures_basket": [],
             "spot_basket": [],

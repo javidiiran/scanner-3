@@ -22,7 +22,7 @@ controlled replacement is explicitly approved.
    Skip missing/non-finite volume, gaps, or zero previous-window volume.
    Refresh on every exact UTC-hour basket rebuild; Basket 4 may overlap any
    other basket.
-5. BTC (PF_XBTUSD) and gold (PF_XAUTUSD) are always scanned by both motors,
+5. BTC (PF_XBTUSD) and gold (PF_XAUTUSD) are always scanned by all three motors,
    even when absent from all four baskets. If either is already in a basket,
    it is not scanned a second time under an extra always-watch membership.
    When neither is in a basket, signal provenance is recorded as always_watch
@@ -61,25 +61,45 @@ controlled replacement is explicitly approved.
 ## Signal state machine
 
 All slope and candle tests use CLOSED candles. No minimum slope magnitude is
-imposed: any non-zero slope reversal toward the candidate signal direction is eligible.
+imposed: any non-zero slope reversal toward the candidate signal direction is
+eligible. The 4h timeframe is never a trigger; it is an alignment filter only.
 
-1. **4h trigger** — A fresh change in the Impulse MACD main line (MD) slope
-   toward the candidate signal direction starts Stage 1. No MD/Signal crossover
-   is used.
-2. **1h confirmation** — The first fresh 1h MD slope change confirmed by a
-   1h candle that CLOSED after the 4h trigger is required.
-3. **15m + 5m + SMC gate** — Latest closed 15m and 5m MD slopes must both point
-   in the candidate signal direction on the same scan evaluation. A direction-aligned
-   LuxAlgo SMC Order Block must be formed after the confirming 1h candle has
-   CLOSED. The latest closed 15m price candle itself must close through the OB
-   in the signal direction. Any later re-entry invalidates the breakout.
-4. **Stage 2** — After the 1h + 15m + 5m + SMC gate passes, wait without a time
-   limit for the first fresh 1m MD slope change toward the same direction.
-   Closed 1m candles after Stage 2 starts are replayed so a turn is not lost
-   while the other basket symbols are being scanned. That event emits the
-   signal; earlier filters are not re-evaluated.
-5. Stage 1 expires four hours after the 4h trigger in either Stage-1 waiting
-   state. A consumed 4h candle cannot arm another candidate.
+Each basket membership and each BUY/SELL direction has an independent pending
+candidate for each of the three motors:
+
+1. **Motor 1 — 1h trigger:** A fresh 1h MACD main-line (MD) slope change toward
+   the candidate direction is the trigger. The latest 4h MD slope must point in
+   that same direction. There is no 4h trigger and no separate 1h confirmation
+   after a 4h event.
+2. **Motor 2 — 30m trigger:** A fresh 30m MD slope change toward the candidate
+   direction is the trigger. The latest 1h and 4h MD slopes must both point in
+   that same direction.
+3. **Motor 3 — 15m trigger:** A fresh 15m MD slope change toward the candidate
+   direction is the trigger. The latest 30m, 1h, and 4h MD slopes must all point
+   in that same direction.
+4. **Shared confirmation filters for all three motors:** After its own trigger
+   and higher-timeframe alignment pass, the candidate must pass the latest
+   closed 15m and 5m MD slope-direction checks on the same scan evaluation.
+   A direction-aligned LuxAlgo SMC Order Block must be formed after the
+   trigger-timeframe candle has CLOSED. The latest closed 15m price candle
+   itself must close through that OB in the signal direction. The final gate
+   is a fresh 1m MD slope change toward the same direction.
+5. The shared pre-1m confirmation stage expires four hours after that motor's
+   trigger. After the 15m/5m/SMC gate passes, wait without a time limit for the
+   first fresh 1m MD slope change. Closed 1m candles after this stage starts
+   are replayed so a turn is not lost while other basket symbols are scanned.
+   That event emits the signal; earlier filters are not re-evaluated.
+6. Each motor preserves the timestamp of its consumed trigger candle after
+   completion or expiry, so the same closed candle cannot arm a duplicate
+   candidate. The manual report counts each motor's accepted and rejected
+   filter evaluations separately; motor counts are never summed together.
+
+The LuxAlgo OB builder is ported from Scanner 3 / Scanner 10.3, retaining
+internal length 5, swing length 50, ATR length 200, ATR volatility parsing,
+close-based structure breaks, and high/low mitigation. SMC rejection diagnostics
+distinguish insufficient history, no box, no direction-aligned box, no new box
+after the trigger, no breakout, and breakout not occurring on the latest
+closed 15m candle.
 
 The LuxAlgo OB builder is ported from Scanner 3 / Scanner 10.3, retaining
 internal length 5, swing length 50, ATR length 200, ATR volatility parsing,
@@ -108,10 +128,15 @@ close-based structure breaks, and high/low mitigation.
 - Manual reports alone show all four basket member lists with per-symbol delete
   controls, filter/cycle statistics, BTC/XAUT status, and today's full signal
   history with issue time, issue price, current price, adverse-direction ❌,
-  and the originating basket and motor for each signal.
+  and the originating basket and motor for each signal. Filter diagnostics are
+  split into three independent motor sections; each trigger/alignment, 15m,
+  5m, SMC-box/breakout, and 1m factor shows its own accepted/rejected count.
+  Pending candidates and emitted signals are also shown per motor, never as
+  an aggregate across motors.
 - Each automated signal line displays the originating motor and basket:
-  Motor 1 is labeled «تریگر تغییر شیب MD چهار‌ساعته + تأیید تغییر شیب یک‌ساعته»;
-  Motor 2 is labeled «هم‌جهتی MD چهار‌ساعته و یک‌ساعته با جهت سیگنال + تریگر تغییر شیب ۳۰دقیقه‌ای»;
+  Motor 1 is labeled «تریگر تغییر شیب MACD یک‌ساعته + هم‌جهتی چهار‌ساعته»;
+  Motor 2 is labeled «تریگر تغییر شیب MACD نیم‌ساعته + هم‌جهتی یک‌ساعته و چهار‌ساعته»;
+  Motor 3 is labeled «تریگر تغییر شیب MACD پانزده‌دقیقه‌ای + هم‌جهتی نیم‌ساعته، یک‌ساعته و چهار‌ساعته»;
   the basket is explicitly labeled 1, 2, 3, or 4.
   The automatic report also retains weekly/daily/hourly price changes and both
   six-timeframe indicator rows for every signal: Technical Ratings and Impulse

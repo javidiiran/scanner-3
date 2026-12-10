@@ -1,11 +1,7 @@
 name: Scanner 3 Research Data Collection
 on:
-  push:
-    branches: [research/50-asset-start-study]
-    paths:
-      - "research/collect_research_data.py"
-      - ".github/workflows/scanner3-research-data.yml"
   pull_request:
+    types: [opened]
     branches: [main]
     paths:
       - "research/collect_research_data.py"

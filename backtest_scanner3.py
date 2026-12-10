@@ -31,7 +31,7 @@ TARGETS = {
     "ZRO": "PF_ZROUSD",
 }
 TF_MS = {"1m": 60_000, "5m": 300_000, "15m": 900_000,
-         "1h": 3_600_000, "1d": 86_400_000}
+         "1h": 3_600_000, "4h": 14_400_000, "1d": 86_400_000}
 FETCH_BARS = 4500
 MAX_HISTORY = 500
 HORIZON_BARS = 288  # 24 hours of 5m bars
@@ -307,7 +307,7 @@ def stats(rows):
 def fetch_asset(symbol, eval_start, eval_end, data_end):
     warmups = {"1m": 500*TF_MS["1m"], "5m": 500*TF_MS["5m"],
                "15m": 500*TF_MS["15m"], "1h": 500*TF_MS["1h"],
-               "1d": 65*TF_MS["1d"]}
+               "4h": 500*TF_MS["4h"], "1d": 65*TF_MS["1d"]}
     result = {}
     for tf, interval in TF_MS.items():
         start = eval_start - warmups[tf]
@@ -384,11 +384,13 @@ def run(days=30, output="scanner3_backtest.json"):
                     if arr[mid].time + interval <= asof: lo = mid+1
                     else: hi = mid
                 return arr[max(0,lo-MAX_HISTORY):lo]
-            c5s, c15s, c1hs, dailys, c1ms = (closed("5m"), closed("15m"),
-                closed("1h"), closed("1d"), closed("1m"))
+            c5s, c15s, c1hs, c4hs, dailys, c1ms = (closed("5m"), closed("15m"),
+                closed("1h"), closed("4h"), closed("1d"), closed("1m"))
             if min(len(c5s),len(c15s),len(c1hs),len(dailys),len(c1ms)) < 60:
                 continue
-            bundle = {"reason":"ok","c5":c5s,"c15":c15s,"c1h":c1hs,"c30":[]}
+            higher_context = engine._higher_timeframe_context(c4hs, dailys)
+            bundle = {"reason":"ok","c5":c5s,"c15":c15s,"c1h":c1hs,"c4h":c4hs,
+                      "c1d":dailys,"higher_context":higher_context,"c30":[]}
             # Inject only candles closed at this historical as-of time, then restore.
             original_fetch = s.fetch_candles
             def replay_fetch(requested_symbol, timeframe, interval_ms):

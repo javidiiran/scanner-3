@@ -208,3 +208,14 @@ SMC confluence at the candidate entry was also measured:
 - The zero-delay immediate route had two active-zone matches and both won, but two observations are not evidence.
 
 Current implication: do not require a new SMC break/retest before entry. Test SMC as optional score/stop-location context; preserve the earlier SQZMOM/Impulse entry route. All these entry findings remain preliminary because they are based on only 14 days of 5m Futures history and a small set of daily-aligned entries.
+
+
+## 14. Spot lower-timeframe supplement
+
+A separate Kraken Spot REST supplement succeeded for the same frozen 100-asset sample:
+- 95 Spot pairs were available; 5 sample assets had no frozen Spot pair.
+- 190 series were collected (5m and 15m), approximately 721 candles per series. This provides about 2.5 days of 5m and 7.5 days of 15m history, not a long-term Spot entry history.
+- No API failures occurred in this supplement.
+- Median zero-volume share was 33.1% on 5m and 7.9% on 15m. Some pairs were almost entirely inactive (for example OUSD), so the Spot entry replay must apply the same as-of activity checks and report eligible coverage separately.
+
+The entry replay workflow now merges this Spot supplement with the frozen Futures/Spot research artifact and reports Spot and Futures entry families separately. The official long-history Spot OHLCVT archive remains a separate future data option; it has not been downloaded.

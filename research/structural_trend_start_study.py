@@ -220,16 +220,21 @@ def candidates_for_series(candles, features, timeframe, asset, venue, daily, hou
             continue
         # Context uses only the last fully closed daily/hourly bars at this timestamp.
         event_close = c.time + interval
-        drows = [x for x in daily if x.time + TF_MS["1d"] <= event_close]
-        hrows = [x for x in hourly if x.time + TF_MS["1h"] <= event_close]
-        daily_dir = None
-        if len(drows) >= 25:
-            dema = s.ema([float(x.close) for x in drows], 20)
-            daily_dir = "BUY" if dema[-1] is not None and drows[-1].close > dema[-1] else "SELL" if dema[-1] is not None and drows[-1].close < dema[-1] else None
-        hourly_dir = None
-        if len(hrows) >= 25:
-            hema = s.ema([float(x.close) for x in hrows], 20)
-            hourly_dir = "BUY" if hema[-1] is not None and hrows[-1].close > hema[-1] else "SELL" if hema[-1] is not None and hrows[-1].close < hema[-1] else None
+        di = bisect.bisect_right(daily_close_times, event_close) - 1
+        hi = bisect.bisect_right(hourly_close_times, event_close) - 1
+        bi = bisect.bisect_right(btc_daily_close_times, event_close) - 1
+        bti = bisect.bisect_right(btc_tf_close_times, event_close) - 1
+        daily_dir = "BUY" if di >= 24 and daily_ema[di] is not None and daily_closes[di] > daily_ema[di] else "SELL" if di >= 24 and daily_ema[di] is not None and daily_closes[di] < daily_ema[di] else None
+        hourly_dir = "BUY" if hi >= 24 and hourly_ema[hi] is not None and hourly_closes[hi] > hourly_ema[hi] else "SELL" if hi >= 24 and hourly_ema[hi] is not None and hourly_closes[hi] < hourly_ema[hi] else None
+        btc_daily_dir = "BUY" if bi >= 24 and btc_daily_ema[bi] is not None and btc_daily_closes[bi] > btc_daily_ema[bi] else "SELL" if bi >= 24 and btc_daily_ema[bi] is not None and btc_daily_closes[bi] < btc_daily_ema[bi] else None
+        asset_daily_roc3 = daily_closes[di] / daily_closes[di-3] - 1 if di >= 3 and daily_closes[di-3] else None
+        asset_daily_roc7 = daily_closes[di] / daily_closes[di-7] - 1 if di >= 7 and daily_closes[di-7] else None
+        btc_daily_roc3 = btc_daily_closes[bi] / btc_daily_closes[bi-3] - 1 if bi >= 3 and btc_daily_closes[bi-3] else None
+        btc_daily_roc7 = btc_daily_closes[bi] / btc_daily_closes[bi-7] - 1 if bi >= 7 and btc_daily_closes[bi-7] else None
+        btc_tf_roc3 = btc_tf_closes[bti] / btc_tf_closes[bti-3] - 1 if bti >= 3 and btc_tf_closes[bti-3] else None
+        relative_roc3_vs_btc = f["roc3"] - btc_tf_roc3 if f["roc3"] is not None and btc_tf_roc3 is not None else None
+        relative_daily_roc3_vs_btc = asset_daily_roc3 - btc_daily_roc3 if asset_daily_roc3 is not None and btc_daily_roc3 is not None else None
+        relative_daily_roc7_vs_btc = asset_daily_roc7 - btc_daily_roc7 if asset_daily_roc7 is not None and btc_daily_roc7 is not None else None
         for family, direction in families:
             result = simulate(candles, i, direction, f["atr"], interval, horizon)
             if result is None:

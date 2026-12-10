@@ -34,8 +34,9 @@ def load_candles(data_dir, coverage_row):
     with gzip.open(path,"rt",newline="",encoding="utf-8") as f:
         for r in csv.DictReader(f):
             try:
+                timestamp=r.get("timestamp_ms") or r.get("time")
                 out.append(s.Candle(
-                    time=int(float(r["timestamp_ms"])),
+                    time=int(float(timestamp)),
                     open=float(r["open"]),high=float(r["high"]),
                     low=float(r["low"]),close=float(r["close"]),
                     volume=float(r.get("volume") or 0.0)))

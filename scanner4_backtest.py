@@ -165,7 +165,7 @@ def motor_trigger_tf(motor):
     return {1: "1h", 2: "30m", 3: "15m"}[motor]
 
 
-def call_motor(motor, state, symbol, direction, now_ms, candles, lines, indexes, overrides):
+def call_motor(motor, state, symbol, direction, now_ms, candles, lines, indexes, overrides, minute_close_times):
     i1 = indexes["1m"]
     i5 = indexes["5m"]
     i15 = indexes["15m"]
@@ -177,12 +177,23 @@ def call_motor(motor, state, symbol, direction, now_ms, candles, lines, indexes,
     def tail(name):
         idx = indexes[name]
         return lines[name][max(0, idx - 2):idx + 1]
-    minute_rows = candles["1m"][max(0, i1 - 2):i1 + 1]
+    stage = (state or {}).get("stage")
+    if stage == "WAIT_1M_TURN":
+        # Keep the entire closed 1m slope history since the 1m wait began.
+        # The engine must detect a turn even when it happened many minutes ago;
+        # passing only the latest three bars silently loses that event.
+        wait_started = int((state or {}).get("one_minute_wait_started_at_ms", now_ms))
+        start_idx = max(0, bisect.bisect_right(minute_close_times, wait_started) - 2)
+        minute_rows = candles["1m"][start_idx:i1 + 1]
+        minute_line = lines["1m"][start_idx:i1 + 1]
+    else:
+        minute_rows = candles["1m"][max(0, i1 - 2):i1 + 1]
+        minute_line = tail("1m")
     args = dict(
         state=state, symbol=symbol, allowed_direction=direction, now_ms=now_ms,
         four_hour_line=tail("4h"), one_hour_line=tail("1h"),
         fifteen_minute_line=tail("15m"), five_minute_line=tail("5m"),
-        one_minute_line=tail("1m"), one_minute_candles=minute_rows,
+        one_minute_line=minute_line, one_minute_candles=minute_rows,
         fifteen_minute_candles=candles["15m"][:i15 + 1],
         filter_overrides=overrides,
     )
@@ -297,6 +308,7 @@ def simulate_symbol(symbol, minute_rows, eval_start, eval_end):
     last_5_eval = {(v["motor"], v["variant"], d): -1 for v in variants for d in ("BUY", "SELL")}
     cooldowns = {}
     signals = []
+    minute_close_times_all = [x["time"] + MINUTE_MS for x in minute_rows]
     tf_names = ("1m", "5m", "15m", "30m", "1h", "4h")
     for minute_index, minute in enumerate(minute_rows):
         now_ms = minute["time"] + MINUTE_MS
@@ -330,7 +342,7 @@ def simulate_symbol(symbol, minute_rows, eval_start, eval_end):
                 if not should_call:
                     continue
                 prior_state = dict(state)
-                result = call_motor(motor, state, symbol, direction, now_ms, candles, lines, indexes, overrides)
+                result = call_motor(motor, state, symbol, direction, now_ms, candles, lines, indexes, overrides, minute_close_times_all)
                 if result is None:
                     continue
                 states[key] = result.state
@@ -342,7 +354,9 @@ def simulate_symbol(symbol, minute_rows, eval_start, eval_end):
                 if result.emitted:
                     event_time = int(result.event_time_ms or now_ms)
                     event_price = float(result.event_price if result.event_price is not None else minute["close"])
-                    cd_key = (motor, direction)
+                    # Each ablation variant is an independent replay; its cooldown
+                    # must not suppress signals from another variant.
+                    cd_key = (motor, name, direction)
                     previous = cooldowns.get(cd_key, 0)
                     if previous and event_time - previous < HOUR_MS:
                         continue
@@ -424,7 +438,13 @@ def main():
             print("Fetching", len(selected)+1, base, symbol, flush=True)
             minutes = fetch_minute_candles(symbol, fetch_start, now_ms)
             expected = (now_ms - fetch_start) // MINUTE_MS
-            if len(minutes) < expected * 0.72:
+            # A missing 1m bar breaks the continuity needed for reliable
+            # resampling and MACD replay. Do not silently accept sparse history.
+            contiguous = all(
+                minutes[i]["time"] - minutes[i - 1]["time"] == MINUTE_MS
+                for i in range(1, len(minutes))
+            )
+            if len(minutes) < expected * 0.995 or not contiguous:
                 print("Skipping insufficient history:", symbol, len(minutes), "/", expected, flush=True)
                 continue
             rows, signals, trend_count = simulate_symbol(symbol, minutes, eval_start, eval_end)
@@ -454,20 +474,28 @@ def main():
             def avg(key):
                 vals = [x[key] for x in rows if x.get(key) is not None]
                 return round(sum(vals)/len(vals), 4) if vals else None
+            def weighted_avg(key, weight_key):
+                pairs = [(x[key], x.get(weight_key, 0)) for x in rows
+                         if x.get(key) is not None and x.get(weight_key, 0) > 0]
+                denominator = sum(weight for _, weight in pairs)
+                return round(sum(value * weight for value, weight in pairs) / denominator, 4) if denominator else None
+            total_resolved = sum(x["resolved_12h"] for x in rows)
+            total_wins = sum(x["wins_12h"] for x in rows)
+            total_events = sum(x["trend_events"] for x in rows)
+            total_captured = sum(x["trend_events_captured"] for x in rows)
             summaries.append({
                 "motor": motor, "variant": name, "symbols": len({x["symbol"] for x in rows}),
                 "signals": sum(x["signals"] for x in rows),
-                "target_before_stop_pct": avg("target_before_stop_pct"),
-                "mean_mfe_12h_atr": avg("mean_mfe_12h_atr"),
-                "mean_mae_12h_atr": avg("mean_mae_12h_atr"),
-                "mean_return_4h_pct": avg("mean_return_4h_pct"),
-                "mean_return_12h_pct": avg("mean_return_12h_pct"),
-                "mean_return_24h_pct": avg("mean_return_24h_pct"),
-                "trend_events": sum(x["trend_events"] for x in rows),
-                "trend_events_captured": sum(x["trend_events_captured"] for x in rows),
-                "trend_capture_pct": round(100*sum(x["trend_events_captured"] for x in rows)/
-                                           max(1, sum(x["trend_events"] for x in rows)), 2),
-                "mean_trend_delay_min": avg("mean_trend_delay_min"),
+                "target_before_stop_pct": round(100 * total_wins / total_resolved, 2) if total_resolved else None,
+                "mean_mfe_12h_atr": weighted_avg("mean_mfe_12h_atr", "outcome_count"),
+                "mean_mae_12h_atr": weighted_avg("mean_mae_12h_atr", "outcome_count"),
+                "mean_return_4h_pct": weighted_avg("mean_return_4h_pct", "outcome_count"),
+                "mean_return_12h_pct": weighted_avg("mean_return_12h_pct", "outcome_count"),
+                "mean_return_24h_pct": weighted_avg("mean_return_24h_pct", "outcome_count"),
+                "trend_events": total_events,
+                "trend_events_captured": total_captured,
+                "trend_capture_pct": round(100 * total_captured / total_events, 2) if total_events else None,
+                "mean_trend_delay_min": weighted_avg("mean_trend_delay_min", "trend_events_captured"),
             })
     write_csv(OUT / "variant_summary.csv", summaries)
     start = datetime.fromtimestamp(eval_start/1000, timezone.utc).isoformat()

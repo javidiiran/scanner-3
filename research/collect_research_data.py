@@ -45,7 +45,7 @@ def main():
         seen.add(s); s={"XBT":"BTC"}.get(s,s)
         if s not in sp and s not in fu: continue
         eligible.append({"id":c["id"],"name":c["name"],"symbol":s,"rank":c["market_cap_rank"],
-                         "market_cap":c.get("market_cap"),"spot_pairs":sp.get(s,[]),"futures":fu.get(s,[])})
+                         "market_cap":c.get("market_cap"),"spot_pairs":sp.get(s,[]),"futures":sorted(fu.get(s,[]),key=lambda x:(not x.startswith("PF_"),x))[:1]})
     rng=random.Random(a.seed)
     bands=[(1,50),(51,150),(151,300),(301,500)]
     sample=[]

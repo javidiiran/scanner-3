@@ -1029,6 +1029,11 @@ def _self_test():
     assert _replacement_symbol(replacement_data, "spot_adxer", spot[0]) == "SPOT:S20USD"
     assert _replacement_symbol(replacement_data, "futures_movers", movers[0]) == "PF_F10USD"
     assert _fmt(1.25) == "+1.25%"
+    assert _motor_label("motor1") == "موتور ۱ | تغییر جهت اولیه MD یک‌ساعته"
+    assert _motor_label("motor2") == "موتور ۲ | تغییر جهت اولیه MD نیم‌ساعته"
+    assert _basket_label("futures_adxer").startswith("سبد ۱")
+    assert _basket_label("spot_adxer").startswith("سبد ۲")
+    assert _basket_label("futures_movers").startswith("سبد ۳")
     assert _circle(1) == "🟢" and _circle(-1) == "🔴" and _circle(0) == "⚪"
     print("Scanner 4 runner self-tests: OK")
 

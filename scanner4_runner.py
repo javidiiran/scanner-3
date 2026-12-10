@@ -1125,6 +1125,22 @@ def _self_test():
                       for i in range(25)]
     assert _rolling_24h_change(hourly_fixture, now_ms=25 * TIMEFRAMES["1h"]) == 10.0
     assert _rolling_24h_change(hourly_fixture, now_ms=24 * TIMEFRAMES["1h"]) is None
+    assert market._daily_strength_score(40.0, 0.6) == 50.0
+    assert market._daily_strength_score(-5.0, 1.5) == 50.0
+    daily_er_fixture = [type("DailyCandleFixture", (), {
+        "time": i * market.DAILY_INTERVAL_MS, "close": 100.0 + 2.0 * i
+    })() for i in range(15)]
+    assert market._daily_efficiency_ratio(daily_er_fixture, 14) == 1.0
+    daily_er_fixture[7].time += 1
+    assert market._daily_efficiency_ratio(daily_er_fixture, 14) is None
+    trend_fixture = [type("OHLCFixture", (), {
+        "high": 101.0 + i, "low": 99.0 + i, "close": 100.0 + i, "volume": 100.0
+    })() for i in range(30)]
+    assert market.adx_values(trend_fixture, 14)[-1] == 100.0
+    flat_rating_fixture = [type("RatingFixture", (), {
+        "high": 101.0, "low": 99.0, "close": 100.0, "volume": 100.0
+    })() for _ in range(260)]
+    assert market.calculate_technical_rating(flat_rating_fixture) == "NEUTRAL"
     sample = {}
     for i in range(25):
         sample[f"PF_F{i}USD"] = {"market_type":"FUTURES","asset_key":f"F{i}","daily_score":100-i,

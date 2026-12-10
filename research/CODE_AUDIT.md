@@ -33,8 +33,10 @@ Therefore, the live full-market Spot + Futures path exists in code. The actual c
 - Continuation requires an active 1h Impulse MACD direction, rejects range/exhaustion phases, requires an aligned 15m OB retest, and requires a 5m liquidity sweep/reclaim, same-direction 5m Impulse turn, and directional candle close. SQZMOM is a bonus, not a hard gate.
 - For new starts, 15m and 5m entry scores are combined; the current minimum is 55, not the 70 stated in the `scanner.py` module header.
 - Both setup paths are subject to a final 1m Impulse MACD direction/freshness confirmation. This may delay or miss early moves and must be ablated.
-- The shared core's `higher_context` argument is not populated by the active `_engine_one()` call. There is no 4h/1d direction input in the active live signal decision path.
-- The code has no independent 4h trend-start discovery path yet.
+- The shared core now receives closed 4h and daily context from each symbol bundle. The signal gate requires at least one of those two timeframes to have a direction matching the candidate; it does not require both to agree, so a daily-aligned early reversal can still pass while 4h EMA slope is temporarily opposed.
+- Pending 1m candidates revalidate the same 4h/daily directional context before confirmation.
+- The code still has no independent 4h structural trend-start discovery path. The three 4h structural families remain research candidates until lower-timeframe entry tests and a forward shadow period pass.
+- The daily context is derived from the cached daily ADX+ER scan; the 4h context is fetched in the per-symbol bundle. The exact engine replay now includes 4h candles so the context gate is tested causally.
 
 ### Reporting
 - Signals carry market type, daily ADX+ER rank within their market, 1d ADX/ER, hourly phase, and entry details.

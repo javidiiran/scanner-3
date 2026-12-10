@@ -488,10 +488,14 @@ def _build_market_daily_ranks(symbols, tickers):
             change=s.ticker_change_24h(ticker) if market=="FUTURES" else None
             if market=="SPOT" and candles[-2].close>0:
                 change=(float(candles[-1].close)/float(candles[-2].close)-1.0)*100.0
+            change7d = None
+            if len(candles) >= 8 and float(candles[-8].close) > 0:
+                change7d = (float(candles[-1].close)/float(candles[-8].close)-1.0)*100.0
             return symbol,{"market_type":market,"asset_key":asset_key,"adx_1d":round(float(adx),2),
                 "er_1d":round(float(er),3),
                 "daily_score":round(float(s._daily_strength_score(float(adx),float(er))),2),
-                "change24h":round(float(change),2) if change is not None else None}
+                "change24h":round(float(change),2) if change is not None else None,
+                "change7d":round(float(change7d),2) if change7d is not None else None}
         except Exception as exc:
             LOG.debug("Daily ADX+ER rank unavailable for %s: %s",symbol,exc)
             return symbol,None
@@ -604,7 +608,11 @@ def run_scanner3(manual_report=False):
         item["er_1d"]=daily.get("er_1d")
         item["daily_score"]=daily.get("daily_score")
         item["change24h"]=daily.get("change24h")
-        item["change7d"]=None
+        item["change7d"]=daily.get("change7d")
+        one_hour_candles=bundles.get(symbol,{}).get("c1h",[])
+        item["change1h"]=None
+        if len(one_hour_candles)>=2 and float(one_hour_candles[-2].close)>0:
+            item["change1h"]=round((float(one_hour_candles[-1].close)/float(one_hour_candles[-2].close)-1.0)*100.0,2)
         item["signal_engine_type"]="ورود در میانه روند پس از استراحت" if item.get("setup_type")=="mid_trend_continuation" else "شروع روند جدید"
         item["report_hourly_phase"]=phases.get(symbol,{})
         emitted.append(item)

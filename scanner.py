@@ -994,26 +994,17 @@ def analyze_hourly_market_phase(candles: list[Candle]) -> dict[str, Any]:
 def build_report(report_number: int, btc_symbol: str, btc_data: dict[str, Any],
                  signals: list[dict[str, Any]], btc_rsi: float | None,
                  btc_ratings: dict[str, str] | None = None,
-                 weekly_basket: list[str] | None = None,
-                 strength_basket: list[str] | None = None,
-                 weekly_changes: dict[str, float | None] | None = None,
-                 daily_strength_metrics: dict[str, dict[str, float]] | None = None,
-                 daily_mover_basket: list[str] | None = None,
-                 daily_mover_changes: dict[str, float | None] | None = None,
-                  xaut_symbol: str = XAUT_SYMBOL,
-                  xaut_data: dict[str, Any] | None = None,
-                  include_signal_technical_details: bool = True,
-                 basket_hourly_phases: dict[str, dict[str, Any]] | None = None,
-                 discovery_basket: list[str] | None = None,
-                 discovery_metrics: dict[str, dict[str, Any]] | None = None,
-                 discovery_changes: dict[str, float | None] | None = None) -> str:
+                 xaut_symbol: str = XAUT_SYMBOL,
+                 xaut_data: dict[str, Any] | None = None,
+                 include_signal_technical_details: bool = True,
+                 market_phases: dict[str, dict[str, Any]] | None = None) -> str:
     """Build the Scanner 3 report using the inherited 7.97 Telegram presentation."""
     digits = str(report_number).translate(str.maketrans("0123456789", "𝟬𝟭𝟮𝟯𝟰𝟱𝟲𝟳𝟴𝟵"))
     lines = [f"🔷 𝗥𝗘𝗣𝗢𝗥𝗧 #{digits} | Scanner 3 | Full Spot + Futures Market",
              "All tradable Spot and Futures symbols | early trend starts and post-pullback continuation"]
-    basket_hourly_phases = basket_hourly_phases or {}
+    market_phases = market_phases or {}
     def market_info(symbol: str, phase_override: dict[str, Any] | None = None) -> str:
-        phase = phase_override if isinstance(phase_override, dict) else basket_hourly_phases.get(str(symbol).upper(), {})
+        phase = phase_override if isinstance(phase_override, dict) else market_phases.get(str(symbol).upper(), {})
         if not isinstance(phase, dict):
             phase = {}
         return (
@@ -1272,12 +1263,7 @@ def load_state() -> dict:
             "pending_final_impulse5":{}, "pending_final_impulse1m":{}, "last_initial_sqzmom5_candle":{},
             "daily_signal_history_date_tehran":None, "daily_signal_history":[],
             "last_cycle_filter_rejections":{}, "last_cycle_filter_rejections_at_ms":None,
-            "report_date_tehran":None, "report_counter_tehran":0, "basket_hour_utc":None, "daily_mover_basket_hour_utc":None,
-            "daily_basket":[], "daily_basket_complete":False,
-            "daily_trend_basket":[], "daily_trend_basket_complete":False,
-            "daily_mover_basket":[], "daily_mover_basket_complete":False,
-            "daily_mover_changes":{},
-            "daily_strength_metrics":{}, "permanently_excluded_symbols":[],
+            "report_date_tehran":None, "report_counter_tehran":0,
             "initial_status_report_sent":False, "initial_status_report_visible_sent":False,
             "daily_signal_count_tehran_date":None, "daily_signal_count":0}}
     try:

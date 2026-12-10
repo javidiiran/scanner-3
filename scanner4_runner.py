@@ -749,7 +749,7 @@ def _signal_text(signals: list[dict[str, Any]], data: dict[str, Any], manual=Fal
         f"🔷 𝗥𝗘𝗣𝗢𝗥𝗧 #{str(number).translate(str.maketrans('0123456789','𝟬𝟭𝟮𝟯𝟰𝟱𝟲𝟳𝟴𝟵'))} | Scanner 4 | چهار سبد + سه موتور",
         "معیار شیب: اتصال انتهای میله‌های هیستوگرام Impulse MACD (MD)؛ جهت شیب از تغییر مقدار MD بین کندل‌های بسته محاسبه می‌شود.",
         "موتور ۱: تریگر ۱ساعته + هم‌جهتی ۴ساعته؛ موتور ۲: تریگر ۳۰دقیقه + هم‌جهتی ۱ساعته/۴ساعته؛ موتور ۳: تریگر ۱۵دقیقه + هم‌جهتی ۳۰دقیقه/۱ساعته/۴ساعته.",
-        "مسیر مشترک: شیب ۱۵دقیقه + شکست معتبر SMC، سپس انتظار شیب ۵دقیقه حداکثر ۳۰ دقیقه، سپس تغییر شیب ۱دقیقه بدون محدودیت زمانی؛ بدون بازگشت به مراحل قبل.",
+        "مسیر مشترک: پس از تریگر، فقط شکست قیمت از باکس معتبر SMC در ۱۵دقیقه؛ سپس هم‌جهتی شیب ۵دقیقه حداکثر تا ۳۰ دقیقه؛ سپس تغییر شیب ۱دقیقه بدون محدودیت زمانی؛ بدون بازگشت به مراحل قبل.",
         f"تاریخ تهران: {today} | زمان: {datetime.now(TEHRAN).strftime('%H:%M:%S')}",
     ]
     if signals:
@@ -793,7 +793,7 @@ def _signal_text(signals: list[dict[str, Any]], data: dict[str, Any], manual=Fal
                 impulse = item.get("report_impulse_macd", {})
                 lines.extend(_indicator_rows(ratings, impulse))
                 ob = item.get("smc_order_block", {})
-                lines.append(f"SMC: {ob.get('ob_kind','N/A')} | OB [{ob.get('ob_low','N/A')} .. {ob.get('ob_high','N/A')}] | شکست بسته‌شدن 15m")
+                lines.append(f"SMC: {ob.get('ob_kind','N/A')} | OB [{ob.get('ob_low','N/A')} .. {ob.get('ob_high','N/A')}] | شکست قیمت با کندل بسته 15m؛ بدون شرط شیب 15m")
             lines.append("")
     else:
         lines.extend(["", "━━ وضعیت چرخه ━━", "در این چرخه سیگنال نهایی صادر نشد."])

@@ -726,8 +726,8 @@ def _self_test() -> None:
     # Stage 2 replays closed 1m candles so a turn is not lost between scans.
     replay = advance_candidate(
         {"symbol":"TEST","direction":"BUY","stage":"WAIT_1M_TURN",
-         "created_at_ms":1,"stage2_at_ms":120_000,"last_1m_slope":-1,
-         "last_4h_trigger_bar_time_ms":900},
+         "created_at_ms":1,"stage2_at_ms":120_000,"last_1m_slope":-1,"motor":1,
+         "last_1h_trigger_bar_time_ms":900},
         symbol="TEST", allowed_direction="BUY", now_ms=240_000,
         four_hour_line=[0,-1,-0.5], one_hour_line=[0,-1,0.5],
         fifteen_minute_line=[0,1], five_minute_line=[0,1],
@@ -748,8 +748,7 @@ def _self_test() -> None:
         }, "smc_confirmed")
         gate = advance_candidate(
             {"symbol":"TEST","direction":"BUY","stage":"WAIT_15M_5M_OB",
-             "created_at_ms":1,"one_hour_turn_bar_time_ms":150_000,
-             "last_4h_trigger_bar_time_ms":900},
+             "created_at_ms":1,"motor":1,"downstream_after_ms":150_000},
             symbol="TEST", allowed_direction="BUY", now_ms=200_000,
             four_hour_line=[0,-1,-0.5], one_hour_line=[0,-1,0.5],
             fifteen_minute_line=[0,1], five_minute_line=[0,1],
@@ -839,8 +838,7 @@ def _self_test() -> None:
     # Stage 1 also expires while waiting for the 15m/5m/OB gate.
     expired_ob = advance_candidate(
         {"symbol": "TEST", "direction": "BUY", "stage": "WAIT_15M_5M_OB",
-         "created_at_ms": 1, "last_4h_trigger_bar_time_ms": 900,
-         "one_hour_turn_bar_time_ms": 1000},
+         "created_at_ms": 1, "motor": 1, "downstream_after_ms": 1000},
         symbol="TEST", allowed_direction="BUY", now_ms=FOUR_HOURS_MS + 2,
         four_hour_line=[0, -1, -0.5], one_hour_line=[0, -1, 0.5],
         fifteen_minute_line=[0, 0], five_minute_line=[0, 0],

@@ -185,7 +185,7 @@ def advance_candidate(
     last_4h = int(current.get("last_4h_trigger_bar_time_ms", -1))
     if allowed_direction not in ("BUY", "SELL"):
         return CandidateResult({"stage": "IDLE", "last_4h_trigger_bar_time_ms": last_4h},
-                               reason="no_daily_majority")
+                               reason="invalid_signal_direction")
     if current.get("direction") not in (None, allowed_direction):
         current = {"stage": "IDLE", "last_4h_trigger_bar_time_ms": last_4h}
 
@@ -485,12 +485,12 @@ def advance_candidate_second_motor(
     one_minute_candles: Iterable[dict[str, Any]] = (),
     fifteen_minute_candles: Iterable[dict[str, Any]] = (),
 ) -> CandidateResult:
-    """Independent Motor 2: daily direction, aligned 4h/1h, fresh 30m turn."""
+    """Independent Motor 2: direction-aligned 4h/1h, fresh 30m turn; no daily gate."""
     current = dict(state or {})
     consumed_30m = int(current.get("last_30m_trigger_bar_time_ms", -1))
     if allowed_direction not in ("BUY", "SELL"):
         return CandidateResult({"stage": "IDLE", "last_30m_trigger_bar_time_ms": consumed_30m},
-                               reason="motor2_no_daily_direction")
+                               reason="motor2_invalid_signal_direction")
     if current.get("direction") not in (None, allowed_direction):
         current = {"stage": "IDLE", "last_30m_trigger_bar_time_ms": consumed_30m}
     if current.get("stage", "IDLE") == "IDLE":

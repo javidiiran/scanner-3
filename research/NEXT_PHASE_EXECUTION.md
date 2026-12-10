@@ -149,15 +149,15 @@ Only after deterministic replay, untouched out-of-sample testing, and live shado
 
 
 - Extended frozen-data collection completed successfully: run [48505996897](https://github.com/javidiiran/scanner-3/actions/runs/48505996897), artifact ID `16385068385` (latest successful duplicate collection; same frozen sample and row coverage) (about 20.9 MB). It retains the same 100 assets, 51 Futures contracts, and 95 Spot pairs. Futures coverage is exactly 180d of 1h/4h/1d, 90d of 15m, 30d of 5m, and 7d of 1m (10,080 1m bars, 8,640 5m bars, 8,640 15m bars per contract). The Spot 5m/15m supplement remains a separate artifact.
-- Entry and exact-engine workflows now default to the extended artifact; the exact-engine workflow defaults to a six-matured-day replay. The merged extended-data audit and these new replays are now the next validation gate.
+- Entry and exact-engine workflows now default to the extended artifact; the exact-engine workflow defaults to a six-matured-day replay. The merged extended-data audit has passed with zero critical issues. The extended entry replay is complete; the exact-engine six-day replay and additional causal entry-feature experiments are the current validation gate.
 
 
 - The extended entry replay is complete (workflow run [48509540758](https://github.com/javidiiran/scanner-3/actions/runs/48509540758), artifact ID `16385516123`). It covers 10,308 mature 1h/4h cross events. The dual asset+BTC daily context remains robust across venue-separated OOS folds, but none of the tested entry methods produced a stable positive result after costs. The earlier 14-day 4h SELL edge failed to replicate on 30-day 5m Futures history and is withdrawn. See sections 16–19 in `FIRST_PASS_RESULTS.md`.
 - Current decision: no entry rule is ready for production. Continue discovery of causal first-pullback/structure/volume entry families and validate on a genuinely untouched time window. The exact unified engine's six-day replay and 1m-pending analysis are still running.
 
 ### Immediate next actions
-1. Finish and audit the extended Futures artifact: per-series row counts, gaps, duplicate timestamps, OHLC validity, volume/activity, and exact 100-asset identity.
-2. Rerun the entry-family experiment on the extended Futures history and merged Spot supplement, separated by Spot/Futures, BUY/SELL, and 1h/4h. Include rolling as-of liquidity, stop sensitivity, asset+BTC daily context, SMC confluence, and asset/time holdout diagnostics.
-3. Rerun the exact current engine over the full matured 1m window and capture reason counts plus the counterfactual outcomes of candidates held at the 1m confirmation gate.
-4. Build a research-only candidate with the three required routes: 1h trend start, 1h continuation/re-entry, and 4h start with daily context. Keep the three routes distinguishable in evaluation while producing one unified signal output.
-5. Replay that candidate over the same frozen 100 assets, compare missed/late/false starts and entry quality against historical events, correct it, and rerun. No production merge before robust validation and shadow testing.
+1. Complete the exact unified-engine six-day replay and analyze rejection reasons, confirmed signals, and counterfactual 5m entries held at the 1m confirmation gate.
+2. Run causal entry-time filters on the extended sample: relative volume, candle close location/body/range, 5m EMA slope, MACD histogram acceleration, 5m/15m Impulse alignment, and BTC-relative 5m ROC. Report BUY/SELL and Spot/Futures separately, with held-out asset/time folds and 5/10/20 bps cost sensitivity.
+3. Expand first-pullback and market-structure entry families (sweep/reclaim, higher-low/lower-high, OB retest, displacement and reclaim) using only information available at the entry timestamp.
+4. Only if an entry family survives OOS and costs, assemble the research-only unified candidate with the three routes: 1h trend start, 1h continuation/re-entry, and 4h start with daily context.
+5. Replay the locked candidate on the same frozen 100 assets; compare missed/late/false starts and entry quality against historical events, correct it, and rerun. No production merge before robust validation and shadow testing.

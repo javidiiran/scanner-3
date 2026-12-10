@@ -336,7 +336,7 @@ def smc_confluence_metrics(smc_snapshots,c15,c15_close_times,atr15,asof_ms,direc
 def entry_family_replay(data_dir, coverage, events):
     records=[]
     debug={venue:{tf:{"assets_in_universe":0,"assets_with_lower_tf":0,"assets_skipped_short_history":0,
-                      "events_total":0,"events_before_5m_history":0,"events_after_5m_history":0,
+                      "events_total":0,"events_no_lower_tf_history":0,"events_before_5m_history":0,"events_after_5m_history":0,
                       "events_in_5m_history":0,"events_skipped_recent":0,
                       "events_with_24h_outcome":0,"event_time_min":None,"event_time_max":None,
                       "lower_tf_start_ms":None,"lower_tf_end_ms":None}

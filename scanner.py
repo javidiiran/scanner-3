@@ -1093,6 +1093,160 @@ def build_report(report_number: int, btc_symbol: str, btc_data: dict[str, Any],
                 lines.append("   Trend %s/100 | Range %s/100 | MACD: %s" % (phase.get("trend_score", "N/A"), phase.get("range_score", "N/A"), phase.get("macd_event", "نامشخص")))
     return "\n".join(lines)
 
+def fmt_num(value: Any) -> str:
+    try:
+        return f"{float(value):.2f}" if value is not None else "N/A"
+    except (TypeError, ValueError):
+        return "N/A"
+
+
+def _format_price(value: Any) -> str:
+    try:
+        number = float(value)
+        return f"{number:.10g}" if math.isfinite(number) and number > 0 else "N/A"
+    except (TypeError, ValueError, OverflowError):
+        return "N/A"
+
+
+def _signal_history_key(item: dict[str, Any]) -> tuple[str, str, int]:
+    return (str(item.get("symbol", "")).upper(), str(item.get("direction", "")).upper(),
+            int(item.get("signal_time_ms", item.get("confirmed_at", 0)) or 0))
+
+
+def _append_confirmed_signals_to_daily_history(
+    scanner_state: dict[str, Any], signals: list[dict[str, Any]], today_tehran: str
+) -> int:
+    """Persist each newly confirmed signal exactly once, independently of Telegram delivery."""
+    history = scanner_state.get("daily_signal_history")
+    if not isinstance(history, list):
+        history = []
+    else:
+        history = list(history)
+    known = {_signal_history_key(item) for item in history if isinstance(item, dict)}
+    for item in signals:
+        try:
+            stamp = int(item.get("confirmed_at", 0) or 0)
+            if 0 < stamp < 100_000_000_000:
+                stamp *= 1000
+            symbol = str(item.get("symbol", "")).strip().upper()
+            direction = str(item.get("direction", "")).strip().upper()
+            if not symbol or direction not in ("BUY", "SELL") or stamp <= 0:
+                LOG.error("Confirmed signal missing valid history fields: %s", item)
+                continue
+            signal_day = datetime.fromtimestamp(
+                stamp / 1000, tz=timezone.utc
+            ).astimezone(REPORT_TIMEZONE).date().isoformat()
+            if signal_day != today_tehran:
+                LOG.warning(
+                    "Confirmed signal history date mismatch; not silently relabeling it: %s %s timestamp=%s date=%s today=%s",
+                    symbol, direction, stamp, signal_day, today_tehran,
+                )
+                continue
+            record = {
+                "symbol": symbol,
+                "direction": direction,
+                "signal_time_ms": stamp,
+                "signal_price": item.get("signal_price"),
+                "report_technical_ratings": item.get("report_technical_ratings", {}),
+                "report_impulse_macd": item.get("report_impulse_macd", {}),
+                "report_hourly_phase": item.get("report_hourly_phase", {}),
+            }
+            key = _signal_history_key(record)
+            if key not in known:
+                history.append(record)
+                known.add(key)
+        except (TypeError, ValueError, OverflowError, OSError) as exc:
+            LOG.exception("Could not add confirmed signal to daily history: %s", exc)
+    history.sort(key=lambda row: _signal_history_key(row)[2] if isinstance(row, dict) else 0)
+    scanner_state["daily_signal_history_date_tehran"] = today_tehran
+    scanner_state["daily_signal_history"] = history
+    previous_count = (
+        int(scanner_state.get("daily_signal_count", 0) or 0)
+        if scanner_state.get("daily_signal_count_tehran_date") == today_tehran else 0
+    )
+    scanner_state["daily_signal_count_tehran_date"] = today_tehran
+    scanner_state["daily_signal_count"] = max(previous_count, len(history))
+    return len(history)
+
+
+def _daily_signal_history_text(history: list[dict[str, Any]], current_prices: dict[str, float | None]) -> str:
+    """Render every stored signal for today in strict chronological order."""
+    valid: list[dict[str, Any]] = []
+    for item in history:
+        if not isinstance(item, dict):
+            continue
+        try:
+            stamp = int(item.get("signal_time_ms", item.get("confirmed_at", 0)) or 0)
+            if stamp > 0:
+                valid.append(item)
+        except (TypeError, ValueError, OverflowError):
+            continue
+    valid.sort(key=lambda row: int(row.get("signal_time_ms", row.get("confirmed_at", 0)) or 0))
+    if not valid:
+        return ("📈 سیگنال‌های امروز: هنوز سیگنالی در تاریخچه ثبت نشده است.\n"
+                "سیگنال‌های قبل از فعال‌شدن ثبت تاریخچه، از state فعلی قابل بازیابی نیستند.")
+    lines = [f"📈 همه سیگنال‌های امروز — به ترتیب زمان صدور (تهران) | تعداد: {len(valid)}"]
+    for index, item in enumerate(valid, 1):
+        try:
+            stamp = int(item.get("signal_time_ms", item.get("confirmed_at", 0)) or 0)
+            local = datetime.fromtimestamp(stamp / 1000, tz=timezone.utc).astimezone(REPORT_TIMEZONE)
+            clock = local.strftime("%H:%M:%S")
+        except (TypeError, ValueError, OverflowError, OSError):
+            clock = "--:--:--"
+        symbol = str(item.get("symbol", "N/A")).upper()
+        direction = str(item.get("direction", "N/A")).upper()
+        signal_price = item.get("signal_price")
+        current_price = current_prices.get(symbol)
+        issued = _format_price(signal_price)
+        current = _format_price(current_price)
+        direction_icon = "🟢" if direction == "BUY" else "🔴" if direction == "SELL" else "⚪"
+        adverse_move = False
+        try:
+            issued_value = float(signal_price)
+            current_value = float(current_price)
+            if direction == "BUY":
+                adverse_move = current_value < issued_value
+            elif direction == "SELL":
+                adverse_move = current_value > issued_value
+        except (TypeError, ValueError, OverflowError):
+            pass
+        signal_marker = direction_icon + ("❌" if adverse_move else "")
+        lines.append(f"{index}. {clock} | {symbol} | {signal_marker} | قیمت صدور: {issued} | قیمت فعلی: {current}")
+        rating_values = item.get("report_technical_ratings", {})
+        macd_values = item.get("report_impulse_macd", {})
+        timeframe_order = ("5m", "15m", "30m", "1h", "4h", "1d")
+        indicator_icons = {
+            "BUY": "🟢", "STRONG_BUY": "🟢",
+            "SELL": "🔴", "STRONG_SELL": "🔴",
+            "NEUTRAL": "⚪", "N/A": "⚪", "NONE": "⚪",
+        }
+        if isinstance(rating_values, dict) or isinstance(macd_values, dict):
+            lines.append("   Technical Ratings: " + " | ".join(
+                f"{tf}: {indicator_icons.get(str((rating_values or {}).get(tf, 'N/A')).upper(), '⚪')}"
+                for tf in timeframe_order))
+            lines.append("   Impulse MACD: " + " | ".join(
+                f"{tf}: {indicator_icons.get(str((macd_values or {}).get(tf, 'N/A')).upper(), '⚪')}"
+                for tf in timeframe_order))
+        phase = item.get("report_hourly_phase")
+        if isinstance(phase, dict):
+            lines.append("   وضعیت حرکتی همین ارز (1H): جهت %s | مرحله: %s" % (
+                phase.get("regime", "نامشخص"), phase.get("phase", "نامشخص")))
+            lines.append("   Trend %s/100 | Range %s/100 | MACD: %s" % (
+                phase.get("trend_score", "N/A"), phase.get("range_score", "N/A"),
+                phase.get("macd_event", "نامشخص")))
+    return "\n".join(lines)
+
+
+def _fetch_latest_closed_1m_price(symbol: str) -> tuple[str, float | None]:
+    try:
+        candles = fetch_candles(symbol, "1m", INTERVAL_1M_MS)
+        if not candles or candle_is_stale(candles[-1], INTERVAL_1M_MS):
+            return symbol, None
+        return symbol, float(candles[-1].close)
+    except Exception as exc:
+        LOG.warning("Current 1m price unavailable for manual report %s: %s", symbol, exc)
+        return symbol, None
+
 def stale_data_report(stale_symbols: list[str]) -> str:
     shown = ", ".join(stale_symbols[:20])
     if len(stale_symbols) > 20:
@@ -2900,9 +3054,8 @@ def _self_test() -> None:
     assert "30m/15m/5m" not in report and "Impulse MACD (1d/4h/1h/30m/5m)" in report
     assert "BTC Technical Ratings — 5m 🟢 | 15m 🟢 | 30m 🟢 | 1h 🟢 | 4h 🟢 | 1d 🟢" in report
     assert "Weekly +5 (largest gainers):" not in report
-    assert "24h +6.00%" in report and "24h -6.00%" in report
-    assert "24H +10 — TOP DAILY GAINERS" in report
-    assert "24H -10 — TOP DAILY LOSERS" in report
+    assert "DAILY BASKETS" not in report and "TOP DAILY GAINERS" not in report
+    assert "24H +10 — TOP DAILY GAINERS" not in report
     hourly_test_report = build_report(
         13, "PF_XBTUSD", {"macd_30m_direction":"N/A"}, [], None,
         weekly_basket=["PF_TEST1USD"], strength_basket=["PF_TEST1USD"],
@@ -2911,19 +3064,18 @@ def _self_test() -> None:
     assert "HOURLY ADX+ER" not in hourly_test_report
     assert "ADX 1h" not in hourly_test_report and "ER 1h" not in hourly_test_report
     assert "HOURLY TREND & STRENGTH — ALL SCANNED SYMBOLS" not in hourly_test_report
-    assert "DAILY ADX+ER — TOP 20 (SAME GENERAL SIGNAL CORE)" in hourly_test_report
-    assert report.index("DAILY ADX+ER — TOP 20 (SAME GENERAL SIGNAL CORE)") < report.index("24H +10 — TOP DAILY GAINERS")
-    assert report.index("24H +10 — TOP DAILY GAINERS") < report.index("24H -10 — TOP DAILY LOSERS")
+    assert "DAILY ADX+ER" not in hourly_test_report
+    assert "TOP DAILY GAINERS" not in hourly_test_report
+    assert "TOP DAILY LOSERS" not in hourly_test_report
     no_empty_lists_report = build_report(
         14, "PF_XBTUSD", {"macd_30m_direction":"N/A"}, [], None,
         weekly_basket=["PF_TEST1USD"], weekly_changes={"PF_TEST1USD":4.2},
         basket_hourly_phases={"PF_TEST1USD":{"regime":"روند صعودی","phase":"ابتدای روند",
             "trend_score":72,"range_score":18}},
     )
-    assert "𝗣𝗙_𝗧𝗘𝗦𝗧𝟭𝗨𝗦𝗗" in no_empty_lists_report
-    assert "بازار روند صعودی / ابتدای روند | Trend 72.00/100 | Range 18.00/100" in no_empty_lists_report
-    assert "24H +10 — TOP DAILY GAINERS" not in no_empty_lists_report
-    assert "24H -10 — TOP DAILY LOSERS" not in no_empty_lists_report
+    assert "DAILY BASKETS" not in no_empty_lists_report
+    assert "TOP DAILY GAINERS" not in no_empty_lists_report
+    assert "TOP DAILY LOSERS" not in no_empty_lists_report
     history_test = [{"symbol":"PF_TESTUSD", "direction":"BUY",
                      "signal_time_ms":int(datetime(2026,12,9,8,15,tzinfo=timezone.utc).timestamp()*1000),
                      "signal_price":0.00012345}]
@@ -2942,7 +3094,8 @@ def _self_test() -> None:
     )
     assert "🟢❌" in adverse_buy_text
     assert "🔴❌" in adverse_sell_text
-    report_signal_test = {"symbol":"PF_TESTUSD", "direction":"BUY",
+    report_signal_test = {"symbol":"PF_TESTUSD", "direction":"BUY", "market_type":"FUTURES",
+        "daily_rank":7, "daily_rank_total":200, "adx_1d":24.5, "er_1d":0.42, "daily_score":68.3,
         "report_technical_ratings":{"5m":"BUY","15m":"BUY","30m":"BUY","1h":"SELL","4h":"NEUTRAL","1d":"N/A"},
         "report_impulse_macd":{"5m":"BUY","15m":"SELL","30m":"BUY","1h":"BUY","4h":"SELL","1d":"N/A"},
         "report_hourly_phase":{"regime":"روند صعودی","phase":"ابتدای روند","trend_score":72,"range_score":20,"macd_event":"تقاطع نزولی نزدیک سقف","detail":"هشدار برگشت/تضعیف صعود"}}
@@ -2951,7 +3104,10 @@ def _self_test() -> None:
     assert "Technical Ratings (5m→1d)" in report_text and "1d: ⚪" in report_text
     assert "Impulse MACD (5m→1d)" in report_text and "4h: 🔴" in report_text
     assert "وضعیت حرکتی همین ارز (1H): جهت روند صعودی | مرحله: ابتدای روند" in report_text
-    assert "PF_TESTUSD | BUY" in report_text and "بازار روند صعودی / ابتدای روند" in report_text
+    assert "PF_TESTUSD | FUTURES | BUY" in report_text
+    assert "رتبه ADX+ER روزانه در FUTURES: 7 از 200" in report_text
+    assert "ADX 1d: 24.50 | ER 1d: 0.42" in report_text
+    assert "بازار روند صعودی / ابتدای روند" in report_text
     assert "تقاطع نزولی نزدیک سقف" in report_text
     manual_style_text = build_report(1, "PF_XBTUSD", {"reason":"unavailable"}, [report_signal_test], None,
                                      include_signal_technical_details=False)

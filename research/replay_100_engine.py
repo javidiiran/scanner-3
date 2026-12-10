@@ -207,14 +207,15 @@ def main():
         "dataset_seed": manifest.get("seed"),
         "engine_source": "scanner3_engine.py and scanner.py from checked-out research branch",
         "entry_replay": "exact current production _engine_one; historical 1m fetch is monkeypatched by backtest_scanner3",
+        "evaluation_days": args.days,
         "trade_mfe_mae": "corrected to stop at actual exit; exit-candle excursion handled conservatively",
         "cost_sensitivity": "all-in 5, 10, 20 bps per round trip, subtracted from gross R",
         "limitations": [
             "The production engine has no independent 4h start path; this replay measures its current 1h engine only.",
-            "The artifact has 1m data for only the last 3 days, so the exact full engine replay is limited to the last 2 matured days.",
-            "All 95 Spot series are excluded from the exact-engine replay because this artifact has no Spot 5m/15m/1m history.",
+            "The extended artifact has 7 days of Futures 1m candles; this replay covers the requested 6 matured days.",
+            "All 95 Spot series are excluded from the exact-engine replay because the artifact has no Spot 1m history. A recent Spot 5m/15m supplement is used only in the separate entry-family study.",
             "No historical order-book, funding, open-interest, or liquidation series is present.",
-            "Only 14 unified-engine signals were produced; this sample is too small for a production decision.",
+            f"{len(payload.get('signals', []))} unified-engine signals were produced across the replay window; this is diagnostic evidence, not an untouched final validation.",
         ],
     }
     summary.get("directional_24h", {}).pop("engine_1", None)

@@ -1,0 +1,38 @@
+name: Scanner 3 Research Branch Validation
+
+on:
+  push:
+    branches: [research/50-asset-start-study]
+    paths:
+      - "scanner.py"
+      - "scanner3_engine.py"
+      - "backtest_scanner3.py"
+      - "research/replay_100_engine.py"
+      - ".github/workflows/scanner3-research-validation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: research/50-asset-start-study
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install "matplotlib>=3.8.0"
+      - name: Compile research engine
+        run: python -m py_compile scanner.py scanner3_engine.py backtest_scanner3.py research/replay_100_engine.py
+      - name: Run Scanner 3 self-tests
+        run: python -u scanner.py --self-test
+      - name: Run historical replay self-tests
+        run: python -u backtest_scanner3.py --self-test

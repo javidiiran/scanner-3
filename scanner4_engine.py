@@ -9,7 +9,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Iterable
 
-FOUR_HOURS_MS = 4 * 60 * 60 * 1000
 DEFAULT_LENGTH_MA = 34
 DEFAULT_LENGTH_SIGNAL = 9
 

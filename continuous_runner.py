@@ -54,7 +54,7 @@ def clear_daily_signal_history() -> int:
             data["daily_signal_count_tehran_date"] = today
             data["daily_signal_count"] = 0
             temporary = STATE_PATH.with_suffix(STATE_PATH.suffix + ".tmp")
-            temporary.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+            temporary.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
             temporary.replace(STATE_PATH)
             return deleted_count
         finally:
@@ -235,6 +235,7 @@ class TelegramScanControl:
                                 {"text": "■ STOP SCAN", "callback_data": "scanner3_stop"},
                             ],
                             [{"text": "📋 MANUAL REPORT", "callback_data": "scanner3_manual_report"}],
+                            [{"text": "🗑 حذف سیگنال های روزانه", "callback_data": "scanner3_clear_daily_signals"}],
                         ]},
                     })
                     LOG.info("Removed legacy FILTER REPORT button from its Telegram message")
@@ -378,6 +379,8 @@ if __name__ == "__main__":
         assert SCANNER_PATH.name == "scanner.py"
         assert CONTROL_PATH.name == "scan_control.json"
         assert any("scanner3_manual_report" in str(value) for value in TelegramScanControl._handle_update.__code__.co_consts)
+        assert "scanner3_clear_daily_signals" in TelegramScanControl._handle_update.__code__.co_consts
+        assert "scanner3_clear_daily_signals" in TelegramScanControl.send_panel.__code__.co_consts
         assert "scanner3_filter_report" in TelegramScanControl._handle_update.__code__.co_consts
         assert "editMessageReplyMarkup" in TelegramScanControl._handle_update.__code__.co_consts
         assert "--manual-report-only" in TelegramScanControl._handle_update.__code__.co_consts

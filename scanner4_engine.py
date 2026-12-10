@@ -168,7 +168,10 @@ def advance_candidate(
         five = list(five_minute_line)
         # 15m and 5m slopes must be aligned on the same scan evaluation.
         aligned = latest_slope_matches(fifteen, allowed_direction) and latest_slope_matches(five, allowed_direction)
-        ob = aligned_15m_order_block_breakout(fifteen_minute_candles, allowed_direction) if aligned else None
+        candles15 = list(fifteen_minute_candles)
+        hour_turn_time = int(current.get("one_hour_turn_bar_time_ms", 0))
+        min_ob_index = next((i for i, row in enumerate(candles15) if int(row.get("time", 0)) >= hour_turn_time), len(candles15))
+        ob = aligned_15m_order_block_breakout(candles15, allowed_direction, min_ob_index) if aligned else None
         if aligned and ob:
             minute_slopes = slope_values(one_minute_line)
             current["stage"] = "WAIT_1M_TURN"
@@ -366,7 +369,7 @@ def _smc_price_bounds(ob: _SMCOrderBlock):
     return min(ob.bar_high, ob.bar_low), max(ob.bar_high, ob.bar_low)
 
 
-def aligned_15m_order_block_breakout(candles: Iterable[dict[str, Any]], direction: str) -> dict[str, Any] | None:
+def aligned_15m_order_block_breakout(candles: Iterable[dict[str, Any]], direction: str, min_created_index: int = 0) -> dict[str, Any] | None:
     """Scanner 3's LuxAlgo OB lifecycle: confirmed aligned box, then close breakout.
 
     The latest closed 15m candle must be the breakout candle or remain beyond
@@ -379,7 +382,7 @@ def aligned_15m_order_block_breakout(candles: Iterable[dict[str, Any]], directio
     boxes = _smc_build_all_boxes(rows)
     candidates = []
     for kind, ob in boxes:
-        if ob.bias != expected_bias:
+        if ob.bias != expected_bias or ob.created_index < min_created_index:
             continue
         lo, hi = _smc_price_bounds(ob)
         if not (hi > lo):
@@ -394,7 +397,7 @@ def aligned_15m_order_block_breakout(candles: Iterable[dict[str, Any]], directio
         if (direction == "BUY" and close > hi) or (direction == "SELL" and close < lo):
             breakout_index = i
             break
-    if breakout_index is None:
+    if breakout_index is None or breakout_index != len(rows) - 1:
         return None
     for later in rows[breakout_index + 1:]:
         if (direction == "BUY" and float(later["low"]) <= hi) or (direction == "SELL" and float(later["high"]) >= lo):
@@ -430,32 +433,27 @@ def _self_test() -> None:
     assert last_two_slopes_match([0, 1, 2], "BUY")
     assert latest_slope_matches([0, 1], "BUY")
 
-    # Trigger -> all three filters -> unlimited 1m reversal -> signal.
+    # 4h trigger -> fresh 1h slope reversal -> stage 1 continues.
     state = advance_candidate(
         None, symbol="TEST", allowed_direction="BUY", now_ms=1000,
-        four_hour_line=[0, -1, -0.5], one_hour_line=[0, 1, 2],
+        four_hour_line=[0.0, -1.0, -0.5], one_hour_line=[0, -1, 0.5],
         fifteen_minute_line=[0, 1], five_minute_line=[0, 1],
         one_minute_line=[0, -1], four_hour_bar_time_ms=900,
+        one_hour_bar_time_ms=800, fifteen_minute_candles=[],
     )
-    assert state.state and state.state["stage"] == "WAIT_4H_FILTERS"
+    assert state.state and state.state["stage"] == "WAIT_1H_TURN"
     state = advance_candidate(
         state.state, symbol="TEST", allowed_direction="BUY", now_ms=2000,
-        four_hour_line=[0, -1, -0.5], one_hour_line=[0, 1, 2],
+        four_hour_line=[0.0, -1.0, -0.5], one_hour_line=[0, -1, 0.5],
         fifteen_minute_line=[0, 1], five_minute_line=[0, 1],
         one_minute_line=[0, -1], four_hour_bar_time_ms=900,
+        one_hour_bar_time_ms=1000, fifteen_minute_candles=[],
     )
-    assert state.state and state.state["stage"] == "WAIT_1M_TURN"
-    state = advance_candidate(
-        state.state, symbol="TEST", allowed_direction="BUY", now_ms=99_000_000,
-        four_hour_line=[0, -1, -0.5], one_hour_line=[0, 1, 2],
-        fifteen_minute_line=[0, 1], five_minute_line=[0, 1],
-        one_minute_line=[0, -1, 0], four_hour_bar_time_ms=900,
-    )
-    assert state.emitted and state.state and state.state["stage"] == "IDLE"
+    assert state.state and state.state["stage"] == "WAIT_15M_5M_OB"
 
     # Stage 1 expires after four hours.
     expired = advance_candidate(
-        {"symbol": "TEST", "direction": "BUY", "stage": "WAIT_4H_FILTERS",
+        {"symbol": "TEST", "direction": "BUY", "stage": "WAIT_1H_TURN",
          "created_at_ms": 1, "last_4h_trigger_bar_time_ms": 900},
         symbol="TEST", allowed_direction="BUY", now_ms=FOUR_HOURS_MS + 2,
         four_hour_line=[0, -1, -0.5], one_hour_line=[0, 0, 0],

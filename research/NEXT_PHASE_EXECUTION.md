@@ -151,6 +151,10 @@ Only after deterministic replay, untouched out-of-sample testing, and live shado
 - Extended frozen-data collection completed successfully: run [48505996897](https://github.com/javidiiran/scanner-3/actions/runs/48505996897), artifact ID `16385068385` (latest successful duplicate collection; same frozen sample and row coverage) (about 20.9 MB). It retains the same 100 assets, 51 Futures contracts, and 95 Spot pairs. Futures coverage is exactly 180d of 1h/4h/1d, 90d of 15m, 30d of 5m, and 7d of 1m (10,080 1m bars, 8,640 5m bars, 8,640 15m bars per contract). The Spot 5m/15m supplement remains a separate artifact.
 - Entry and exact-engine workflows now default to the extended artifact; the exact-engine workflow defaults to a six-matured-day replay. The merged extended-data audit and these new replays are now the next validation gate.
 
+
+- The extended entry replay is complete (workflow run [48509540758](https://github.com/javidiiran/scanner-3/actions/runs/48509540758), artifact ID `16385516123`). It covers 10,308 mature 1h/4h cross events. The dual asset+BTC daily context remains robust across venue-separated OOS folds, but none of the tested entry methods produced a stable positive result after costs. The earlier 14-day 4h SELL edge failed to replicate on 30-day 5m Futures history and is withdrawn. See sections 16–19 in `FIRST_PASS_RESULTS.md`.
+- Current decision: no entry rule is ready for production. Continue discovery of causal first-pullback/structure/volume entry families and validate on a genuinely untouched time window. The exact unified engine's six-day replay and 1m-pending analysis are still running.
+
 ### Immediate next actions
 1. Finish and audit the extended Futures artifact: per-series row counts, gaps, duplicate timestamps, OHLC validity, volume/activity, and exact 100-asset identity.
 2. Rerun the entry-family experiment on the extended Futures history and merged Spot supplement, separated by Spot/Futures, BUY/SELL, and 1h/4h. Include rolling as-of liquidity, stop sensitivity, asset+BTC daily context, SMC confluence, and asset/time holdout diagnostics.

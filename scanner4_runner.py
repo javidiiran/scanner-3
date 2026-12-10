@@ -115,12 +115,15 @@ def load_state() -> dict[str, Any]:
     for key in ("basket_metrics", "candidates", "last_cycle_filter_rejections", "always_watch_status", "signal_cooldowns_until_ms"):
         if not isinstance(data.get(key), dict):
             data[key] = {}
-    # Candidate states from the former two-motor / 4h-trigger machine are
-    # incompatible with the three-motor sequential state machine.
-    if int(data.get("scanner4_version", 1) or 1) != 2:
+    # Candidate states from the pre-window state machine are incompatible
+    # with the per-motor four-candle trigger window. Preserve cooldowns only
+    # when already using the immediately preceding three-motor schema.
+    version = int(data.get("scanner4_version", 1) or 1)
+    if version != 3:
         data["candidates"] = {}
-        data["signal_cooldowns_until_ms"] = {}
-        data["scanner4_version"] = 2
+        if version < 2:
+            data["signal_cooldowns_until_ms"] = {}
+        data["scanner4_version"] = 3
         data["initial_status_report_sent"] = False
         data["last_always_watch_status_report_hour_utc"] = None
     return state
@@ -1194,6 +1197,7 @@ def run_cycle(manual_report=False) -> int:
                     trigger_bar_time_ms=int(trigger_candles[-1].time),
                     trigger_interval_ms=spec["interval"],
                     alignment_lines=spec["align"],
+                    trigger_candles=_closed_dicts(trigger_candles),
                     fifteen_minute_line=lines["15m"],
                     five_minute_line=lines["5m"],
                     one_minute_line=lines["1m"],

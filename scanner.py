@@ -2533,16 +2533,22 @@ def _self_test() -> None:
     # because the optional Technical Rating has a longer native warm-up.
     import scanner3_engine as scanner3
     rank_sample = {
-        "SPOT:A":{"market_type":"SPOT","daily_score":80.0},
-        "SPOT:B":{"market_type":"SPOT","daily_score":60.0},
-        "PF_A":{"market_type":"FUTURES","daily_score":90.0},
-        "PF_B":{"market_type":"FUTURES","daily_score":70.0},
+        "SPOT:A":{"market_type":"SPOT","asset_key":"A","daily_score":80.0},
+        "SPOT:A_USDT":{"market_type":"SPOT","asset_key":"A","daily_score":75.0},
+        "SPOT:B":{"market_type":"SPOT","asset_key":"B","daily_score":60.0},
+        "PF_A":{"market_type":"FUTURES","asset_key":"A","daily_score":90.0},
+        "PF_A_M":{"market_type":"FUTURES","asset_key":"A","daily_score":85.0},
+        "PF_B":{"market_type":"FUTURES","asset_key":"B","daily_score":70.0},
     }
     scanner3._rank_market_daily_metrics(rank_sample)
     assert rank_sample["SPOT:A"]["daily_rank"] == 1
     assert rank_sample["SPOT:A"]["daily_rank_total"] == 2
+    assert rank_sample["SPOT:A_USDT"]["daily_rank"] == 1
+    assert rank_sample["SPOT:A_USDT"]["daily_rank_total"] == 2
     assert rank_sample["PF_A"]["daily_rank"] == 1
     assert rank_sample["PF_A"]["daily_rank_total"] == 2
+    assert rank_sample["PF_A_M"]["daily_rank"] == 1
+    assert rank_sample["PF_A_M"]["daily_rank_total"] == 2
     assert rank_sample["SPOT:B"]["daily_rank"] == 2
     assert rank_sample["PF_B"]["daily_rank"] == 2
     entry_candles = []

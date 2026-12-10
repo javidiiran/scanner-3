@@ -108,12 +108,31 @@ def slope_turn(line: Iterable[float], direction: str) -> bool:
 
 
 def daily_allowed_direction(daily_candles: Iterable[dict[str, Any]]) -> str | None:
-    """Majority color of the latest three CLOSED daily candles."""
-    rows = list(daily_candles)[-3:]
-    if len(rows) < 3:
+    """Majority color of the latest three valid CLOSED daily candles.
+
+    Walk backward through the supplied closed-candle history and skip rows
+    whose OHLC direction data is missing, malformed, or non-finite. A valid
+    doji (open == close) remains a real candle and contributes neither vote.
+    """
+    import math
+
+    selected: list[tuple[float, float]] = []
+    for row in reversed(list(daily_candles)):
+        try:
+            open_price = float(row["open"])
+            close_price = float(row["close"])
+        except (KeyError, TypeError, ValueError, OverflowError):
+            continue
+        if not (math.isfinite(open_price) and math.isfinite(close_price)):
+            continue
+        selected.append((open_price, close_price))
+        if len(selected) == 3:
+            break
+
+    if len(selected) < 3:
         return None
-    green = sum(float(row["close"]) > float(row["open"]) for row in rows)
-    red = sum(float(row["close"]) < float(row["open"]) for row in rows)
+    green = sum(close > open_ for open_, close in selected)
+    red = sum(close < open_ for open_, close in selected)
     if green >= 2:
         return "BUY"
     if red >= 2:
@@ -522,6 +541,24 @@ def _self_test() -> None:
         {"open": 10, "close": 9},
         {"open": 10, "close": 10},
     ]) is None
+    # Invalid/missing latest candle is skipped; use the next older valid
+    # closed candle so that the vote always uses the latest three valid rows.
+    assert daily_allowed_direction([
+        {"open": 10, "close": 9},
+        {"open": 10, "close": 11},
+        {"close": 99},  # missing open: invalid daily candle
+        {"open": 10, "close": 11},
+    ]) == "BUY"
+    assert daily_allowed_direction([
+        {"open": 10, "close": 9},
+        {"open": 10, "close": 11},
+    ]) is None
+    assert daily_allowed_direction([
+        {"open": 10, "close": 9},
+        {"open": 10, "close": float("nan")},
+        {"open": 10, "close": 11},
+        {"open": 10, "close": 11},
+    ]) == "BUY"
     assert slope_turn([0.0, 1.0, 0.5], "SELL")
     assert slope_turn([0.0, -1.0, -0.5], "BUY")
     assert last_two_slopes_match([0, 1, 2], "BUY")

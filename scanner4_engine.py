@@ -506,7 +506,7 @@ def advance_candidate_second_motor(
 
 
 def _self_test() -> None:
-    global aligned_15m_order_block_breakout
+    global aligned_15m_order_block_breakout, _smc_build_all_boxes
     assert daily_allowed_direction([
         {"open": 10, "close": 11},
         {"open": 11, "close": 12},

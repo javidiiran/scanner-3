@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - scanner4-build
+      - scanner4-three-baskets-two-motors
       - main
     paths:
       - "scanner4_engine.py"
@@ -25,7 +26,7 @@ jobs:
       - name: Checkout Scanner 4 build branch
         uses: actions/checkout@v4
         with:
-          ref: scanner4-build
+          ref: ${{ github.ref_name }}
       - name: Set up Python
         uses: actions/setup-python@v5
         with:

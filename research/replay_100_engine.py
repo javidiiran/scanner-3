@@ -341,6 +341,8 @@ def main():
 
     combined = summary.get("combined", {})
     smc_only = summary.get("smc_confluence", {}).get("smc_only_breakout_events", {})
+    pending = summary.get("one_minute_pending_analysis", {})
+    no_gate = pending.get("no_1m_gate_counterfactual", {})
     md = [
         "# Scanner 3 — exact production engine replay",
         "",
@@ -368,10 +370,16 @@ def main():
         f"- Events: {smc_only.get('signals')}; wins: {smc_only.get('wins')}; losses: {smc_only.get('losses')}; win rate: {smc_only.get('win_rate')}.",
         f"- Average gross R: {smc_only.get('avg_r')}; average net R at 5/10/20 bps: {smc_only.get('avg_net_r_5bps')} / {smc_only.get('avg_net_r_10bps')} / {smc_only.get('avg_net_r_20bps')}.",
         "",
+        "## One-minute directional-gate counterfactual",
+        "",
+        f"- Current gated engine: {combined.get('signals')} signals, win rate {combined.get('win_rate')}, net R at 10 bps {combined.get('avg_net_r_10bps')}.",
+        f"- Without the 1m directional gate: {no_gate.get('signals')} signals, win rate {no_gate.get('win_rate')}, net R at 10 bps {no_gate.get('avg_net_r_10bps')}.",
+        "- This counterfactual enters at the next 5m open before 1m confirmation; it is a diagnostic only, not a production signal or fill assumption.",
+        "",
         "## Interpretation and limitations",
         "",
-        "- The exact-engine run is only two matured days and produced 14 signals; it is descriptive, not statistically conclusive.",
-        "- The 51 Futures contracts were all loaded successfully. The 95 Spot series were not replayed because Spot lower-timeframe data is absent.",
+        f"- This replay covers {args.days} matured days and produced {len(payload.get('signals', []))} unified-engine signals; it is descriptive, not statistically conclusive.",
+        "- The 51 Futures contracts were all loaded successfully. The 95 Spot series were not replayed through the full engine because Spot 1m history is absent.",
         "- The current production engine has no independent 4h start path.",
         "- No historical order-book, funding, open-interest or liquidation series was available.",
         "- Do not change production thresholds from this run alone.",

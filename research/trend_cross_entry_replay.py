@@ -488,6 +488,8 @@ def entry_family_replay(data_dir, coverage, events):
                         smc=smc_confluence_metrics(smc_snapshots,c15,c15_close_times,atr15,cross_ms,direction,result["entry_price"],cross15_index)
                         records.append({"asset":asset,"venue":venue,"timeframe":tf,"direction":direction,
                             "method":"immediate_5m","signal_time_ms":cross_ms,"entry_delay_minutes":0.0,
+                            "start_time_ms":cross_ms,"event_family":event.get("family", "impulse_cross"),
+                            "candidate_variant":event.get("candidate_variant", "baseline"),
                             "daily_direction_at_cross":event.get("daily_direction"),
                             "btc_daily_direction_at_cross":event.get("btc_daily_direction"),
                             **context_flags(cross_ms,direction),**entry_feature_metrics(immediate_signal,cross_ms,direction),**activity,**smc,**result})
@@ -658,6 +660,8 @@ def entry_family_replay(data_dir, coverage, events):
                     records.append({"asset":asset,"venue":venue,"timeframe":tf,"direction":direction,
                         "method":method,"signal_time_ms":signal_ms,
                         "entry_delay_minutes":round((signal_ms-cross_ms)/60000,2),
+                        "start_time_ms":cross_ms,"event_family":event.get("family", "impulse_cross"),
+                        "candidate_variant":event.get("candidate_variant", "baseline"),
                         "daily_direction_at_cross":event.get("daily_direction"),
                         "btc_daily_direction_at_cross":event.get("btc_daily_direction"),
                         **context_flags(signal_ms,direction),**entry_feature_metrics(j,signal_ms,direction),**activity,**smc,**result})

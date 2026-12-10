@@ -161,12 +161,14 @@ def candidates_for_series(candles, features, timeframe, asset, venue, daily, hou
     daily_close_times = [x.time + TF_MS["1d"] for x in daily]
     daily_closes = [float(x.close) for x in daily]
     daily_ema = s.ema(daily_closes, 20) if daily else []
+    daily_features = build_features(daily) if daily else []
     hourly_close_times = [x.time + TF_MS["1h"] for x in hourly]
     hourly_closes = [float(x.close) for x in hourly]
     hourly_ema = s.ema(hourly_closes, 20) if hourly else []
     btc_daily_close_times = [x.time + TF_MS["1d"] for x in (btc_daily or [])]
     btc_daily_closes = [float(x.close) for x in (btc_daily or [])]
     btc_daily_ema = s.ema(btc_daily_closes, 20) if btc_daily else []
+    btc_daily_features = build_features(btc_daily) if btc_daily else []
     btc_tf_close_times = [x.time + interval for x in (btc_same_tf or [])]
     btc_tf_closes = [float(x.close) for x in (btc_same_tf or [])]
     for i in range(65, len(candles)-horizon-1):
@@ -227,6 +229,11 @@ def candidates_for_series(candles, features, timeframe, asset, venue, daily, hou
         daily_dir = "BUY" if di >= 24 and daily_ema[di] is not None and daily_closes[di] > daily_ema[di] else "SELL" if di >= 24 and daily_ema[di] is not None and daily_closes[di] < daily_ema[di] else None
         hourly_dir = "BUY" if hi >= 24 and hourly_ema[hi] is not None and hourly_closes[hi] > hourly_ema[hi] else "SELL" if hi >= 24 and hourly_ema[hi] is not None and hourly_closes[hi] < hourly_ema[hi] else None
         btc_daily_dir = "BUY" if bi >= 24 and btc_daily_ema[bi] is not None and btc_daily_closes[bi] > btc_daily_ema[bi] else "SELL" if bi >= 24 and btc_daily_ema[bi] is not None and btc_daily_closes[bi] < btc_daily_ema[bi] else None
+        daily_adx = daily_features[di].get("adx") if di >= 0 and daily_features else None
+        daily_adx_rising = daily_features[di].get("adx_rising") if di >= 0 and daily_features else None
+        daily_er = daily_features[di].get("er") if di >= 0 and daily_features else None
+        btc_daily_adx = btc_daily_features[bi].get("adx") if bi >= 0 and btc_daily_features else None
+        btc_daily_er = btc_daily_features[bi].get("er") if bi >= 0 and btc_daily_features else None
         asset_daily_roc3 = daily_closes[di] / daily_closes[di-3] - 1 if di >= 3 and daily_closes[di-3] else None
         asset_daily_roc7 = daily_closes[di] / daily_closes[di-7] - 1 if di >= 7 and daily_closes[di-7] else None
         btc_daily_roc3 = btc_daily_closes[bi] / btc_daily_closes[bi-3] - 1 if bi >= 3 and btc_daily_closes[bi-3] else None
@@ -248,6 +255,8 @@ def candidates_for_series(candles, features, timeframe, asset, venue, daily, hou
                 "daily_aligned": daily_dir == direction if daily_dir else None,
                 "hourly_aligned": hourly_dir == direction if hourly_dir else None,
                 "btc_daily_aligned": btc_daily_dir == direction if btc_daily_dir else None,
+                "daily_adx": daily_adx, "daily_adx_rising": daily_adx_rising, "daily_er": daily_er,
+                "btc_daily_adx": btc_daily_adx, "btc_daily_er": btc_daily_er,
                 "relative_roc3_vs_btc": relative_roc3_vs_btc,
                 "relative_daily_roc3_vs_btc": relative_daily_roc3_vs_btc,
                 "relative_daily_roc7_vs_btc": relative_daily_roc7_vs_btc,
@@ -326,23 +335,29 @@ def candidate_filter_report(rows):
         "plus_adx_not_rising": lambda r: r.get("daily_aligned") is True and r.get("atr_rank_60") is not None and r["atr_rank_60"] <= 0.25 and not r.get("adx_rising", False),
         "plus_adx_not_rising_volume_lt4": lambda r: r.get("daily_aligned") is True and r.get("atr_rank_60") is not None and r["atr_rank_60"] <= 0.25 and not r.get("adx_rising", False) and r.get("volume_ratio_20") is not None and r["volume_ratio_20"] < 4.0,
         "plus_btc_daily_bearish": lambda r: r.get("daily_aligned") is True and r.get("atr_rank_60") is not None and r["atr_rank_60"] <= 0.25 and r.get("btc_daily_direction") == "SELL",
-        "plus_relative_4h_or_1h_weakness": lambda r: r.get("daily_aligned") is True and r.get("atr_rank_60") is not None and r["atr_rank_60"] <= 0.25 and r.get("relative_roc3_vs_btc") is not None and r["relative_roc3_vs_btc"] < 0,
+        "plus_relative_4h_weakness": lambda r: r.get("daily_aligned") is True and r.get("atr_rank_60") is not None and r["atr_rank_60"] <= 0.25 and r.get("relative_roc3_vs_btc") is not None and r["relative_roc3_vs_btc"] < 0,
         "plus_relative_daily_7d_weakness": lambda r: r.get("daily_aligned") is True and r.get("atr_rank_60") is not None and r["atr_rank_60"] <= 0.25 and r.get("relative_daily_roc7_vs_btc") is not None and r["relative_daily_roc7_vs_btc"] < 0,
+        "plus_daily_adx_gt20": lambda r: r.get("daily_aligned") is True and r.get("atr_rank_60") is not None and r["atr_rank_60"] <= 0.25 and r.get("daily_adx") is not None and r["daily_adx"] > 20,
+        "plus_daily_er_gt025": lambda r: r.get("daily_aligned") is True and r.get("atr_rank_60") is not None and r["atr_rank_60"] <= 0.25 and r.get("daily_er") is not None and r["daily_er"] > 0.25,
+        "plus_daily_er_gt035": lambda r: r.get("daily_aligned") is True and r.get("atr_rank_60") is not None and r["atr_rank_60"] <= 0.25 and r.get("daily_er") is not None and r["daily_er"] > 0.35,
     }
+    families = ("sweep_reclaim_20", "range_break_10", "compression_release")
     out = {}
     for venue in ("spot", "futures"):
         out[venue] = {}
-        base = [r for r in rows if r["timeframe"] == "4h" and r["venue"] == venue and r["family"] == "sweep_reclaim_20" and r["direction"] == "SELL"]
-        for name, predicate in variants.items():
-            selected = [r for r in base if predicate(r)]
-            monthly = defaultdict(list)
-            for row in selected:
-                month = datetime.datetime.fromtimestamp(row["signal_time_ms"] / 1000, datetime.timezone.utc).strftime("%Y-%m")
-                monthly[month].append(row)
-            out[venue][name] = {
-                "summary": summarize(selected),
-                "monthly": {m: summarize(v) for m, v in sorted(monthly.items())},
-            }
+        for family in families:
+            out[venue][family] = {}
+            base = [r for r in rows if r["timeframe"] == "4h" and r["venue"] == venue and r["family"] == family and r["direction"] == "SELL"]
+            for name, predicate in variants.items():
+                selected = [r for r in base if predicate(r)]
+                monthly = defaultdict(list)
+                for row in selected:
+                    month = datetime.datetime.fromtimestamp(row["signal_time_ms"] / 1000, datetime.timezone.utc).strftime("%Y-%m")
+                    monthly[month].append(row)
+                out[venue][family][name] = {
+                    "summary": summarize(selected),
+                    "monthly": {m: summarize(v) for m, v in sorted(monthly.items())},
+                }
     return out
 
 
@@ -439,12 +454,14 @@ def main():
         for side, item in sides.items():
             md.append(f"- {venue} {side}: {item['one_hour_early_episodes']} 1h episodes; {item['matched_to_4h_structural_start_within_24h']} matched to a same-direction 4h structural event within 24h; median lead {item['median_lead_minutes']} minutes.")
     md += ["","## 4h bearish sweep/reclaim context ablation",""]
-    for venue, variants in filters.items():
+    for venue, families in filters.items():
         md.append(f"### {venue}")
-        for name, item in variants.items():
-            x=item["summary"]
-            md.append(f"- {name}: n={x.get('signals',0)}, assets={x.get('assets',0)}, net10={x.get('avg_net_r_10bps')}, net20={x.get('avg_net_r_20bps')}.")
-        md.append("")
+        for family, variants in families.items():
+            md.append(f"#### {family}")
+            for name, item in variants.items():
+                x=item["summary"]
+                md.append(f"- {name}: n={x.get('signals',0)}, assets={x.get('assets',0)}, net10={x.get('avg_net_r_10bps')}, net20={x.get('avg_net_r_20bps')}.")
+            md.append("")
     md += ["","## Results by timeframe, venue, family and direction",""]
     for tf,venues in report.items():
         md += [f"### {tf}",""]

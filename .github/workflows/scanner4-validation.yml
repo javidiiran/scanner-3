@@ -10,6 +10,7 @@ on:
       - scanner4-status-six-timeframe-circles
       - fix/scanner4-audit-baskets-24h
       - scanner4-all-directions-volume-basket
+      - scanner4-manual-persian-filter-breakdown
       - main
     paths:
       - "scanner4_engine.py"

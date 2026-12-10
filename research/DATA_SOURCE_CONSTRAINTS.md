@@ -30,3 +30,12 @@ Checked against Kraken's current public documentation on 2026-12-10.
 - Futures history is not used as a hidden replacement for missing Spot history.
 - CoinGecko rank is a sample-stratification snapshot, not historical rank. Historical survivorship bias remains a limitation until historical constituents/ranks can be sourced.
 - The collection job uses public endpoints only. No account keys, trading permissions, or order placement are required.
+
+
+## Official Kraken Spot OHLCVT archive option
+
+Kraken's official downloadable OHLCVT archive provides 1m, 5m, 15m, 60m, 240m, 720m and 1440m candles for each Spot pair. It contains only intervals where trades occurred; missing timestamps mean no trades and should remain explicit gaps rather than being silently filled. Kraken states that the REST OHLC endpoint is limited to the latest 720 candles per interval. The full archive is split into five parts of approximately 2 GB each and currently covers history through 30 September 2026; quarterly incremental archives are published separately.
+
+Official reference: https://support.kraken.com/articles/360047124832-downloadable-historical-ohlcvt-open-high-low-close-volume-trades-data
+
+This archive has not yet been ingested into this study because it requires downloading and selectively extracting a very large multi-part archive and its latest complete data currently ends before the most recent 70-day period. It remains a potential source for longer historical Spot 5m/15m pattern research. The current research collector continues to use the Kraken REST 720-candle limit for Spot; it does not pretend that Spot lower-timeframe history is complete.

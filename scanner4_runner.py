@@ -1013,6 +1013,13 @@ def _self_test():
     assert len(spot) == 20 and len(set(spot)) == 20
     assert not ({f"F{i}" for i in range(20)} & {sample[x]["asset_key"] for x in spot})
     assert len(movers) == 20
+    assert set(movers) & set(futures), "Basket 3 is allowed to overlap Basket 1"
+    replacement_data = {"basket_metrics": sample, "futures_basket": futures,
+                        "spot_basket": spot, "movers_basket": movers,
+                        "removed_memberships_until_rebuild": []}
+    assert _replacement_symbol(replacement_data, "futures_adxer", futures[0]) == "PF_F20USD"
+    assert _replacement_symbol(replacement_data, "spot_adxer", spot[0]) == "SPOT:S20USD"
+    assert _replacement_symbol(replacement_data, "futures_movers", movers[0]) == "PF_F10USD"
     assert _fmt(1.25) == "+1.25%"
     assert _circle(1) == "🟢" and _circle(-1) == "🔴" and _circle(0) == "⚪"
     print("Scanner 4 runner self-tests: OK")

@@ -95,15 +95,23 @@ def impulse_macd_line(candles, length_ma=DEFAULT_LENGTH_MA, length_signal=DEFAUL
 
 
 def slope_values(line: Iterable[float | None]) -> list[int]:
-    """Encode valid consecutive closed-candle slopes: +1 up, -1 down, 0 flat."""
+    """Encode consecutive histogram-endpoint slopes: +1 up, -1 down, 0 flat/unavailable."""
+    import math
     values = list(line)
     result: list[int] = []
     for previous, current in zip(values, values[1:]):
         if previous is None or current is None:
             result.append(0)
             continue
-        delta = float(current) - float(previous)
-        result.append(1 if delta > 0 else (-1 if delta < 0 else 0))
+        try:
+            delta = float(current) - float(previous)
+        except (TypeError, ValueError, OverflowError):
+            result.append(0)
+            continue
+        if not math.isfinite(delta):
+            result.append(0)
+        else:
+            result.append(1 if delta > 0 else (-1 if delta < 0 else 0))
     return result
 
 
@@ -181,6 +189,7 @@ def advance_motor_candidate(
     five_minute_bar_time_ms: int,
     one_minute_candles: Iterable[dict[str, Any]],
     fifteen_minute_candles: Iterable[dict[str, Any]],
+    five_minute_candles: Iterable[dict[str, Any]] = (),
     cooldown_until_ms: int = 0,
 ) -> CandidateResult:
     """Three motors with different initial triggers and one shared sequential entry path.
@@ -204,8 +213,7 @@ def advance_motor_candidate(
         current = {"stage": "IDLE", "last_trigger_bar_time_ms": consumed_trigger}
         stage = "IDLE"
 
-    # A signal in either direction starts a one-hour cooldown for this
-    # symbol+motor, so an opposite-direction pending candidate is cancelled too.
+    # Cooldown is scoped to symbol+motor+direction; opposite direction is independent.
     if int(cooldown_until_ms or 0) > now_ms:
         blocked_bar = (int(trigger_bar_time_ms) if stage == "IDLE"
                        else int(current.get("trigger_bar_time_ms", consumed_trigger)))
@@ -270,25 +278,46 @@ def advance_motor_candidate(
 
     if stage == "WAIT_5M":
         smc_time = int(current.get("smc_confirmed_at_ms", 0))
-        five_bar = int(five_minute_bar_time_ms)
-        five_close = five_bar + 5 * 60 * 1000
         deadline = smc_time + FIVE_MINUTE_WAIT_MS
-        if five_close > deadline:
-            return CandidateResult(
-                {"stage": "IDLE",
-                 "last_trigger_bar_time_ms": int(current.get("last_trigger_bar_time_ms", consumed_trigger))},
-                reason="five_minute_confirmation_timeout",
-            )
-        if (five_close <= smc_time
-                or five_bar <= int(current.get("last_5m_checked_bar_time_ms", -1))):
-            return CandidateResult(current, reason="waiting_fresh_5m_candle")
-        current["last_5m_checked_bar_time_ms"] = five_bar
-        if not latest_slope_matches(five_minute_line, allowed_direction):
+        target = 1 if allowed_direction == "BUY" else -1
+        rows5 = list(five_minute_candles)
+        line5 = list(five_minute_line)
+        five_confirmed_at = None
+
+        # Replay every closed 5m candle in the 30-minute window. A slow market
+        # cycle must not miss a valid confirmation that happened between scans.
+        if rows5 and len(rows5) == len(line5):
+            slopes5 = slope_values(line5)
+            for candle_index in range(1, len(rows5)):
+                closed_at = int(rows5[candle_index].get("time", 0)) + 5 * 60 * 1000
+                if closed_at <= smc_time or closed_at > deadline or closed_at > now_ms:
+                    continue
+                if slopes5[candle_index - 1] == target:
+                    five_confirmed_at = closed_at
+                    break
+        else:
+            # Compatibility fallback for callers that supply only the latest 5m bar.
+            five_bar = int(five_minute_bar_time_ms)
+            five_close = five_bar + 5 * 60 * 1000
+            if (five_close > smc_time and five_close <= deadline and five_close <= now_ms
+                    and five_bar > int(current.get("last_5m_checked_bar_time_ms", -1))
+                    and latest_slope_matches(line5, allowed_direction)):
+                five_confirmed_at = five_close
+                current["last_5m_checked_bar_time_ms"] = five_bar
+
+        if five_confirmed_at is None:
+            if now_ms > deadline:
+                return CandidateResult(
+                    {"stage": "IDLE",
+                     "last_trigger_bar_time_ms": int(current.get("last_trigger_bar_time_ms", consumed_trigger))},
+                    reason="five_minute_confirmation_timeout",
+                )
             return CandidateResult(current, reason="waiting_5m_histogram_slope")
+
         current["stage"] = "WAIT_1M"
-        current["five_minute_confirmed_at_ms"] = five_close
-        current["stage_started_at_ms"] = five_close
-        current["last_1m_checked_bar_time_ms"] = five_close
+        current["five_minute_confirmed_at_ms"] = five_confirmed_at
+        current["stage_started_at_ms"] = five_confirmed_at
+        current["last_1m_checked_bar_time_ms"] = five_confirmed_at
         return CandidateResult(current, reason="5m_histogram_slope_confirmed")
 
     if stage == "WAIT_1M":
@@ -643,6 +672,23 @@ def _self_test() -> None:
         )
         assert waiting1.state and waiting1.state["stage"] == "WAIT_1M"
         assert waiting1.state["five_minute_confirmed_at_ms"] == 2_100_000
+
+        # A later cycle can replay a valid 5m confirmation from within the 30m window.
+        replay5 = advance_motor_candidate(
+            waiting5.state, motor_id="motor1", symbol="TEST", basket_id="futures_adxer",
+            allowed_direction="BUY", now_ms=3_000_000,
+            trigger_line=[0, -1, 0.5], trigger_bar_time_ms=60_000,
+            trigger_interval_ms=3_600_000, alignment_lines=aligned,
+            fifteen_minute_line=[0, 1], five_minute_line=[0, -1, 0, 1],
+            one_minute_line=[0, -1], five_minute_bar_time_ms=2_700_000,
+            five_minute_candles=[
+                {"time": 1_800_000}, {"time": 2_100_000},
+                {"time": 2_400_000}, {"time": 2_700_000},
+            ],
+            one_minute_candles=[], fifteen_minute_candles=[{"time": 900_000}],
+        )
+        assert replay5.state and replay5.state["stage"] == "WAIT_1M"
+        assert replay5.state["five_minute_confirmed_at_ms"] == 2_700_000
 
         replay = advance_motor_candidate(
             waiting1.state, motor_id="motor1", symbol="TEST", basket_id="futures_adxer",

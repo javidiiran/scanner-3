@@ -558,17 +558,44 @@ def _manual_report_text(data: dict[str, Any]) -> str:
         "📊 آمار چرخه و فیلترها",
     ]
     lines.extend(f"{key}: {value}" for key, value in sorted(counts.items()))
-    lines.extend(["", _always_watch_status_text(data), "", "━━ سیگنال‌های روزانه ━━", market._daily_signal_history_text(history, prices)])
-    if history:
-        lines.append("")
-        lines.append("منشأ هر سیگنال:")
-        for row in history:
-            basket = {"futures_adxer":"سبد ۱ Futures ADX+ER",
-                      "spot_adxer":"سبد ۲ Spot ADX+ER",
-                      "futures_movers":"سبد ۳ Futures Movers", "always_watch":"پایش دائمی BTC/طلا"}.get(row.get("basket_id"), "نامشخص")
+    lines.extend(["", _always_watch_status_text(data), "", "━━ سیگنال‌های روزانه ━━"])
+    valid_history = []
+    for row in history:
+        if not isinstance(row, dict):
+            continue
+        try:
+            stamp = int(row.get("signal_time_ms", row.get("confirmed_at", 0)) or 0)
+            if stamp > 0:
+                valid_history.append(row)
+        except (TypeError, ValueError, OverflowError):
+            continue
+    valid_history.sort(key=lambda row: int(row.get("signal_time_ms", row.get("confirmed_at", 0)) or 0))
+    basket_names = {"futures_adxer":"سبد ۱ فیوچرز ADX+ER", "spot_adxer":"سبد ۲ اسپات ADX+ER",
+                    "futures_movers":"سبد ۳ رشد/افت فیوچرز", "always_watch":"پایش دائمی BTC/طلا"}
+    if not valid_history:
+        lines.append("امروز هنوز سیگنالی ثبت نشده است.")
+    else:
+        lines.append(f"همه سیگنال‌های امروز به ترتیب زمان صدور | تعداد: {len(valid_history)}")
+        for index, row in enumerate(valid_history, 1):
+            stamp = int(row.get("signal_time_ms", row.get("confirmed_at", 0)) or 0)
+            local_time = datetime.fromtimestamp(stamp / 1000, tz=timezone.utc).astimezone(TEHRAN).strftime("%H:%M:%S")
+            symbol = str(row.get("symbol", "N/A")).upper()
+            direction = str(row.get("direction", "N/A")).upper()
+            issued_price = row.get("signal_price")
+            current_price = prices.get(symbol)
+            adverse = False
+            try:
+                if direction == "BUY":
+                    adverse = float(current_price) < float(issued_price)
+                elif direction == "SELL":
+                    adverse = float(current_price) > float(issued_price)
+            except (TypeError, ValueError, OverflowError):
+                pass
+            marker = ("🟢" if direction == "BUY" else "🔴" if direction == "SELL" else "⚪") + ("❌" if adverse else "")
+            basket = basket_names.get(row.get("basket_id"), "سبد نامشخص")
             motor = "موتور اول" if row.get("motor_id") == "motor1" else "موتور دوم"
-            lines.append(f"{row.get('symbol')} | {basket} | {motor}")
-    # Manual report intentionally omits the six-timeframe Technical Ratings and Impulse MACD.
+            lines.append(f"{index}. {local_time} | {symbol} | {direction} {marker} | {basket} | {motor} | قیمت صدور: {market._format_price(issued_price)} | قیمت فعلی: {market._format_price(current_price)}")
+    # Manual report intentionally omits six-timeframe Technical Ratings and Impulse MACD.
     return "\n".join(lines)
 
 
@@ -614,7 +641,9 @@ def _send_chart_images(signals):
 def send_report(signals: list[dict[str, Any]], state: dict[str, Any], manual=False) -> bool:
     data = state[STATE_KEY]
     delivered = send_control_panel()
-    delivered = _send_basket_with_delete_controls(data) and delivered
+    # Basket names and per-symbol delete controls belong only in the manual report.
+    if manual:
+        delivered = _send_basket_with_delete_controls(data) and delivered
     message = _manual_report_text(data) if manual else _signal_text(signals, data, manual=False)
     delivered = _send_text(message) and delivered
     if delivered and signals and not manual:

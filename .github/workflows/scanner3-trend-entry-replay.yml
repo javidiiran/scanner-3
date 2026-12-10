@@ -5,6 +5,7 @@ on:
     paths:
       - "research/trend_cross_entry_replay.py"
       - "research/structural_trend_start_study.py"
+      - "research/structural_entry_timing_replay.py"
       - ".github/workflows/scanner3-trend-entry-replay.yml"
   workflow_dispatch:
     inputs:
@@ -95,6 +96,12 @@ jobs:
           python -u research/structural_trend_start_study.py \
             --data scanner3_research_data \
             --output scanner3_structural_trend_start.json
+      - name: Replay lower-timeframe entries after the filtered 4h structural start
+        run: |
+          python -m py_compile research/structural_entry_timing_replay.py
+          python -u research/structural_entry_timing_replay.py \
+            --data scanner3_research_data \
+            --output scanner3_structural_entry_timing.json
       - name: Copy data quality audit into replay artifact
         run: |
           cp scanner3_research_data/data_quality_audit.json .
@@ -110,6 +117,9 @@ jobs:
             scanner3_structural_trend_start.json
             scanner3_structural_trend_start.csv
             scanner3_structural_trend_start.md
+            scanner3_structural_entry_timing.json
+            scanner3_structural_entry_timing.csv
+            scanner3_structural_entry_timing.md
             data_quality_audit.json
             data_quality_audit.md
           if-no-files-found: warn

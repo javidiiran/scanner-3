@@ -6,12 +6,6 @@ on:
       - "research/collect_research_data.py"
       - "research/sample_100_symbols.txt"
       - ".github/workflows/scanner3-research-data.yml"
-  pull_request:
-    types: [opened, synchronize]
-    branches: [main]
-    paths:
-      - "research/collect_research_data.py"
-      - ".github/workflows/scanner3-research-data.yml"
   workflow_dispatch:
     inputs:
       count:

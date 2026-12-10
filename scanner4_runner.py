@@ -1469,7 +1469,7 @@ def _self_test():
             chart_path = _create_scanner4_1h_chart("PF_TESTUSD", directory, "test.png")
             assert Path(chart_path).is_file() and Path(chart_path).stat().st_size > 1000
             with Path(chart_path).open("rb") as chart_file:
-                assert chart_file.read(8) == b"\\x89PNG\\r\\n\\x1a\\n"
+                assert chart_file.read(8) == b"\x89PNG\r\n\x1a\n"
     finally:
         _fetch_cached_candles = original_fetch_cached
     assert _motor_label("motor1").startswith("موتور ۱ | تریگر تغییر شیب ۱ساعته")

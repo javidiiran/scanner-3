@@ -146,8 +146,15 @@ def save_state(state: dict[str, Any]) -> None:
                 current["removed_until_rebuild"] = sorted(removed)
                 for symbol in removed:
                     current.setdefault("candidates", {}).pop(symbol, None)
-                removed_memberships = (set(old.get("removed_memberships_until_rebuild", []) or [])
-                                       | set(current.get("removed_memberships_until_rebuild", []) or []))
+                old_memberships = set(old.get("removed_memberships_until_rebuild", []) or [])
+                local_memberships = set(current.get("removed_memberships_until_rebuild", []) or [])
+                # If the persisted state has a deletion the running cycle has not seen,
+                # retain the already-replaced persisted basket lists.
+                if old_memberships - local_memberships:
+                    for basket_key in ("futures_basket", "spot_basket", "movers_basket"):
+                        if basket_key in old:
+                            current[basket_key] = old[basket_key]
+                removed_memberships = old_memberships | local_memberships
                 current["removed_memberships_until_rebuild"] = sorted(removed_memberships)
                 for membership in removed_memberships:
                     prefix = membership + "|"
@@ -843,6 +850,9 @@ def run_cycle(manual_report=False) -> int:
         symbols = [symbol for symbol in symbols if symbol in still_used]
         bundles = {symbol: bundle for symbol, bundle in bundles.items() if symbol in still_used}
         removed.update(latest_removed)
+        signals = [item for item in signals
+                   if item["symbol"] not in latest_removed
+                   and f"{item.get('basket_id')}|{item['symbol']}" not in latest_removed_memberships]
 
     # Deduplicate and persist every confirmed signal before attempting delivery.
     known = {(x.get("symbol"), x.get("direction"), int(x.get("signal_time_ms", 0) or 0),
@@ -894,23 +904,6 @@ def run_cycle(manual_report=False) -> int:
             data["last_always_watch_status_report_hour_utc"] = utc_hour
             save_state(state)
     return 0
-
-
-def handle_remove(symbol: str) -> bool:
-    state = load_state()
-    data = state[STATE_KEY]
-    allowed = set(data.get("futures_basket", [])) | set(data.get("spot_basket", [])) | set(data.get("movers_basket", []))
-    if symbol not in allowed:
-        return False
-    removed = set(data.get("removed_until_rebuild", []))
-    removed.add(symbol)
-    data["removed_until_rebuild"] = sorted(removed)
-    candidates = data.get("candidates", {})
-    for key in list(candidates):
-        if key == symbol or key.endswith("|" + symbol + "|motor1") or key.endswith("|" + symbol + "|motor2"):
-            candidates.pop(key, None)
-    save_state(state)
-    return True
 
 
 def send_manual_report():

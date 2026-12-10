@@ -1,0 +1,191 @@
+#!/usr/bin/env python3
+"""Replay the exact Scanner 3 production engine against the frozen 100-asset artifact.
+
+The live branch is not modified. The engine is imported from this research branch
+and receives only historical, fully closed candles from the downloaded artifact.
+"""
+from __future__ import annotations
+import argparse
+import csv
+import gzip
+import json
+import math
+from pathlib import Path
+
+import backtest_scanner3 as bt
+import scanner as s
+
+DATA = None
+CONTRACT_TO_ASSET = {}
+
+def read_candles(path: Path):
+    rows = []
+    with gzip.open(path, "rt", newline="", encoding="utf-8") as f:
+        for row in csv.DictReader(f):
+            try:
+                rows.append(s.Candle(
+                    time=int(float(row["timestamp_ms"])),
+                    open=float(row["open"]), high=float(row["high"]),
+                    low=float(row["low"]), close=float(row["close"]),
+                    volume=float(row.get("volume") or 0.0),
+                ))
+            except (TypeError, ValueError, KeyError, OverflowError):
+                continue
+    rows.sort(key=lambda x: x.time)
+    unique = {}
+    for candle in rows:
+        unique[candle.time] = candle
+    return [unique[k] for k in sorted(unique)]
+
+def artifact_fetch_asset(contract, eval_start, eval_end, data_end):
+    asset = CONTRACT_TO_ASSET[contract]
+    out = {}
+    for tf in ("1m", "5m", "15m", "1h", "1d"):
+        path = DATA / "futures" / f"{asset}_{contract}_{tf}.csv.gz"
+        out[tf] = read_candles(path) if path.exists() else []
+    return out
+
+def corrected_trade_outcome(candles5, signal_index, direction, atr_value=None):
+    """Conservative next-5m-open fill; trade MFE/MAE stop at exit, event MFE/MAE separate."""
+    if signal_index + 1 >= len(candles5):
+        return None
+    if candles5[signal_index + 1].time != candles5[signal_index].time + bt.TF_MS["5m"]:
+        return None
+    if atr_value is None:
+        atrs = s.atr_values(candles5[:signal_index + 1], 14)
+        atr = atrs[-1] if atrs else None
+    else:
+        atr = atr_value
+    if atr is None or not math.isfinite(float(atr)) or atr <= 0:
+        return None
+
+    entry_bar = candles5[signal_index + 1]
+    entry = float(entry_bar.open)
+    risk = float(atr) * bt.STOP_R
+    sign = 1 if direction == "BUY" else -1
+    stop = entry - sign * risk
+    target = entry + sign * risk * bt.TARGET_R
+    end = min(len(candles5) - 1, signal_index + bt.HORIZON_BARS)
+    if end - signal_index != bt.HORIZON_BARS:
+        return None
+
+    result, exit_price, exit_idx = "TIMEOUT", float(candles5[end].close), end
+    for j in range(signal_index + 1, end + 1):
+        bar = candles5[j]
+        stop_hit = bar.low <= stop if direction == "BUY" else bar.high >= stop
+        target_hit = bar.high >= target if direction == "BUY" else bar.low <= target
+        if stop_hit and target_hit:
+            result, exit_price, exit_idx = "LOSS_SAME_BAR_CONSERVATIVE", stop, j
+            break
+        if stop_hit:
+            result, exit_price, exit_idx = "LOSS", stop, j
+            break
+        if target_hit:
+            result, exit_price, exit_idx = "WIN", target, j
+            break
+
+    # Conservative trade-lifetime MFE/MAE: exclude ambiguous intrabar extremes
+    # from the exit candle; include only pre-exit bars and the actual exit fill.
+    life = candles5[signal_index + 1:exit_idx]
+    highs = [entry, exit_price] + [float(x.high) for x in life]
+    lows = [entry, exit_price] + [float(x.low) for x in life]
+    if direction == "BUY":
+        mfe = (max(highs) - entry) / risk
+        mae = (min(lows) - entry) / risk
+    else:
+        mfe = (entry - min(lows)) / risk
+        mae = (entry - max(highs)) / risk
+
+    # Separate event excursions over the complete 24h window, independent of exit.
+    event = candles5[signal_index + 1:end + 1]
+    if direction == "BUY":
+        event_mfe = (max(x.high for x in event) - entry) / risk
+        event_mae = (min(x.low for x in event) - entry) / risk
+        fav_extreme = max(x.high for x in event)
+        adv_extreme = min(x.low for x in event)
+    else:
+        event_mfe = (entry - min(x.low for x in event)) / risk
+        event_mae = (entry - max(x.high for x in event)) / risk
+        fav_extreme = min(x.low for x in event)
+        adv_extreme = max(x.high for x in event)
+
+    gross_r = ((exit_price - entry) / risk) * sign
+    cost_r = {bps: (entry * bps / 10000.0) / risk for bps in (5, 10, 20)}
+    favorable_pct = ((fav_extreme / entry) - 1.0) * sign * 100.0
+    adverse_pct = ((adv_extreme / entry) - 1.0) * sign * 100.0
+    return {
+        "outcome": result, "realized_r": round(gross_r, 5),
+        "mfe_r": round(mfe, 5), "mae_r": round(mae, 5),
+        "event_mfe_r": round(event_mfe, 5), "event_mae_r": round(event_mae, 5),
+        "net_r_5bps": round(gross_r - cost_r[5], 5),
+        "net_r_10bps": round(gross_r - cost_r[10], 5),
+        "net_r_20bps": round(gross_r - cost_r[20], 5),
+        "entry_price": entry, "exit_price": exit_price,
+        "exit_time_ms": candles5[exit_idx].time + bt.TF_MS["5m"],
+        "directional_24h_favorable_move_pct": round(favorable_pct, 5),
+        "directional_24h_adverse_move_pct": round(adverse_pct, 5),
+        "directional_24h_hit_5pct": favorable_pct >= 5.0,
+        "directional_24h_opposite_5pct": adverse_pct <= -5.0,
+    }
+
+def main():
+    global DATA, CONTRACT_TO_ASSET
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--data", default="scanner3_research_data")
+    ap.add_argument("--days", type=int, default=2,
+                    help="Matured evaluation days; 1m history in the first artifact is 3 days.")
+    ap.add_argument("--output", default="scanner3_engine_replay_100.json")
+    args = ap.parse_args()
+    DATA = Path(args.data)
+    manifest = json.loads((DATA / "manifest.json").read_text(encoding="utf-8"))
+    targets = {}
+    for item in manifest.get("assets", []):
+        for contract in item.get("futures", []):
+            label = f"{item['symbol']}_RESEARCH"
+            targets[label] = contract
+            CONTRACT_TO_ASSET[contract] = item["symbol"]
+    if not targets:
+        raise RuntimeError("Manifest contains no Kraken Futures contracts.")
+
+    bt.TARGETS = targets
+    bt.fetch_asset = artifact_fetch_asset
+    bt.trade_outcome = corrected_trade_outcome
+    original_stats = bt.stats
+    def cost_aware_stats(rows):
+        result = original_stats(rows)
+        if rows:
+            for key in ("net_r_5bps", "net_r_10bps", "net_r_20bps",
+                        "event_mfe_r", "event_mae_r"):
+                values = [float(x[key]) for x in rows if key in x]
+                result["avg_" + key] = round(sum(values) / len(values), 5) if values else None
+            result["median_net_r_10bps"] = round(
+                sorted(float(x["net_r_10bps"]) for x in rows)[len(rows) // 2], 5
+            )
+        return result
+    bt.stats = cost_aware_stats
+
+    output = str(Path(args.output).resolve())
+    report = bt.run(days=args.days, output=output)
+    payload = json.loads(Path(output).read_text(encoding="utf-8"))
+    payload["summary"]["research_replay"] = {
+        "dataset_assets": len(manifest.get("assets", [])),
+        "futures_contracts_tested": len(targets),
+        "spot_assets_not_run_through_full_engine": manifest.get("count", 0) - len(targets),
+        "dataset_created_utc": manifest.get("created_utc"),
+        "dataset_seed": manifest.get("seed"),
+        "engine_source": "scanner3_engine.py and scanner.py from checked-out research branch",
+        "entry_replay": "exact current production _engine_one; historical 1m fetch is monkeypatched by backtest_scanner3",
+        "trade_mfe_mae": "corrected to stop at actual exit; exit-candle excursion handled conservatively",
+        "cost_sensitivity": "all-in 5, 10, 20 bps per round trip, subtracted from gross R",
+        "limitations": [
+            "The production engine has no independent 4h start path; this replay measures its current 1h engine only.",
+            "The artifact has 1m data for only the last 3 days, so the exact full engine replay is limited to the last 2 matured days.",
+            "Spot lower-timeframe data is absent from this artifact; Spot cannot be silently substituted with Futures.",
+            "No historical order-book, funding, open-interest, or liquidation series is present.",
+        ],
+    }
+    Path(output).write_text(json.dumps(payload, indent=2, allow_nan=False), encoding="utf-8")
+    print(json.dumps(payload["summary"], indent=2, allow_nan=False))
+
+if __name__ == "__main__":
+    main()

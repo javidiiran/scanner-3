@@ -998,11 +998,14 @@ def build_report(report_number: int, btc_symbol: str, btc_data: dict[str, Any],
                  xaut_data: dict[str, Any] | None = None,
                  include_signal_technical_details: bool = True,
                  market_phases: dict[str, dict[str, Any]] | None = None) -> str:
-    """Build the Scanner 3 report using the inherited 7.97 Telegram presentation."""
+    """Use Scanner 7.97's report layout; only Scanner 3 identity/engine fields differ."""
     digits = str(report_number).translate(str.maketrans("0123456789", "𝟬𝟭𝟮𝟯𝟰𝟱𝟲𝟳𝟴𝟵"))
-    lines = [f"🔷 𝗥𝗘𝗣𝗢𝗥𝗧 #{digits} | Scanner 3 | Full Spot + Futures Market",
-             "All tradable Spot and Futures symbols | early trend starts and post-pullback continuation"]
+    lines = [
+        f"🔷 𝗥𝗘𝗣𝗢𝗥𝗧 #{digits} | Scanner 3 | Kraken Spot + Futures",
+        "Unified full-market scan | Scanner 3 signal engines | no symbol baskets",
+    ]
     market_phases = market_phases or {}
+
     def market_info(symbol: str, phase_override: dict[str, Any] | None = None) -> str:
         phase = phase_override if isinstance(phase_override, dict) else market_phases.get(str(symbol).upper(), {})
         if not isinstance(phase, dict):
@@ -1012,15 +1015,23 @@ def build_report(report_number: int, btc_symbol: str, btc_data: dict[str, Any],
             f" | Trend {fmt_num(phase.get('trend_score'))}/100"
             f" | Range {fmt_num(phase.get('range_score'))}/100"
         )
+
     btc_direction = btc_data.get("macd_30m_direction") or "N/A"
     btc_has_final_signal = any(item.get("symbol") == btc_symbol for item in signals)
     btc_status = "FINAL SIGNAL" if btc_has_final_signal else "NO CONFIRMED SIGNAL"
-    lines.extend(["", "━━ BTC STATUS ━━",
-                  f"BTC: {btc_symbol} | {btc_status} | SQZMOM 15m latest histogram color: {btc_data.get('sqz15_color','N/A')}{market_info(btc_symbol)}",
-                  f"BTC Impulse MACD 1h (status only): {btc_data.get('macd_1h_direction','N/A')}",
-                  f"BTC Impulse MACD 30m (report-only): {btc_direction}",
-                  f"BTC ADX 15m: {fmt_num(btc_data.get('adx_15m'))} | ER 15m: {fmt_num(btc_data.get('er_15m'))}",
-                  f"RSI 1h: {btc_rsi:.2f}" if btc_rsi is not None else "RSI 1h: N/A"])
+    btc_phase = market_phases.get(str(btc_symbol).upper(), {})
+    if not isinstance(btc_phase, dict):
+        btc_phase = {}
+    lines.extend([
+        "",
+        "━━ BTC STATUS ━━",
+        f"BTC: {btc_symbol} | {btc_status} | SQZMOM 15m latest histogram color: {btc_data.get('sqz15_color', 'N/A')}{market_info(btc_symbol)}",
+        f"BTC Impulse MACD 1h (own signal context): {btc_data.get('macd_1h_direction', 'N/A')}",
+        f"BTC Impulse MACD 30m (report-only): {btc_direction}",
+        f"BTC ADX 15m: {fmt_num(btc_data.get('adx_15m'))} | ER 15m: {fmt_num(btc_data.get('er_15m'))}",
+        f"BTC وضعیت بازار 1H: {btc_phase.get('regime', 'نامشخص')} / {btc_phase.get('phase', 'نامشخص')} | Trend {fmt_num(btc_phase.get('trend_score'))}/100 | Range {fmt_num(btc_phase.get('range_score'))}/100",
+        f"RSI 1h: {btc_rsi:.2f}" if btc_rsi is not None else "RSI 1h: N/A",
+    ])
     rating_icons = {"BUY": "🟢", "SELL": "🔴", "NEUTRAL": "⚪", "N/A": "⚪"}
     lines.append("BTC Technical Ratings — " + " | ".join(
         f"{tf} {rating_icons.get(str((btc_ratings or {}).get(tf) or 'N/A').upper(), '⚪')}"
@@ -1031,41 +1042,53 @@ def build_report(report_number: int, btc_symbol: str, btc_data: dict[str, Any],
         lines.append("🔴 𝗡𝗢 𝗦𝗘𝗟𝗟 — BTC RSI 1h is below 30 (informational warning)")
     lines.append("BTC Impulse MACD (1d/4h/1h/30m/5m): " + "/".join(
         str(btc_data.get(f"macd_{tf}_direction", "N/A")) for tf in ("1d", "4h", "1h", "30m", "5m")))
+
     xaut_data = xaut_data or {}
-    xaut_signal = any(str(item.get("symbol","")).upper() == xaut_symbol.upper() for item in signals)
-    lines.extend(["", "━━ XAUT / GOLD STATUS ━━",
-                  f"XAUT: {xaut_symbol} | {'FINAL SIGNAL' if xaut_signal else 'MONITORED — NO CONFIRMED SIGNAL'}{market_info(xaut_symbol)}",
-                  f"Impulse MACD 1h: {xaut_data.get('macd_1h_direction','N/A')} | RSI 1h: {fmt_num(xaut_data.get('rsi_1h'))}",
-                  f"SQZMOM 15m color: {xaut_data.get('sqz15_color','N/A')}"])
+    xaut_signal = any(str(item.get("symbol", "")).upper() == xaut_symbol.upper() for item in signals)
+    xaut_phase = market_phases.get(str(xaut_symbol).upper(), {})
+    if not isinstance(xaut_phase, dict):
+        xaut_phase = {}
+    lines.extend([
+        "",
+        "━━ XAUT / GOLD STATUS ━━",
+        f"XAUT: {xaut_symbol} | {'FINAL SIGNAL' if xaut_signal else 'MONITORED — NO CONFIRMED SIGNAL'}{market_info(xaut_symbol)}",
+        f"Impulse MACD 1h: {xaut_data.get('macd_1h_direction', 'N/A')} | RSI 1h: {fmt_num(xaut_data.get('rsi_1h'))}",
+        f"XAUT وضعیت بازار 1H: {xaut_phase.get('regime', 'نامشخص')} / {xaut_phase.get('phase', 'نامشخص')} | Trend {fmt_num(xaut_phase.get('trend_score'))}/100 | Range {fmt_num(xaut_phase.get('range_score'))}/100",
+        f"SQZMOM 15m histogram color: {xaut_data.get('sqz15_color', 'N/A')}",
+    ])
+
     lines.extend(["", "━━ FINAL SIGNALS ━━"])
     if not signals:
         lines.append("No final BUY/SELL signals in this scan.")
     for item in signals:
         icon = "🟢" if item["direction"] == "BUY" else "🔴"
-        entry = item.get("entry_checks") or {}
-        e15 = entry.get("15m") or {}
-        e5 = entry.get("5m") or {}
-        market_label = "SPOT" if str(item.get("market_type") or item["symbol"]).upper().startswith("SPOT") else "FUTURES"
+        market = item.get("market_type") or ("SPOT" if str(item["symbol"]).upper().startswith("SPOT:") else "FUTURES")
+        signal_line = (
+            f"🔵 {item['symbol']} {icon} | MARKET: {market} | "
+            f"1h: {fmt_pct(item.get('change1h'))} | "
+            f"24h: {fmt_pct(item.get('change24h'))} | "
+            f"7d: {fmt_pct(item.get('change7d'))}"
+        )
         rank = item.get("daily_rank")
         rank_total = item.get("daily_rank_total")
-        rank_text = f"{rank} از {rank_total}" if rank is not None and rank_total else "N/A"
-        lines.append(f"{icon} {item['symbol']} | {market_label} | {item['direction']} | موتور: {item.get('signal_engine_type', 'نامشخص')} "
-                     f"| امتیاز ورود: {fmt_num(item.get('entry_score', item.get('score')))}/100"
-                     f"{market_info(item['symbol'], item.get('report_hourly_phase'))} | "
-                     f"رتبه ADX+ER روزانه در {market_label}: {rank_text} | "
-                     f"ADX 1d: {fmt_num(item.get('adx_1d'))} | ER 1d: {fmt_num(item.get('er_1d'))} | "
-                     f"امتیاز روزانه: {fmt_num(item.get('daily_score'))} | 24h: {fmt_pct(item.get('change24h'))}")
-        if entry:
-            lines.append("   Entry 15m (max 45): %s/45 | EMA %s | Impulse MACD %s | ADX/DI %s | TR %s (+%s)" % (
-                fmt_num(e15.get("score")), e15.get("ema20_points", 0), e15.get("macd_points", 0),
-                e15.get("adx_dmi_points", 0), e15.get("rating", "N/A"), e15.get("rating_points", 0)))
-            lines.append("   Entry 5m (max 55): %s/55 | Impulse MACD %s | RSI %s (%s) | Volume/structure %s | Candle %s | EMA distance %s ATR" % (
-                fmt_num(e5.get("score")), e5.get("macd_points", 0), fmt_num(e5.get("rsi")),
-                e5.get("rsi_points", 0), e5.get("participation_points", 0), e5.get("candle_points", 0),
-                fmt_num(e5.get("extension_atr"))))
+        if rank is not None and rank_total:
+            rank_text = (
+                f"رتبه ADX/ER روزانه در بازار {market}: {rank}/{rank_total} | "
+                f"ADX: {fmt_num(item.get('adx_1d'))} | ER: {fmt_num(item.get('er_1d'))} | "
+                f"امتیاز: {fmt_num(item.get('daily_score'))}"
+            )
+        else:
+            rank_text = f"رتبه ADX/ER روزانه در بازار {market}: N/A"
+        engine_text = item.get("signal_engine_type") or item.get("engine") or "نامشخص"
+        lines.append(signal_line + " | " + rank_text + f" | موتور: {engine_text}")
+
         if include_signal_technical_details:
             rating_values = item.get("report_technical_ratings", {})
             macd_values = item.get("report_impulse_macd", {})
+            if not isinstance(rating_values, dict):
+                rating_values = {}
+            if not isinstance(macd_values, dict):
+                macd_values = {}
             timeframe_order = ("5m", "15m", "30m", "1h", "4h", "1d")
             indicator_icons = {
                 "BUY": "🟢", "STRONG_BUY": "🟢",
@@ -1078,11 +1101,18 @@ def build_report(report_number: int, btc_symbol: str, btc_data: dict[str, Any],
             lines.append("   Impulse MACD (5m→1d): " + " | ".join(
                 f"{tf}: {indicator_icons.get(str(macd_values.get(tf, 'N/A')).upper(), '⚪')}"
                 for tf in timeframe_order))
-            phase = item.get("report_hourly_phase", {})
-            if phase:
-                lines.append("   وضعیت حرکتی همین ارز (1H): جهت %s | مرحله: %s" % (phase.get("regime", "نامشخص"), phase.get("phase", "نامشخص")))
-                lines.append("   Trend %s/100 | Range %s/100 | MACD: %s" % (phase.get("trend_score", "N/A"), phase.get("range_score", "N/A"), phase.get("macd_event", "نامشخص")))
-    return "\n".join(lines)
+            phase = item.get("report_hourly_phase")
+            if not isinstance(phase, dict):
+                phase = {}
+            lines.append("   وضعیت حرکتی همین ارز (1H): جهت %s | مرحله: %s" % (
+                phase.get("regime") or "نامشخص", phase.get("phase") or "نامشخص"))
+            lines.append("   قدرت روند: Trend %s/100 | Range %s/100 | MACD: %s | %s" % (
+                phase.get("trend_score") if phase.get("trend_score") is not None else "N/A",
+                phase.get("range_score") if phase.get("range_score") is not None else "N/A",
+                phase.get("macd_event") or "نامشخص",
+                phase.get("detail") or "داده کافی نیست"))
+    return "\\n".join(lines)
+
 
 def fmt_num(value: Any) -> str:
     try:
@@ -1762,7 +1792,21 @@ def create_symbol_1h_chart(symbol: str, output_dir: str, filename: str) -> str:
 
 
 def send_telegram_report_with_images(message: str, image_items: list[tuple[str, str]]) -> bool:
-    """Send chart photos first and the complete searchable text report last."""
+    """Prioritize the complete text report; charts are supplemental attachments."""
+    token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+    chat_id = os.getenv("TELEGRAM_CHAT_ID", "").strip()
+    if not token or not chat_id:
+        LOG.warning("Telegram secrets are not configured; no delivery confirmed")
+        return False
+
+    # Deliver the same complete text report/control panel used by Scanner 7.97
+    # BEFORE photos. A burst of sendPhoto requests must never consume the
+    # Telegram rate limit and leave the user with images but no report text.
+    text_delivered = send_telegram(message)
+    if not text_delivered:
+        LOG.error("Scanner 3 text report delivery failed; skipping chart-only delivery.")
+        return False
+
     valid_images: list[tuple[str, str]] = []
     for path, caption in image_items:
         fp = Path(path)
@@ -1770,47 +1814,47 @@ def send_telegram_report_with_images(message: str, image_items: list[tuple[str, 
             if not fp.is_file() or fp.stat().st_size < 1000:
                 raise RuntimeError("missing or undersized PNG")
             with fp.open("rb") as handle:
-                if handle.read(8) != b"\x89PNG\r\n\x1a\n":
+                if handle.read(8) != b"\\x89PNG\\r\\n\\x1a\\n":
                     raise RuntimeError("invalid PNG signature")
             valid_images.append((path, caption))
         except Exception as exc:
-            # A broken chart for one symbol must never suppress the text report
-            # or the charts belonging to other independent symbols.
-            LOG.warning("Chart skipped for %s only; text report continues: %s", path, exc)
-
-    token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
-    chat_id = os.getenv("TELEGRAM_CHAT_ID", "").strip()
-    if not token or not chat_id:
-        LOG.warning("Telegram secrets are not configured; no delivery confirmed")
-        return False
+            LOG.warning("Chart skipped for %s only; text report remains delivered: %s", path, exc)
 
     photo_url = f"https://api.telegram.org/bot{token}/sendPhoto"
-    for path, caption in valid_images:
+    delivered_images = 0
+    for index, (path, caption) in enumerate(valid_images):
         delivered = False
         for attempt in range(2):
             try:
                 with open(path, "rb") as handle:
-                    response = SESSION.post(photo_url, data={"chat_id": chat_id, "caption": caption[:1000]},
-                        files={"photo": (Path(path).name, handle, "image/png")}, timeout=90)
+                    response = SESSION.post(
+                        photo_url,
+                        data={"chat_id": chat_id, "caption": caption[:1000]},
+                        files={"photo": (Path(path).name, handle, "image/png")},
+                        timeout=90,
+                    )
                 response.raise_for_status()
-                if not response.json().get("ok"):
-                    raise RuntimeError("Telegram sendPhoto returned ok=false")
+                result = response.json()
+                if not result.get("ok"):
+                    raise RuntimeError(f"Telegram sendPhoto returned ok=false: {result}")
                 delivered = True
+                delivered_images += 1
                 break
             except Exception as exc:
                 LOG.warning("Photo send failed (%s, attempt %d): %s", path, attempt + 1, exc)
                 if attempt == 0:
-                    time.sleep(2)
+                    time.sleep(3)
         if not delivered:
-            LOG.warning("Photo delivery failed for %s; text report will still be sent last.", path)
+            LOG.warning("Photo delivery failed for %s; text report was already delivered.", path)
+        # Keep a conservative gap between photos to avoid Telegram per-chat
+        # message-rate limits, especially when many signal charts are attached.
+        if index + 1 < len(valid_images):
+            time.sleep(1)
 
-    # Send the complete report AFTER the photos so it is the latest visible
-    # Telegram message, including BTC status and inline scan controls.
-    text_delivered = send_telegram(message)
-    if not text_delivered:
-        LOG.error("Chart photos may have been delivered, but the final text report was not confirmed.")
-        return False
-    LOG.info("Telegram text report delivered after %d chart photo(s).", len(valid_images))
+    LOG.info(
+        "Scanner 3 text report delivered first; chart delivery %d/%d.",
+        delivered_images, len(valid_images),
+    )
     return True
 
 def _active_signal_cooldowns(cooldowns: dict[str, Any], now_ms: int) -> dict[str, int]:

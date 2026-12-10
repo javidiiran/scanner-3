@@ -158,6 +158,9 @@ Only after deterministic replay, untouched out-of-sample testing, and live shado
 
 - The latest causal entry-feature replay (workflow run [48510418096](https://github.com/javidiiran/scanner-3/actions/runs/48510418096), artifact ID `16386141321`) tested relative volume, close location, EMA slope, MACD histogram acceleration, Impulse alignment, range expansion, and BTC-relative 5m ROC. A few subsets improved the 10 bps result slightly, but every tested subset remained negative at 20 bps. The next run adds held-out asset/time folds for the most promising filters; none is accepted yet.
 
+
+- The first held-out asset/time diagnostics for entry-feature filters are complete (run [48510980499](https://github.com/javidiiran/scanner-3/actions/runs/48510980499), artifact ID `16386995613`). The most promising 1h filters had only 15–31 test entries across five folds; 4h filters had about 10. Results were mixed and not resilient to 20 bps costs. No filter passes.
+
 ### Immediate next actions
 1. Complete the exact unified-engine six-day replay and analyze rejection reasons, confirmed signals, and counterfactual 5m entries held at the 1m confirmation gate.
 2. Run causal entry-time filters on the extended sample: relative volume, candle close location/body/range, 5m EMA slope, MACD histogram acceleration, 5m/15m Impulse alignment, and BTC-relative 5m ROC. Report BUY/SELL and Spot/Futures separately, with held-out asset/time folds and 5/10/20 bps cost sensitivity.

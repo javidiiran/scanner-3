@@ -440,11 +440,25 @@ def _shared_signal_core(symbol,bundle,engine,direction_override=None,higher_cont
         "continuation_details":continuation,
         "smc_order_block_15m":start_gate,
         "change1h":s.change_1h(c15),"change24h":None,"change7d":None}
+    # 1m is a diagnostic confidence input, never a blocking or delaying gate.
     c1=s.fetch_candles(symbol,"1m",ONE_MIN_MS)
-    if len(c1)<45 or s.candle_is_stale(c1[-1],ONE_MIN_MS,now_ms=asof_ms) or _direction(c1)!=direction:
-        return None,"one_minute_pending",template
-    template["entry_checks"]["1m"]={"confirmed":True,"impulse_macd_direction":direction}
-    template["signal_price"]=float(c1[-1].close); template["confirmed_at"]=int(c1[-1].time)+ONE_MIN_MS
+    one_minute_direction=None
+    one_minute_fresh=False
+    if len(c1)>=45:
+        one_minute_fresh=not s.candle_is_stale(c1[-1],ONE_MIN_MS,now_ms=asof_ms)
+        if one_minute_fresh:
+            one_minute_direction=_direction(c1)
+    one_minute_status=("aligned" if one_minute_direction==direction else
+        "opposed" if one_minute_direction in ("BUY","SELL") else "unavailable")
+    template["entry_checks"]["1m"]={
+        "confirmed":one_minute_status=="aligned","required":False,
+        "status":one_minute_status,"impulse_macd_direction":one_minute_direction,
+        "fresh":one_minute_fresh,
+    }
+    template["one_minute_status"]=one_minute_status
+    template["signal_price"]=float(c5[-1].close)
+    template["confirmed_at"]=int(c5[-1].time)+5*60*1000
+    template["entry_timing"]="next_5m_open"
     return template,None,None
 
 
@@ -569,12 +583,12 @@ def run_scanner3(manual_report=False):
         "daily_basket","daily_trend_basket","daily_mover_basket","daily_mover_changes",
         "daily_strength_metrics","permanently_excluded_symbols","basket_hour_utc"):
         st.pop(legacy_key,None)
-    if st.get("scanner3_signal_architecture_version")!=3:
+    if st.get("scanner3_signal_architecture_version")!=4:
         st["scanner3_engine1_pending_1m"]={}
         st["scanner3_engine2_pending_1m"]={}
         st.pop("scanner3_engine3_pending_1m",None)
         st["scanner3_all_market_pending_1m"]={}
-        st["scanner3_signal_architecture_version"]=3
+        st["scanner3_signal_architecture_version"]=4
     now=int(time.time()*1000)
     today=datetime.now(s.REPORT_TIMEZONE).date().isoformat()
     if st.get("daily_signal_history_date_tehran")!=today:

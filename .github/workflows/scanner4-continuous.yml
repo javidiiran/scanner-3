@@ -1,0 +1,63 @@
+name: Scanner 4 Continuous
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 */6 * * *"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: scanner4-continuous
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Checkout Scanner 4 branch
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: requirements.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Validate Scanner 4 before live run
+        run: |
+          python -m py_compile scanner.py scanner4_engine.py scanner4_runner.py scanner4_continuous.py
+          python -u scanner4_engine.py
+          python -u scanner4_runner.py --self-test
+          python -u scanner4_continuous.py --self-test
+
+      - name: Run Scanner 4
+        env:
+          TELEGRAM_BOT_TOKEN: \${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: \${{ secrets.TELEGRAM_CHAT_ID }}
+          PYTHONUNBUFFERED: "1"
+        run: python -u scanner4_continuous.py
+
+      - name: Persist Scanner 4 state and scan control
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ -f state.json ]; then git add state.json; fi
+          if [ -f scan_control.json ]; then git add scan_control.json; fi
+          if ! git diff --cached --quiet; then
+            git commit -m "Persist Scanner 4 state and scan control [skip ci]"
+            git push
+          else
+            echo "No Scanner 4 state changes to persist."
+          fi

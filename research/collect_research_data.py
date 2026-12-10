@@ -31,66 +31,78 @@ def main():
     p.add_argument("--seed",type=int,default=3972026)
     p.add_argument("--sample-symbols-file",default=None,
                    help="Freeze the exact research sample symbols instead of reselecting by current ranks")
+    p.add_argument("--frozen-assets-file",default=None,
+                   help="Reuse an earlier manifest's exact assets, Spot pairs and Futures contracts without querying market listings")
+    p.add_argument("--source-artifact-id",default=None)
     p.add_argument("--out",default="scanner3_research_data")
     a=p.parse_args()
     out=Path(a.out); out.mkdir(parents=True,exist_ok=True)
-    coins=[]
-    for page in (1,2):
-        coins += get("https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=250&page=%d&sparkline=false"%page)
-        time.sleep(1.5)
-    spot=get("https://api.kraken.com/0/public/AssetPairs")["result"]
-    futures=get("https://futures.kraken.com/derivatives/api/v3/instruments")["instruments"]
-    sp={}
-    for k,v in spot.items():
-        ws=v.get("wsname","")
-        if v.get("status") not in (None,"online") or "/" not in ws: continue
-        base,quote=ws.split("/",1)
-        if quote not in ("USD","USDT","USDC"): continue
-        base={"XBT":"BTC","XXBT":"BTC","XDG":"DOGE"}.get(base,base)
-        sp.setdefault(base,[]).append(k)
-    fu={}
-    for v in futures:
-        sym=v.get("symbol","").upper()
-        m=re.match(r"^(?:PF|PI)_([A-Z0-9]+?)(?:USD|USDT|USDC)$",sym)
-        if m and v.get("tradeable",True):
-            base={"XBT":"BTC","XDG":"DOGE"}.get(m.group(1),m.group(1))
-            fu.setdefault(base,[]).append(sym)
-    eligible=[]
-    seen=set()
-    for c in coins:
-        s=c.get("symbol","").upper()
-        if s in seen or s in {"USDT","USDC","DAI","USDE","TUSD","FDUSD","USDP"}: continue
-        seen.add(s); s={"XBT":"BTC"}.get(s,s)
-        if s not in sp and s not in fu: continue
-        eligible.append({"id":c["id"],"name":c["name"],"symbol":s,"rank":c["market_cap_rank"],
-                         "market_cap":c.get("market_cap"),"spot_pairs":sp.get(s,[]),"futures":sorted(fu.get(s,[]),key=lambda x:(not x.startswith("PF_"),x))[:1]})
-    if a.sample_symbols_file:
-        frozen_symbols=[x.strip().upper() for x in Path(a.sample_symbols_file).read_text().splitlines() if x.strip()]
-        if len(frozen_symbols)!=a.count or len(set(frozen_symbols))!=a.count:
-            raise RuntimeError("Frozen symbol file must contain exactly --count unique symbols")
-        by_symbol={x["symbol"]:x for x in eligible}
-        missing=[symbol for symbol in frozen_symbols if symbol not in by_symbol]
-        if missing:
-            raise RuntimeError("Frozen sample symbols no longer eligible on Kraken/CoinGecko: "+",".join(missing))
-        sample=[by_symbol[symbol] for symbol in frozen_symbols]
+    frozen_source={}
+    if a.frozen_assets_file:
+        frozen_source=json.loads(Path(a.frozen_assets_file).read_text(encoding="utf-8"))
+        sample=frozen_source.get("assets",[])
+        if len(sample)!=a.count or len({x.get("symbol") for x in sample})!=a.count:
+            raise RuntimeError("Frozen assets manifest must contain exactly --count unique assets")
     else:
-        rng=random.Random(a.seed)
-        bands=[(1,50),(51,150),(151,300),(301,500)]
-        sample=[]
-        for lo,hi in bands:
-            group=[x for x in eligible if x["rank"] and lo<=x["rank"]<=hi]
-            rng.shuffle(group); sample.extend(group[:a.count//4])
-        have={x["symbol"] for x in sample}
-        rest=[x for x in eligible if x["symbol"] not in have]
-        rng.shuffle(rest); sample.extend(rest[:a.count-len(sample)])
-        btc=next((x for x in eligible if x["symbol"]=="BTC"),None)
-        if btc and "BTC" not in {x["symbol"] for x in sample}: sample[-1]=btc
-        sample=sorted(sample,key=lambda x:x["rank"])
-    if len(sample)<a.count: raise RuntimeError("Not enough Kraken-listed assets; do not lower sample silently")
-    manifest={"created_utc":datetime.now(timezone.utc).isoformat(),"seed":a.seed,"count":len(sample),
+        coins=[]
+        for page in (1,2):
+            coins += get("https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=250&page=%d&sparkline=false"%page)
+            time.sleep(1.5)
+        spot=get("https://api.kraken.com/0/public/AssetPairs")["result"]
+        futures=get("https://futures.kraken.com/derivatives/api/v3/instruments")["instruments"]
+        sp={}
+        for k,v in spot.items():
+            ws=v.get("wsname","")
+            if v.get("status") not in (None,"online") or "/" not in ws: continue
+            base,quote=ws.split("/",1)
+            if quote not in ("USD","USDT","USDC"): continue
+            base={"XBT":"BTC","XXBT":"BTC","XDG":"DOGE"}.get(base,base)
+            sp.setdefault(base,[]).append(k)
+        fu={}
+        for v in futures:
+            sym=v.get("symbol","").upper()
+            m=re.match(r"^(?:PF|PI)_([A-Z0-9]+?)(?:USD|USDT|USDC)$",sym)
+            if m and v.get("tradeable",True):
+                base={"XBT":"BTC","XDG":"DOGE"}.get(m.group(1),m.group(1))
+                fu.setdefault(base,[]).append(sym)
+        eligible=[]
+        seen=set()
+        for coin in coins:
+            symbol=coin.get("symbol","").upper()
+            if symbol in seen or symbol in {"USDT","USDC","DAI","USDE","TUSD","FDUSD","USDP"}: continue
+            seen.add(symbol); symbol={"XBT":"BTC"}.get(symbol,symbol)
+            if symbol not in sp and symbol not in fu: continue
+            eligible.append({"id":coin["id"],"name":coin["name"],"symbol":symbol,"rank":coin["market_cap_rank"],
+                             "market_cap":coin.get("market_cap"),"spot_pairs":sp.get(symbol,[]),"futures":sorted(fu.get(symbol,[]),key=lambda x:(not x.startswith("PF_"),x))[:1]})
+        if a.sample_symbols_file:
+            frozen_symbols=[x.strip().upper() for x in Path(a.sample_symbols_file).read_text().splitlines() if x.strip()]
+            if len(frozen_symbols)!=a.count or len(set(frozen_symbols))!=a.count:
+                raise RuntimeError("Frozen symbol file must contain exactly --count unique symbols")
+            by_symbol={x["symbol"]:x for x in eligible}
+            missing=[symbol for symbol in frozen_symbols if symbol not in by_symbol]
+            if missing:
+                raise RuntimeError("Frozen sample symbols no longer eligible on Kraken/CoinGecko: "+",".join(missing))
+            sample=[by_symbol[symbol] for symbol in frozen_symbols]
+        else:
+            rng=random.Random(a.seed)
+            bands=[(1,50),(51,150),(151,300),(301,500)]
+            sample=[]
+            for lo,hi in bands:
+                group=[x for x in eligible if x["rank"] and lo<=x["rank"]<=hi]
+                rng.shuffle(group); sample.extend(group[:a.count//4])
+            have={x["symbol"] for x in sample}
+            rest=[x for x in eligible if x["symbol"] not in have]
+            rng.shuffle(rest); sample.extend(rest[:a.count-len(sample)])
+            btc=next((x for x in eligible if x["symbol"]=="BTC"),None)
+            if btc and "BTC" not in {x["symbol"] for x in sample}: sample[-1]=btc
+            sample=sorted(sample,key=lambda x:x["rank"])
+        if len(sample)<a.count: raise RuntimeError("Not enough Kraken-listed assets; do not lower sample silently")
+    manifest={"created_utc":datetime.now(timezone.utc).isoformat(),"seed":frozen_source.get("seed",a.seed),"count":len(sample),
               "futures_history_days":a.days,"lower_timeframe_lookbacks_days":{"15m":90,"5m":30,"1m":7},
-              "sample_symbols_frozen":bool(a.sample_symbols_file),
-              "rank_snapshot":"CoinGecko USD market cap ranks; original 100-symbol research sample frozen" if a.sample_symbols_file else "CoinGecko USD market cap ranks, frozen now",
+              "sample_symbols_frozen":bool(a.sample_symbols_file or a.frozen_assets_file),
+              "source_artifact_id":a.source_artifact_id,
+              "source_manifest_created_utc":frozen_source.get("created_utc"),
+              "rank_snapshot":frozen_source.get("rank_snapshot","CoinGecko USD market cap ranks, frozen now"),
               "assets":sample,"coverage":[]}
     now=int(time.time())
     for i,asset in enumerate(sample,1):

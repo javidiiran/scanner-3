@@ -17,6 +17,11 @@ from datetime import datetime, timezone, timedelta
 from pathlib import Path
 
 import requests
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import matplotlib.dates as mdates
+from matplotlib.lines import Line2D
 import scanner4_engine as engine
 
 BASE = "https://futures.kraken.com"
@@ -30,7 +35,10 @@ FETCH_CHUNK_MINUTES = 4_800
 SESSION = requests.Session()
 SESSION.headers.update({"User-Agent": "Scanner4-Research-Backtest/1.0", "Accept": "application/json"})
 OUT = Path("backtest-report")
-OUT.mkdir(exist_ok=True)
+CHART_DIR = OUT / "charts"
+ANALYSIS_DIR = OUT / "analysis"
+CHART_DIR.mkdir(parents=True, exist_ok=True)
+ANALYSIS_DIR.mkdir(parents=True, exist_ok=True)
 
 
 def get_json(url, params=None):
@@ -308,6 +316,8 @@ def simulate_symbol(symbol, minute_rows, eval_start, eval_end):
     last_5_eval = {(v["motor"], v["variant"], d): -1 for v in variants for d in ("BUY", "SELL")}
     cooldowns = {}
     signals = []
+    stage_events = []
+    diagnostics = defaultdict(lambda: defaultdict(int))
     minute_close_times_all = [x["time"] + MINUTE_MS for x in minute_rows]
     tf_names = ("1m", "5m", "15m", "30m", "1h", "4h")
     for minute_index, minute in enumerate(minute_rows):
@@ -346,6 +356,21 @@ def simulate_symbol(symbol, minute_rows, eval_start, eval_end):
                 if result is None:
                     continue
                 states[key] = result.state
+                if name == "baseline":
+                    diagnostics[(motor, direction)][result.reason or "unspecified"] += 1
+                    new_stage_for_event = (result.state or {}).get("stage", "IDLE")
+                    if (stage == "IDLE" and new_stage_for_event == "WAIT_15M_5M_OB"
+                            and result.reason in ("one_hour_trigger_confirmed", "thirty_minute_trigger_confirmed", "fifteen_minute_trigger_confirmed")):
+                        stage_events.append({"motor": motor, "direction": direction, "kind": "trigger",
+                                             "time_ms": int((result.state or {}).get("trigger_time_ms", now_ms))})
+                    if (stage == "WAIT_15M_5M_OB" and new_stage_for_event in ("WAIT_5M", "WAIT_1M_TURN")
+                            and result.reason in ("smc_confirmed", "smc_filter_bypassed")):
+                        stage_events.append({"motor": motor, "direction": direction, "kind": "smc",
+                                             "time_ms": int((result.state or {}).get("smc_confirmed_at_ms", now_ms)),
+                                             "order_block": (result.state or {}).get("smc_order_block", {})})
+                    if result.reason == "five_minute_slope_confirmed" and new_stage_for_event == "WAIT_1M_TURN":
+                        stage_events.append({"motor": motor, "direction": direction, "kind": "five_minute",
+                                             "time_ms": int((result.state or {}).get("five_minute_confirmed_at_ms", now_ms))})
                 new_stage = (result.state or {}).get("stage", "IDLE")
                 if new_stage == "WAIT_15M_5M_OB":
                     last_15_eval[key] = indexes["15m"]
@@ -362,13 +387,17 @@ def simulate_symbol(symbol, minute_rows, eval_start, eval_end):
                         continue
                     cooldowns[cd_key] = event_time
                     if eval_start <= event_time < eval_end:
-                        signals.append({
+                        signal_row = {
                             "symbol": symbol, "motor": motor, "variant": name,
                             "direction": direction, "time_ms": event_time, "price": event_price,
                             "trigger_time_ms": prior_state.get("trigger_time_ms"),
                             "smc_time_ms": prior_state.get("smc_confirmed_at_ms"),
                             "five_minute_time_ms": prior_state.get("five_minute_confirmed_at_ms"),
-                        })
+                        }
+                        signals.append(signal_row)
+                        if name == "baseline":
+                            stage_events.append({"motor": motor, "direction": direction, "kind": "signal",
+                                                 "time_ms": event_time, "price": event_price})
     per_variant = []
     per_symbol_rows = []
     minute_close_times = closes["1m"]
@@ -407,9 +436,187 @@ def simulate_symbol(symbol, minute_rows, eval_start, eval_end):
             "mean_trend_delay_min": round(sum(delays)/len(delays), 2) if delays else None,
         }
         per_symbol_rows.append(row)
+    render_symbol_outputs(symbol, candles["1h"], minute_rows, stage_events, signals,
+                          per_symbol_rows, diagnostics, trend_events, eval_start, eval_end)
     del candles, lines
     gc.collect()
     return per_symbol_rows, signals, len(trend_events)
+
+
+
+def _nearest_close_price(minute_rows, stamp_ms):
+    times = [row["time"] + MINUTE_MS for row in minute_rows]
+    idx = bisect.bisect_left(times, int(stamp_ms))
+    if idx >= len(minute_rows):
+        idx = len(minute_rows) - 1
+    elif idx > 0 and abs(times[idx - 1] - stamp_ms) <= abs(times[idx] - stamp_ms):
+        idx -= 1
+    return float(minute_rows[idx]["close"]) if minute_rows else None
+
+
+def render_symbol_outputs(symbol, hourly, minute_rows, stage_events, signals,
+                          per_symbol_rows, diagnostics, trend_events, eval_start, eval_end):
+    """Write one annotated multi-week chart and one symbol-specific analysis."""
+    colors = {1: "tab:blue", 2: "tab:orange", 3: "tab:green"}
+    markers = {"trigger": "o", "smc": "s", "five_minute": "D", "signal": "*"}
+    fig, ax = plt.subplots(figsize=(20, 9), dpi=150)
+    xs = [mdates.date2num(datetime.fromtimestamp(row["time"] / 1000, timezone.utc))
+          for row in hourly]
+    if len(xs) > 1:
+        width = (xs[1] - xs[0]) * 0.62
+    else:
+        width = 0.025
+    for x, row in zip(xs, hourly):
+        up = row["close"] >= row["open"]
+        ax.vlines(x, row["low"], row["high"], color=("seagreen" if up else "firebrick"), linewidth=0.65, alpha=0.9)
+        bottom = min(row["open"], row["close"])
+        height = max(abs(row["close"] - row["open"]), abs(row["close"]) * 0.00003)
+        rect = plt.Rectangle((x - width / 2, bottom), width, height,
+                             facecolor=("seagreen" if up else "firebrick"),
+                             edgecolor=("seagreen" if up else "firebrick"), linewidth=0.35, alpha=0.72)
+        ax.add_patch(rect)
+
+    for event in stage_events:
+        stamp = int(event["time_ms"])
+        if stamp < eval_start or stamp >= eval_end:
+            continue
+        price = event.get("price")
+        if price is None:
+            price = _nearest_close_price(minute_rows, stamp)
+        if price is None:
+            continue
+        is_buy = event["direction"] == "BUY"
+        ax.scatter(mdates.date2num(datetime.fromtimestamp(stamp / 1000, timezone.utc)), price,
+                   marker=markers[event["kind"]], s=(115 if event["kind"] == "signal" else 48),
+                   color=colors[event["motor"]], facecolors=(colors[event["motor"]] if is_buy else "white"),
+                   edgecolors=colors[event["motor"]], linewidths=1.35, zorder=5)
+
+    motor_legend = [Line2D([0], [0], color=colors[m], lw=2.5, label="Motor " + str(m))
+                    for m in (1, 2, 3)]
+    stage_legend = [
+        Line2D([0], [0], marker=markers[k], color="black", linestyle="None",
+               markersize=8, label=label)
+        for k, label in (("trigger", "Initial trigger"), ("smc", "15m + SMC"),
+                         ("five_minute", "5m confirmation"), ("signal", "Final 1m signal"))
+    ]
+    direction_legend = [
+        Line2D([0], [0], marker="o", color="black", markerfacecolor="black",
+               linestyle="None", label="BUY"),
+        Line2D([0], [0], marker="o", color="black", markerfacecolor="white",
+               linestyle="None", label="SELL"),
+    ]
+    first = ax.legend(handles=motor_legend, loc="upper left", ncol=3, framealpha=0.9)
+    ax.add_artist(first)
+    ax.legend(handles=stage_legend + direction_legend, loc="upper right", ncol=3, framealpha=0.9)
+    ax.set_title(symbol + " | Kraken Futures | 30-day closed-candle replay | three motors", fontsize=15)
+    ax.set_ylabel("Price")
+    ax.grid(True, alpha=0.2)
+    ax.xaxis_date()
+    ax.xaxis.set_major_formatter(mdates.DateFormatter("%d %b", tz=timezone.utc))
+    fig.autofmt_xdate()
+    fig.tight_layout()
+    fig.savefig(CHART_DIR / (symbol.replace("/", "_") + ".png"), bbox_inches="tight")
+    plt.close(fig)
+
+    baseline_rows = [row for row in per_symbol_rows if row["variant"] == "baseline"]
+    baseline_signals = [row for row in signals if row["variant"] == "baseline"]
+    lines = [
+        "# " + symbol + " — تحلیل نمودار سه موتور",
+        "",
+        f"- بازه ارزیابی UTC: {datetime.fromtimestamp(eval_start/1000, timezone.utc).isoformat()} تا {datetime.fromtimestamp(eval_end/1000, timezone.utc).isoformat()}",
+        "- نمودار: کندل‌های یک‌ساعته؛ نقاط دقیق مراحل با زمان کندل بسته‌شده علامت‌گذاری شده‌اند.",
+        "- فقط اجرای baseline سه موتور در نمودار آمده است؛ نسخه‌های حذف فیلتر وارد نمودار نشده‌اند.",
+        "- دایره: تریگر اولیه؛ مربع: تأیید ۱۵دقیقه و SMC؛ لوزی: تأیید ۵دقیقه؛ ستاره: سیگنال نهایی ۱دقیقه.",
+        "- رنگ آبی/نارنجی/سبز: موتور ۱/۲/۳؛ نشان پُر BUY و نشان توخالی SELL.",
+        "",
+        "![نمودار سه موتور](../charts/" + symbol.replace("/", "_") + ".png)",
+        "",
+        "## مقایسه مستقل موتورها",
+        "",
+        "| موتور | جهت | تریگر | تأیید 15m+SMC | تأیید 5m | سیگنال نهایی 1m |",
+        "|---|---|---:|---:|---:|---:|",
+    ]
+    for motor in (1, 2, 3):
+        for direction in ("BUY", "SELL"):
+            subset = [e for e in stage_events if e["motor"] == motor and e["direction"] == direction]
+            counts = {kind: sum(1 for e in subset if e["kind"] == kind)
+                      for kind in ("trigger", "smc", "five_minute", "signal")}
+            lines.append(f"| {motor} | {direction} | {counts['trigger']} | {counts['smc']} | {counts['five_minute']} | {counts['signal']} |")
+    lines += ["", "## تحلیل خروجی و کیفیت ورود", ""]
+    for motor in (1, 2, 3):
+        row = next((x for x in baseline_rows if x["motor"] == motor), None)
+        if row is None:
+            continue
+        lines.append(f"### موتور {motor}")
+        lines.append(
+            f"- سیگنال نهایی: {row['signals']}؛ هدف ۱٫۵ ATR پیش از حدضرر ۱ ATR در ۱۲ ساعت: "
+            + (f"{row['target_before_stop_pct']}%" if row["target_before_stop_pct"] is not None else "داده کافی برای نتیجه‌گیری ندارد")
+        )
+        lines.append(
+            f"- میانگین MFE/MAE دوازده‌ساعته: {row['mean_mfe_12h_atr']} / {row['mean_mae_12h_atr']} ATR؛ "
+            f"بازده جهت‌دار ۴/۱۲/۲۴ ساعت: {row['mean_return_4h_pct']}% / {row['mean_return_12h_pct']}% / {row['mean_return_24h_pct']}%."
+        )
+        counts = {kind: sum(1 for e in stage_events if e["motor"] == motor and e["kind"] == kind)
+                  for kind in ("trigger", "smc", "five_minute", "signal")}
+        if counts["trigger"] > counts["smc"]:
+            observation = "بخش عمده افت تعداد در مرحله ۱۵دقیقه/SMC رخ داده است."
+        elif counts["smc"] > counts["five_minute"]:
+            observation = "گلوگاه اصلی پس از SMC و در تأیید ۵دقیقه دیده می‌شود."
+        elif counts["five_minute"] > counts["signal"]:
+            observation = "نامزدها پس از تأیید ۵دقیقه در انتظار چرخش شیب ۱دقیقه مانده‌اند."
+        else:
+            observation = "تعداد مراحل به هم نزدیک است؛ کیفیت نهایی را با رفتار قیمت پس از ورود بسنج."
+        lines.append("- برداشت از مسیر فیلترها: " + observation)
+        reason_counts = diagnostics[(motor, "BUY")]
+        reason_counts_sell = diagnostics[(motor, "SELL")]
+        notable = []
+        for reason, count in sorted({**reason_counts, **reason_counts_sell}.items(), key=lambda item: item[1], reverse=True):
+            if reason.startswith("smc_") or reason in ("five_minute_timeout", "stage1_expired", "waiting_15m_slope"):
+                notable.append(reason + ": " + str(count))
+        if notable:
+            lines.append("- دلایل/ارزیابی‌های پرتکرار مرحله‌ای: " + "; ".join(notable[:8]) + ".")
+        lines.append("")
+    lines += ["## سیگنال‌های نهایی و حرکت بعد از ورود", ""]
+    if not baseline_signals:
+        lines.append("در بازه بررسی‌شده هیچ سیگنال نهایی baseline برای این ارز صادر نشد.")
+    else:
+        for sig in sorted(baseline_signals, key=lambda x: x["time_ms"]):
+            outcome = signal_outcome(sig, minute_rows, [x["time"] + MINUTE_MS for x in minute_rows],
+                                     hourly, [x["time"] + HOUR_MS for x in hourly], atr_series(hourly))
+            stamp = datetime.fromtimestamp(sig["time_ms"]/1000, timezone.utc).isoformat()
+            detail = f"- موتور {sig['motor']}، {sig['direction']}، زمان ورود {stamp}، قیمت {sig['price']:.8g}"
+            if outcome:
+                detail += f"؛ بازده جهت‌دار ۴/۱۲/۲۴ساعته: {outcome.get('ret4h')}% / {outcome.get('ret12h')}% / {outcome.get('ret24h')}%؛ نتیجه حدضرر/هدف: {outcome.get('barrier')}."
+            lines.append(detail)
+    lines += [
+        "",
+        "## محدودیت تفسیر",
+        "",
+        "- این گزارش بازپخش تاریخی منطق فعلی موتور است، نه پیش‌بینی آینده.",
+        "- هم‌زمانی برخورد حدضرر و هدف در یک کندل، نتیجه مبهم محسوب می‌شود.",
+        "- تعریف روند مرجع، یک معیار پژوهشی مبتنی بر ATR است و حقیقت قطعی بازار نیست.",
+        "- این فایل فقط تحلیل همین ارز است؛ داده خام کندل‌ها ذخیره نمی‌شود.",
+    ]
+    (ANALYSIS_DIR / (symbol.replace("/", "_") + ".md")).write_text("\\n".join(lines) + "\\n", encoding="utf-8")
+
+
+def write_index(symbols, eval_start, eval_end):
+    rows = []
+    for item in symbols:
+        symbol = item["symbol"]
+        safe = symbol.replace("/", "_")
+        rows.append(f'<tr><td>{symbol}</td><td><a href="charts/{safe}.png">نمودار</a></td><td><a href="analysis/{safe}.md">تحلیل</a></td></tr>')
+    page = [
+        "<!doctype html><html lang='fa'><meta charset='utf-8'><title>Scanner 4 — نمودارهای سه موتور</title>",
+        "<style>body{font-family:sans-serif;margin:2rem}table{border-collapse:collapse;width:100%}td,th{padding:.55rem;border-bottom:1px solid #ccc;text-align:right}a{margin-left:.5rem}</style>",
+        "<h1>نمودار و تحلیل مستقل سه موتور — Scanner 4</h1>",
+        f"<p>بازه UTC: {datetime.fromtimestamp(eval_start/1000, timezone.utc).isoformat()} تا {datetime.fromtimestamp(eval_end/1000, timezone.utc).isoformat()}</p>",
+        "<p>برای هر ارز یک نمودار مستقل و یک تحلیل جداگانه تهیه شده است. داده خام کندل‌ها در خروجی نگهداری نمی‌شود.</p>",
+        "<table><thead><tr><th>ارز/قرارداد</th><th>نمودار</th><th>تحلیل</th></tr></thead><tbody>",
+        *rows, "</tbody></table></html>"
+    ]
+    (OUT / "index.html").write_text("\\n".join(page), encoding="utf-8")
+
 
 
 def write_csv(path, rows):
@@ -429,7 +636,6 @@ def main():
     fetch_start = eval_start - 10 * DAY_MS
     universe = market_universe()
     print("Available unique Futures underlyings:", len(universe), flush=True)
-    symbol_rows, all_signals = [], []
     selected = []
     for base, symbol, volume in universe:
         if len(selected) >= 100:
@@ -438,8 +644,6 @@ def main():
             print("Fetching", len(selected)+1, base, symbol, flush=True)
             minutes = fetch_minute_candles(symbol, fetch_start, now_ms)
             expected = (now_ms - fetch_start) // MINUTE_MS
-            # A missing 1m bar breaks the continuity needed for reliable
-            # resampling and MACD replay. Do not silently accept sparse history.
             contiguous = all(
                 minutes[i]["time"] - minutes[i - 1]["time"] == MINUTE_MS
                 for i in range(1, len(minutes))
@@ -447,100 +651,19 @@ def main():
             if len(minutes) < expected * 0.995 or not contiguous:
                 print("Skipping insufficient history:", symbol, len(minutes), "/", expected, flush=True)
                 continue
-            rows, signals, trend_count = simulate_symbol(symbol, minutes, eval_start, eval_end)
-            symbol_rows.extend(rows)
-            all_signals.extend(signals)
+            _, signals, trend_count = simulate_symbol(symbol, minutes, eval_start, eval_end)
             selected.append({"base": base, "symbol": symbol, "volume_quote_24h": volume,
                              "one_minute_bars": len(minutes), "trend_events": trend_count})
-            print("Completed", len(selected), symbol, "signals:", len(signals), flush=True)
+            print("Completed", len(selected), symbol, "final signals:", len(signals), flush=True)
             del minutes
             gc.collect()
         except Exception as exc:
             print("ERROR", symbol, repr(exc), flush=True)
     if len(selected) != 100:
-        write_csv(OUT / "per_symbol.csv", symbol_rows)
-        write_csv(OUT / "signals.csv", all_signals)
-        write_csv(OUT / "sample_universe.csv", selected)
+        write_index(selected, eval_start, eval_end)
         raise RuntimeError("Only " + str(len(selected)) + " of 100 valid markets had sufficient history; no 100-market conclusion is allowed.")
-    write_csv(OUT / "per_symbol.csv", symbol_rows)
-    write_csv(OUT / "signals.csv", all_signals)
-    write_csv(OUT / "sample_universe.csv", selected)
-
-    summaries = []
-    for motor in (1, 2, 3):
-        names = sorted({x["variant"] for x in symbol_rows if x["motor"] == motor})
-        for name in names:
-            rows = [x for x in symbol_rows if x["motor"] == motor and x["variant"] == name]
-            def avg(key):
-                vals = [x[key] for x in rows if x.get(key) is not None]
-                return round(sum(vals)/len(vals), 4) if vals else None
-            def weighted_avg(key, weight_key):
-                pairs = [(x[key], x.get(weight_key, 0)) for x in rows
-                         if x.get(key) is not None and x.get(weight_key, 0) > 0]
-                denominator = sum(weight for _, weight in pairs)
-                return round(sum(value * weight for value, weight in pairs) / denominator, 4) if denominator else None
-            total_resolved = sum(x["resolved_12h"] for x in rows)
-            total_wins = sum(x["wins_12h"] for x in rows)
-            total_events = sum(x["trend_events"] for x in rows)
-            total_captured = sum(x["trend_events_captured"] for x in rows)
-            summaries.append({
-                "motor": motor, "variant": name, "symbols": len({x["symbol"] for x in rows}),
-                "signals": sum(x["signals"] for x in rows),
-                "target_before_stop_pct": round(100 * total_wins / total_resolved, 2) if total_resolved else None,
-                "mean_mfe_12h_atr": weighted_avg("mean_mfe_12h_atr", "outcome_count"),
-                "mean_mae_12h_atr": weighted_avg("mean_mae_12h_atr", "outcome_count"),
-                "mean_return_4h_pct": weighted_avg("mean_return_4h_pct", "outcome_count"),
-                "mean_return_12h_pct": weighted_avg("mean_return_12h_pct", "outcome_count"),
-                "mean_return_24h_pct": weighted_avg("mean_return_24h_pct", "outcome_count"),
-                "trend_events": total_events,
-                "trend_events_captured": total_captured,
-                "trend_capture_pct": round(100 * total_captured / total_events, 2) if total_events else None,
-                "mean_trend_delay_min": weighted_avg("mean_trend_delay_min", "trend_events_captured"),
-            })
-    write_csv(OUT / "variant_summary.csv", summaries)
-    start = datetime.fromtimestamp(eval_start/1000, timezone.utc).isoformat()
-    end = datetime.fromtimestamp(eval_end/1000, timezone.utc).isoformat()
-    baseline = [x for x in summaries if x["variant"] == "baseline"]
-    report = [
-        "# Scanner 4 — 100-market, 30-day walk-forward backtest",
-        "",
-        f"- Evaluation window (UTC): {start} through {end}",
-        "- Warm-up: 10 days before the evaluation window.",
-        "- Sample: 100 unique, most-liquid eligible Kraken Futures underlyings, one contract per underlying.",
-        "- Data: Kraken Futures 1-minute trade candles, resampled in memory to 5m/15m/30m/1h/4h.",
-        "- Raw candles are not written to disk or uploaded; only the report tables are retained.",
-        "- Signals are evaluated only after closed 1-minute bars. No future candles are exposed to the signal engine.",
-        "- Entry outcome: +1.5 ATR target versus -1 ATR stop within 12 hours; same-bar double hits are ambiguous and excluded.",
-        "- Trend episode proxy: +2 ATR before -1 ATR within 12 hours on hourly bars; episodes are deduplicated within 12 hours.",
-        "- Trend capture window: signal from 1 hour before through 3 hours after the defined trend episode.",
-        "",
-        "## Baseline comparison",
-        "",
-        "| Motor | Signals | Target before stop | Trend capture | Mean 12h MFE (ATR) | Mean 12h MAE (ATR) | Mean 12h return | Mean trend delay (min) |",
-        "|---|---:|---:|---:|---:|---:|---:|---:|",
-    ]
-    for row in baseline:
-        report.append(f"| {row['motor']} | {row['signals']} | {row['target_before_stop_pct']}% | {row['trend_capture_pct']}% | {row['mean_mfe_12h_atr']} | {row['mean_mae_12h_atr']} | {row['mean_return_12h_pct']}% | {row['mean_trend_delay_min']} |")
-    report += [
-        "",
-        "## Filter ablation",
-        "",
-        "Each row removes exactly one gate while keeping the other gates unchanged. Compare each variant only with the baseline of the same motor.",
-        "",
-        "| Motor | Variant | Signals | Target before stop | Trend capture | 12h MFE ATR | 12h MAE ATR | 12h return |",
-        "|---|---|---:|---:|---:|---:|---:|---:|",
-    ]
-    for row in summaries:
-        report.append(f"| {row['motor']} | {row['variant']} | {row['signals']} | {row['target_before_stop_pct']}% | {row['trend_capture_pct']}% | {row['mean_mfe_12h_atr']} | {row['mean_mae_12h_atr']} | {row['mean_return_12h_pct']}% |")
-    report += [
-        "",
-        "## Interpretation limits",
-        "",
-        "This is a historical signal-quality comparison, not a live execution simulation. Fees, spread, funding, slippage, liquidation, and market impact are not included. The trend-event definition is an explicit research proxy, not an objective universal definition of trend.",
-        "The sample is selected from currently active, liquid Futures underlyings and therefore has survivorship/liquidity-selection bias. Results do not establish future profitability.",
-    ]
-    (OUT / "report.md").write_text("\n".join(report) + "\n", encoding="utf-8")
-    print("BACKTEST_COMPLETE symbols=100 signals=" + str(len(all_signals)), flush=True)
+    write_index(selected, eval_start, eval_end)
+    print("Completed 100 individual charts and 100 per-symbol analyses. Raw candles were not persisted.", flush=True)
 
 
 if __name__ == "__main__":

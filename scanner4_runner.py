@@ -1009,11 +1009,13 @@ def _send_chart_images(signals):
     images = []
     chart_symbols = []
     seen_symbols = set()
+    always_watch = set(ALWAYS_WATCH_SYMBOLS)
     for item in signals or []:
         symbol = item["symbol"]
-        if symbol not in seen_symbols:
+        if symbol not in always_watch and symbol not in seen_symbols:
             seen_symbols.add(symbol)
             chart_symbols.append(symbol)
+    # BTC and gold are deliberately the final two chart attachments after each report.
     for symbol in ALWAYS_WATCH_SYMBOLS:
         if symbol not in seen_symbols:
             seen_symbols.add(symbol)

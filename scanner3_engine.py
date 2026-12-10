@@ -982,7 +982,11 @@ def run_scanner3(manual_report=False):
             "hourly_range":"رنج بسیار قوی یک‌ساعته",
             "hourly_exhaustion":"روند یک‌ساعته فرسوده",
             "higher_timeframes_opposed":"تعارض هم‌زمان زمینه ۴ساعته و روزانه",
-            "hourly_trend_invalid":"اعتبار روند در صف تأیید یک‌دقیقه از بین رفت",
+            "hourly_trend_invalid":"اعتبار بازار جهت‌دار/شروع موج در صف تأیید یک‌دقیقه از بین رفت",
+            "hourly_directional_phase":"بازار یک‌ساعته صعودی/نزولی هم‌جهت نیست یا شروع موج تازه تأیید نشد",
+            "continuation_hourly_regime_mismatch":"جهت بازار یک‌ساعته با جهت موج جدید هم‌خوان نیست",
+            "continuation_hourly_phase":"بازار یک‌ساعته خنثی، نامشخص یا فرسوده است",
+            "continuation_no_hourly_rest_restart":"استراحت/پولبک ساعتی و شروع دوباره حرکت تأیید نشد",
         }
         rejected=[]
         for key,value in sorted(counts.items()):

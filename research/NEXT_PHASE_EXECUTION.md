@@ -148,7 +148,7 @@ Only after deterministic replay, untouched out-of-sample testing, and live shado
 - The merged initial artifact plus Spot supplement passed a strict audit: 781 series, 100 frozen assets, zero critical issues and no irregular timestamp gaps. The initial Futures lower-timeframe coverage is still only 3 days of 1m and 14 days of 5m.
 
 
-- Extended frozen-data collection completed successfully: run [48505996897](https://github.com/javidiiran/scanner-3/actions/runs/48505996897), artifact ID `16384779761` (about 20.9 MB). It retains the same 100 assets, 51 Futures contracts, and 95 Spot pairs. Futures coverage is exactly 180d of 1h/4h/1d, 90d of 15m, 30d of 5m, and 7d of 1m (10,080 1m bars, 8,640 5m bars, 8,640 15m bars per contract). The Spot 5m/15m supplement remains a separate artifact.
+- Extended frozen-data collection completed successfully: run [48505996897](https://github.com/javidiiran/scanner-3/actions/runs/48505996897), artifact ID `16385068385` (latest successful duplicate collection; same frozen sample and row coverage) (about 20.9 MB). It retains the same 100 assets, 51 Futures contracts, and 95 Spot pairs. Futures coverage is exactly 180d of 1h/4h/1d, 90d of 15m, 30d of 5m, and 7d of 1m (10,080 1m bars, 8,640 5m bars, 8,640 15m bars per contract). The Spot 5m/15m supplement remains a separate artifact.
 - Entry and exact-engine workflows now default to the extended artifact; the exact-engine workflow defaults to a six-matured-day replay. The merged extended-data audit and these new replays are now the next validation gate.
 
 ### Immediate next actions

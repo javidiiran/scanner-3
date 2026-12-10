@@ -476,6 +476,29 @@ def _line(candles) -> list[float | None]:
     return engine.impulse_macd_line(_closed_dicts(candles))
 
 
+def _apply_signal_cooldown(
+    signals: list[dict[str, Any]], data: dict[str, Any], now_ms: int,
+) -> tuple[list[dict[str, Any]], dict[str, int]]:
+    """Suppress repeats per symbol/direction/motor while keeping motors independent."""
+    cooldowns = data.setdefault("signal_cooldowns", {})
+    accepted: list[dict[str, Any]] = []
+    suppressed: dict[str, int] = {}
+    for item in sorted(signals, key=lambda row: int(row.get("confirmed_at", 0))):
+        motor_id = str(item.get("motor_id") or "motor_unknown")
+        key = "|".join((str(item.get("symbol")), str(item.get("direction")), motor_id))
+        stamp = int(item.get("confirmed_at", 0) or 0)
+        previous = int(cooldowns.get(key, 0) or 0)
+        if previous and 0 <= stamp - previous < 60 * 60 * 1000:
+            suppressed[motor_id] = suppressed.get(motor_id, 0) + 1
+            continue
+        cooldowns[key] = stamp
+        accepted.append(item)
+    for key, stamp in list(cooldowns.items()):
+        if now_ms - int(stamp or 0) > 48 * 60 * 60 * 1000:
+            cooldowns.pop(key, None)
+    return accepted, suppressed
+
+
 def _history_add(data: dict[str, Any], signals: list[dict[str, Any]], today: str) -> None:
     history = data.get("daily_signal_history")
     if not isinstance(history, list):
@@ -491,6 +514,10 @@ def _history_add(data: dict[str, Any], signals: list[dict[str, Any]], today: str
             continue
         row = {"symbol": item["symbol"], "direction": item["direction"],
                "signal_time_ms": stamp, "signal_price": item["signal_price"],
+               "trigger_time_ms": item.get("trigger_time_ms"),
+               "smc_confirmed_at_ms": item.get("smc_confirmed_at_ms"),
+               "five_minute_confirmed_at_ms": item.get("five_minute_confirmed_at_ms"),
+               "one_minute_confirmed_at_ms": item.get("one_minute_confirmed_at_ms", stamp),
                "basket_id": item.get("basket_id"), "motor_id": item.get("motor_id")}
         key = (row["symbol"], row["direction"], stamp, row["basket_id"], row["motor_id"])
         if key not in known:
@@ -669,9 +696,11 @@ def _always_watch_status_text(data: dict[str, Any]) -> str:
 def _signal_text(signals: list[dict[str, Any]], data: dict[str, Any], manual=False) -> str:
     today, number = _report_number(data)
     lines = [
-        f"🔷 𝗥𝗘𝗣𝗢𝗥𝗧 #{str(number).translate(str.maketrans('0123456789','𝟬𝟭𝟮𝟯𝟰𝟱𝟲𝟳𝟴𝟵'))} | Scanner 4 | چهار سبد + دو موتور",
-        "موتور ۱: تریگر تغییر شیب MD چهار‌ساعته، سپس تأیید تغییر شیب MD یک‌ساعته و مسیر 15m+5m+SMC+1m",
-        "موتور ۲: هم‌جهتی MD چهار‌ساعته و یک‌ساعته با جهت سیگنال، سپس تریگر تغییر شیب MD سی‌دقیقه‌ای و مسیر 15m+5m+SMC+1m",
+        f"🔷 𝗥𝗘𝗣𝗢𝗥𝗧 #{str(number).translate(str.maketrans('0123456789','𝟬𝟭𝟮𝟯𝟰𝟱𝟲𝟳𝟴𝟵'))} | Scanner 4 | چهار سبد + سه موتور",
+        "موتور ۱: تریگر تغییر شیب MACD یک‌ساعته + هم‌جهتی چهار‌ساعته",
+        "موتور ۲: تریگر تغییر شیب MACD نیم‌ساعته + هم‌جهتی یک‌ساعته و چهار‌ساعته",
+        "موتور ۳: تریگر تغییر شیب MACD پانزده‌دقیقه‌ای + هم‌جهتی نیم‌ساعته، یک‌ساعته و چهار‌ساعته",
+        "مسیر مشترک یک‌طرفه: MACD پانزده‌دقیقه و SMC ← انتظار پنج‌دقیقه حداکثر ۳۰ دقیقه ← تغییر شیب یک‌دقیقه با انتظار نامحدود و صدور سیگنال",
         f"تاریخ تهران: {today} | زمان: {datetime.now(TEHRAN).strftime('%H:%M:%S')}",
     ]
     if signals:
@@ -737,8 +766,9 @@ def _manual_filter_breakdown(counts: dict[str, Any]) -> list[str]:
         "fifteen_minute_trigger_confirmed": "تریگر تغییر شیب MACD پانزده‌دقیقه‌ای: تأیید شد",
         "waiting_15m_slope": "فیلتر هم‌جهتی شیب MACD پانزده‌دقیقه‌ای در مرحله تأیید: رد",
         "fifteen_minute_slope_confirmed": "فیلتر هم‌جهتی شیب MACD پانزده‌دقیقه‌ای در مرحله تأیید: قبول",
-        "waiting_5m_slope": "فیلتر هم‌جهتی شیب MACD پنج‌دقیقه‌ای: رد",
-        "five_minute_slope_confirmed": "فیلتر هم‌جهتی شیب MACD پنج‌دقیقه‌ای: قبول",
+        "waiting_5m_slope": "فیلتر MACD پنج‌دقیقه‌ای: انتظار برای تأیید هم‌جهتی (مهلت ۳۰ دقیقه)",
+        "five_minute_slope_confirmed": "فیلتر MACD پنج‌دقیقه‌ای: تأیید شد و به مرحله بعد رفت",
+        "five_minute_timeout": "فیلتر MACD پنج‌دقیقه‌ای: پایان مهلت ۳۰دقیقه‌ای بدون تأیید",
         "smc_insufficient_history": "فیلتر SMC: تاریخچه کافی برای ساخت باکس وجود ندارد",
         "smc_no_order_block": "فیلتر SMC: هیچ باکس اردربلاکی تشکیل نشده",
         "smc_no_direction_aligned_order_block": "فیلتر SMC: باکس هم‌جهت با سیگنال وجود ندارد",
@@ -747,13 +777,17 @@ def _manual_filter_breakdown(counts: dict[str, Any]) -> list[str]:
         "smc_breakout_not_latest_closed_candle": "فیلتر SMC: شکست روی آخرین کندل بسته ۱۵دقیقه‌ای نیست",
         "smc_close_not_beyond_box": "فیلتر SMC: بسته‌شدن قیمت بیرون باکس تأیید نشده",
         "smc_confirmed": "فیلتر SMC: باکس و شکست معتبر تأیید شد",
-        "waiting_1m_turn": "فیلتر نهایی MACD یک‌دقیقه‌ای: در انتظار تغییر شیب",
-        "one_minute_slope_turn": "فیلتر نهایی MACD یک‌دقیقه‌ای: تأیید شد و سیگنال صادر شد",
+        "waiting_1m_turn": "فیلتر نهایی MACD یک‌دقیقه‌ای: انتظار نامحدود برای تغییر شیب به جهت سیگنال",
+        "one_minute_slope_turn": "MACD یک‌دقیقه‌ای: تغییر شیب به جهت سیگنال تأیید شد و سیگنال صادر شد",
         "stage1_expired": "نامزد پیش از تکمیل فیلترهای مرحله اول منقضی شد",
         "candidate_idle": "نامزد در وضعیت انتظار یا شروع مجدد",
         "invalid_signal_direction": "جهت سیگنال برای ارزیابی نامعتبر بود",
-        "candidates_waiting": "نامزدهای فعال و در انتظار تکمیل فیلترها",
+        "candidates_waiting": "کل نامزدهای فعال این موتور",
+        "waiting_15m_5m_smc": "نامزدهای در انتظار فیلتر ۱۵دقیقه و SMC",
+        "waiting_5m": "نامزدهای در انتظار MACD پنج‌دقیقه (مهلت ۳۰ دقیقه)",
+        "waiting_1m": "نامزدهای در انتظار MACD یک‌دقیقه (نامحدود)",
         "signals_emitted": "سیگنال‌های صادرشده توسط این موتور",
+        "duplicate_cooldown_suppressed": "سیگنال‌های تکراری متوقف‌شده در محدودیت یک‌ساعته همین موتور",
     }
     lines = ["جزئیات فیلترها به تفکیک مستقل هر موتور (بدون جمع‌زدن شمارنده‌های موتورها):"]
     for key, label in general_labels.items():
@@ -784,7 +818,7 @@ def _manual_filter_breakdown(counts: dict[str, Any]) -> list[str]:
         if not found:
             lines.append("• هنوز داده‌ای از ارزیابی این موتور در چرخه اخیر ثبت نشده است.")
     lines.append("")
-    lines.append("توجه: هر شمارنده فقط متعلق به همان موتور است. در هر چرخه ممکن است یک دارایی در هر موتور و در چند فیلتر ارزیابی شود؛ اعداد سه موتور با هم ادغام نشده‌اند.")
+    lines.append("توجه: هر شمارنده فقط متعلق به همان موتور است. در هر چرخه ممکن است یک دارایی در هر موتور و در چند فیلتر ارزیابی شود؛ اعداد سه موتور با هم ادغام نشده‌اند. محدودیت یک‌ساعته برای هر ارز/جهت/موتور مستقل اعمال می‌شود تا عملکرد موتورها قابل مقایسه بماند.")
     return lines
 
 def _manual_report_text(data: dict[str, Any]) -> str:
@@ -1107,11 +1141,16 @@ def run_cycle(manual_report=False) -> int:
                     reasons[reason_key] = reasons.get(reason_key, 0) + 1
                 if result.emitted:
                     last = bundle["c1m"][-1]
+                    event_time = int(result.event_time_ms or (int(last.time) + TIMEFRAMES["1m"]))
+                    event_price = result.event_price if result.event_price is not None else float(last.close)
                     signals.append({
                         "symbol": symbol, "direction": signal_direction,
                         "basket_id": basket_id, "motor_id": motor_id,
-                        "signal_price": float(last.close),
-                        "confirmed_at": int(last.time) + TIMEFRAMES["1m"],
+                        "signal_price": float(event_price), "confirmed_at": event_time,
+                        "trigger_time_ms": candidate_state.get("trigger_time_ms") if isinstance(candidate_state, dict) else None,
+                        "smc_confirmed_at_ms": candidate_state.get("smc_confirmed_at_ms") if isinstance(candidate_state, dict) else None,
+                        "five_minute_confirmed_at_ms": candidate_state.get("five_minute_confirmed_at_ms") if isinstance(candidate_state, dict) else None,
+                        "one_minute_confirmed_at_ms": event_time,
                         "smc_order_block": candidate_state.get("smc_order_block", {}) if isinstance(candidate_state, dict) else {},
                         "changes": _market_metrics(symbol, daily, bundle["c1h"]),
                     })
@@ -1132,6 +1171,13 @@ def run_cycle(manual_report=False) -> int:
         signals = [item for item in signals
                    if item["symbol"] not in latest_removed
                    and f"{item.get('basket_id')}|{item['symbol']}" not in latest_removed_memberships]
+
+    # One-hour duplicate cooldown is independent per symbol/direction/motor.
+    # This preserves independent measurement of the three discovery engines.
+    signals, cooldown_suppressed = _apply_signal_cooldown(signals, data, now)
+    for motor_id, amount in cooldown_suppressed.items():
+        reason_key = motor_id + ":duplicate_cooldown_suppressed"
+        reasons[reason_key] = reasons.get(reason_key, 0) + amount
 
     # Deduplicate and persist every confirmed signal before attempting delivery.
     known = {(x.get("symbol"), x.get("direction"), int(x.get("signal_time_ms", 0) or 0),
@@ -1164,14 +1210,12 @@ def run_cycle(manual_report=False) -> int:
         **reasons,
     }
     for motor_id in ("motor1", "motor2", "motor3"):
-        counts[f"{motor_id}:candidates_waiting"] = sum(
-            1 for key, candidate in candidates.items()
-            if f"|{motor_id}|" in key and isinstance(candidate, dict)
-            and candidate.get("stage") not in (None, "IDLE")
-        )
-        counts[f"{motor_id}:signals_emitted"] = sum(
-            1 for item in signals if item.get("motor_id") == motor_id
-        )
+        motor_candidates=[c for key,c in candidates.items() if f"|{motor_id}|" in key and isinstance(c,dict)]
+        counts[f"{motor_id}:candidates_waiting"]=sum(1 for c in motor_candidates if c.get("stage") not in (None,"IDLE"))
+        counts[f"{motor_id}:waiting_15m_5m_smc"]=sum(1 for c in motor_candidates if c.get("stage")=="WAIT_15M_5M_OB")
+        counts[f"{motor_id}:waiting_5m"]=sum(1 for c in motor_candidates if c.get("stage")=="WAIT_5M")
+        counts[f"{motor_id}:waiting_1m"]=sum(1 for c in motor_candidates if c.get("stage")=="WAIT_1M_TURN")
+        counts[f"{motor_id}:signals_emitted"]=sum(1 for item in signals if item.get("motor_id")==motor_id)
     data["last_cycle_filter_rejections"] = counts
     data["last_cycle_filter_rejections_at_ms"] = now
     pending_by_motor = {motor_id: counts[f"{motor_id}:candidates_waiting"]
@@ -1367,6 +1411,19 @@ def _self_test():
     assert _indicator_circle("NEUTRAL") == "⚪" and _indicator_circle("N/A") == "⚪"
     assert all("BUY" not in row and "SELL" not in row for row in _indicator_rows(
         {"5m":"BUY"}, {"5m":"SELL"}))
+    cooldown_data = {}
+    test_signals = [
+        {"symbol":"PF_XBTUSD","direction":"BUY","motor_id":"motor1","confirmed_at":1000},
+        {"symbol":"PF_XBTUSD","direction":"BUY","motor_id":"motor1","confirmed_at":2000,"basket_id":"spot_adxer"},
+        {"symbol":"PF_XBTUSD","direction":"BUY","motor_id":"motor2","confirmed_at":2000},
+    ]
+    accepted, suppressed = _apply_signal_cooldown(test_signals, cooldown_data, 2000)
+    assert len(accepted) == 2 and suppressed == {"motor1": 1}
+    after_hour, suppressed_again = _apply_signal_cooldown(
+        [{"symbol":"PF_XBTUSD","direction":"BUY","motor_id":"motor1","confirmed_at":3_601_000}],
+        cooldown_data, 3_601_000)
+    assert len(after_hour) == 1 and not suppressed_again
+
     print("Scanner 4 runner self-tests: OK")
 
 

@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from typing import Any, Iterable
 
 FOUR_HOURS_MS = 4 * 60 * 60 * 1000
+FIVE_MINUTE_WAIT_MS = 30 * 60 * 1000
 DEFAULT_LENGTH_MA = 34
 DEFAULT_LENGTH_SIGNAL = 9
 
@@ -158,6 +159,8 @@ class CandidateResult:
     emitted: bool = False
     reason: str = ""
     reasons: tuple[str, ...] = ()
+    event_time_ms: int | None = None
+    event_price: float | None = None
 
 
 def _advance_downstream_candidate(
@@ -166,70 +169,74 @@ def _advance_downstream_candidate(
     one_minute_line: Iterable[float], one_minute_candles: Iterable[dict[str, Any]],
     fifteen_minute_candles: Iterable[dict[str, Any]], motor: int,
 ) -> CandidateResult:
-    """Shared 15m/5m/SMC/1m confirmation path used identically by all motors."""
+    """One-way path: 15m slope + SMC -> 5m (30m max) -> 1m (unlimited)."""
     current = dict(state)
-    if now_ms - int(current.get("created_at_ms", now_ms)) >= FOUR_HOURS_MS and current.get("stage") != "WAIT_1M_TURN":
-        return CandidateResult({"stage": "IDLE"}, reason="stage1_expired", reasons=("stage1_expired",))
     stage = current.get("stage", "IDLE")
+    if stage == "WAIT_15M_5M_OB" and now_ms - int(current.get("created_at_ms", now_ms)) >= FOUR_HOURS_MS:
+        return CandidateResult({"stage": "IDLE"}, reason="stage1_expired", reasons=("stage1_expired",))
     if stage == "WAIT_15M_5M_OB":
-        fifteen_ok = latest_slope_matches(fifteen_minute_line, allowed_direction)
-        five_ok = latest_slope_matches(five_minute_line, allowed_direction)
-        checks = []
-        if fifteen_ok:
-            checks.append("fifteen_minute_slope_confirmed")
-        else:
-            checks.append("waiting_15m_slope")
-        if five_ok:
-            checks.append("five_minute_slope_confirmed")
-        else:
-            checks.append("waiting_5m_slope")
-        if not fifteen_ok or not five_ok:
-            failures = [item for item in checks if item.startswith("waiting_")]
-            return CandidateResult(current, reason=failures[0], reasons=tuple(checks))
+        if not latest_slope_matches(fifteen_minute_line, allowed_direction):
+            return CandidateResult(current, reason="waiting_15m_slope", reasons=("waiting_15m_slope",))
         candles15 = list(fifteen_minute_candles)
         after_ms = int(current.get("downstream_after_ms", current.get("one_hour_turn_bar_time_ms", 0)))
-        min_ob_index = next((i for i, row in enumerate(candles15)
-                             if int(row.get("time", 0)) >= after_ms), len(candles15))
-        ob, smc_reason = aligned_15m_order_block_breakout_diagnostic(
-            candles15, allowed_direction, min_ob_index
-        )
+        min_ob_index = next((i for i,row in enumerate(candles15)
+                             if int(row.get("time",0)) >= after_ms),len(candles15))
+        ob, smc_reason = aligned_15m_order_block_breakout_diagnostic(candles15,allowed_direction,min_ob_index)
         if ob is None:
-            checks.append(smc_reason)
-            return CandidateResult(current, reason=smc_reason, reasons=tuple(checks))
-        minute_slopes = slope_values(one_minute_line)
-        current["stage"] = "WAIT_1M_TURN"
-        current["stage2_at_ms"] = now_ms
-        current["last_1m_slope"] = minute_slopes[-1] if minute_slopes else 0
-        current["smc_order_block"] = ob
-        checks.append("smc_confirmed")
-        return CandidateResult(current, reason="smc_confirmed", reasons=tuple(checks))
+            return CandidateResult(current,reason=smc_reason,
+                                   reasons=("fifteen_minute_slope_confirmed",smc_reason))
+        current["stage"]="WAIT_5M"
+        current["smc_confirmed_at_ms"]=now_ms
+        current["five_minute_wait_started_at_ms"]=now_ms
+        current["smc_order_block"]=ob
+        return CandidateResult(current,reason="smc_confirmed",
+                               reasons=("fifteen_minute_slope_confirmed","smc_confirmed"))
+    if stage == "WAIT_5M":
+        wait_started=int(current.get("five_minute_wait_started_at_ms",now_ms))
+        if now_ms-wait_started >= FIVE_MINUTE_WAIT_MS:
+            return CandidateResult({"stage":"IDLE"},reason="five_minute_timeout",
+                                   reasons=("five_minute_timeout",))
+        if latest_slope_matches(five_minute_line,allowed_direction):
+            minute_slopes=slope_values(one_minute_line)
+            current["stage"]="WAIT_1M_TURN"
+            current["five_minute_confirmed_at_ms"]=now_ms
+            current["one_minute_wait_started_at_ms"]=now_ms
+            current["last_1m_slope"]=minute_slopes[-1] if minute_slopes else 0
+            return CandidateResult(current,reason="five_minute_slope_confirmed",
+                                   reasons=("five_minute_slope_confirmed",))
+        return CandidateResult(current,reason="waiting_5m_slope",reasons=("waiting_5m_slope",))
     if stage == "WAIT_1M_TURN":
-        minute_values = list(one_minute_line)
-        minute_slopes = slope_values(minute_values)
-        target = 1 if allowed_direction == "BUY" else -1
-        rows1m = list(one_minute_candles)
-        stage2_at = int(current.get("stage2_at_ms", now_ms))
-        found_turn = False
-        if rows1m and len(rows1m) == len(minute_values):
-            for candle_index in range(2, len(rows1m)):
-                closed_at = int(rows1m[candle_index].get("time", 0)) + 60 * 1000
-                prior_slope = minute_slopes[candle_index - 2]
-                current_slope = minute_slopes[candle_index - 1]
-                if closed_at > stage2_at and prior_slope != target and current_slope == target:
-                    found_turn = True
+        minute_values=list(one_minute_line)
+        minute_slopes=slope_values(minute_values)
+        target=1 if allowed_direction=="BUY" else -1
+        rows1m=list(one_minute_candles)
+        stage1m_at=int(current.get("one_minute_wait_started_at_ms",current.get("stage2_at_ms",now_ms)))
+        found_turn=False
+        event_time_ms=None
+        event_price=None
+        if rows1m and len(rows1m)==len(minute_values):
+            for candle_index in range(2,len(rows1m)):
+                closed_at=int(rows1m[candle_index].get("time",0))+60*1000
+                prior_slope=minute_slopes[candle_index-2]
+                current_slope=minute_slopes[candle_index-1]
+                if closed_at>stage1m_at and prior_slope!=target and current_slope==target:
+                    found_turn=True
+                    event_time_ms=closed_at
+                    try: event_price=float(rows1m[candle_index]["close"])
+                    except (KeyError,TypeError,ValueError,OverflowError): event_price=None
                     break
         else:
-            latest = minute_slopes[-1] if minute_slopes else 0
-            previous = int(current.get("last_1m_slope", 0))
-            found_turn = previous != target and latest == target
-            current["last_1m_slope"] = latest
+            latest=minute_slopes[-1] if minute_slopes else 0
+            previous=int(current.get("last_1m_slope",0))
+            found_turn=previous!=target and latest==target
+            current["last_1m_slope"]=latest
+            if found_turn: event_time_ms=now_ms
         if found_turn:
-            return CandidateResult({"stage": "IDLE"}, emitted=True,
-                                   reason="one_minute_slope_turn",
-                                   reasons=("one_minute_slope_turn",))
-        return CandidateResult(current, reason="waiting_1m_turn", reasons=("waiting_1m_turn",))
-    return CandidateResult({"stage": "IDLE"}, reason="candidate_idle", reasons=("candidate_idle",))
-
+            return CandidateResult({"stage":"IDLE"},emitted=True,reason="one_minute_slope_turn",
+                                   reasons=("one_minute_slope_turn",),event_time_ms=event_time_ms,
+                                   event_price=event_price)
+        return CandidateResult(current,reason="waiting_1m_turn",reasons=("waiting_1m_turn",))
+    return CandidateResult({"stage":"IDLE"},reason="candidate_idle",reasons=("candidate_idle",))
 
 def advance_candidate(
     state: dict[str, Any] | None, *, symbol: str, allowed_direction: str | None,
@@ -248,7 +255,7 @@ def advance_candidate(
                                reasons=("invalid_signal_direction",))
     if current.get("direction") not in (None, allowed_direction):
         current = {"stage": "IDLE", "last_1h_trigger_bar_time_ms": consumed}
-    if current.get("stage") in ("WAIT_15M_5M_OB", "WAIT_1M_TURN") and current.get("motor") == 1:
+    if current.get("stage") in ("WAIT_15M_5M_OB", "WAIT_5M", "WAIT_1M_TURN") and current.get("motor") == 1:
         result = _advance_downstream_candidate(
             current, symbol=symbol, allowed_direction=allowed_direction, now_ms=now_ms,
             fifteen_minute_line=fifteen_minute_line, five_minute_line=five_minute_line,
@@ -303,7 +310,7 @@ def advance_candidate_second_motor(
                                reasons=("invalid_signal_direction",))
     if current.get("direction") not in (None, allowed_direction):
         current = {"stage": "IDLE", "last_30m_trigger_bar_time_ms": consumed}
-    if current.get("stage") in ("WAIT_15M_5M_OB", "WAIT_1M_TURN") and current.get("motor") == 2:
+    if current.get("stage") in ("WAIT_15M_5M_OB", "WAIT_5M", "WAIT_1M_TURN") and current.get("motor") == 2:
         result = _advance_downstream_candidate(
             current, symbol=symbol, allowed_direction=allowed_direction, now_ms=now_ms,
             fifteen_minute_line=fifteen_minute_line, five_minute_line=five_minute_line,
@@ -350,7 +357,7 @@ def advance_candidate_third_motor(
                                reasons=("invalid_signal_direction",))
     if current.get("direction") not in (None, allowed_direction):
         current = {"stage": "IDLE", "last_15m_trigger_bar_time_ms": consumed}
-    if current.get("stage") in ("WAIT_15M_5M_OB", "WAIT_1M_TURN") and current.get("motor") == 3:
+    if current.get("stage") in ("WAIT_15M_5M_OB", "WAIT_5M", "WAIT_1M_TURN") and current.get("motor") == 3:
         result = _advance_downstream_candidate(
             current, symbol=symbol, allowed_direction=allowed_direction, now_ms=now_ms,
             fifteen_minute_line=fifteen_minute_line, five_minute_line=five_minute_line,
@@ -718,19 +725,30 @@ def _self_test() -> None:
             one_minute_line=[0,-1], four_hour_bar_time_ms=900,
             fifteen_minute_candles=[{"time":180_000}],
         )
-        assert gate.state and gate.state["stage"] == "WAIT_1M_TURN"
+        assert gate.state and gate.state["stage"] == "WAIT_5M"
         assert gate.state["smc_order_block"]["ob_kind"] == "internal"
+        five_gate = advance_candidate(
+            gate.state, symbol="TEST", allowed_direction="BUY", now_ms=250_000,
+            four_hour_line=[0,-1,-0.5], one_hour_line=[0,-1,0.5],
+            fifteen_minute_line=[0,1], five_minute_line=[0,1],
+            one_minute_line=[0,-1], one_minute_candles=[],
+            four_hour_bar_time_ms=900,
+        )
+        assert five_gate.state and five_gate.state["stage"] == "WAIT_1M_TURN"
         completed = advance_candidate(
-            gate.state, symbol="TEST", allowed_direction="BUY", now_ms=400_000,
+            five_gate.state, symbol="TEST", allowed_direction="BUY", now_ms=400_000,
             four_hour_line=[0,0,0], one_hour_line=[0,0,0],
             fifteen_minute_line=[0,-1], five_minute_line=[0,-1],
             one_minute_line=[0,-1,0,1],
             one_minute_candles=[
-                {"time":0},{"time":120_000},{"time":240_000},{"time":360_000}
+                {"time":120_000,"close":100.0},{"time":180_000,"close":101.0},
+                {"time":240_000,"close":102.0},{"time":300_000,"close":103.0}
             ],
             four_hour_bar_time_ms=900,
         )
         assert completed.emitted and completed.reason == "one_minute_slope_turn"
+        assert completed.event_time_ms == 300_000
+        assert completed.event_price == 102.0
         assert completed.state and completed.state["last_1h_trigger_bar_time_ms"] == 900
         no_repeat = advance_candidate(
             completed.state, symbol="TEST", allowed_direction="BUY", now_ms=500_000,
@@ -807,7 +825,26 @@ def _self_test() -> None:
     finally:
         _smc_build_all_boxes = original_boxes
 
-    # Stage 1 also expires while waiting for the 15m/5m/OB gate.
+    five_minute_expired = advance_candidate(
+        {"symbol":"TEST","direction":"BUY","stage":"WAIT_5M","created_at_ms":1,
+         "motor":1,"five_minute_wait_started_at_ms":1000,"last_1h_trigger_bar_time_ms":900},
+        symbol="TEST",allowed_direction="BUY",now_ms=1000+FIVE_MINUTE_WAIT_MS,
+        four_hour_line=[0,1,2],one_hour_line=[0,1,2],fifteen_minute_line=[0,1],
+        five_minute_line=[0,1],one_minute_line=[0,1])
+    assert five_minute_expired.state and five_minute_expired.state["stage"]=="IDLE"
+    assert five_minute_expired.reason=="five_minute_timeout"
+
+    unlimited_1m = advance_candidate(
+        {"symbol":"TEST","direction":"BUY","stage":"WAIT_1M_TURN","created_at_ms":1,
+         "one_minute_wait_started_at_ms":2,"motor":1,"last_1m_slope":-1,
+         "last_1h_trigger_bar_time_ms":900},
+        symbol="TEST",allowed_direction="BUY",now_ms=FOUR_HOURS_MS*10,
+        four_hour_line=[0,1,2],one_hour_line=[0,1,2],fifteen_minute_line=[0,1],
+        five_minute_line=[0,-1],one_minute_line=[0,-1])
+    assert unlimited_1m.state and unlimited_1m.state["stage"]=="WAIT_1M_TURN"
+    assert unlimited_1m.reason=="waiting_1m_turn"
+
+    # Stage 1 also expires while waiting for the 15m/SMC gate.
     expired_ob = advance_candidate(
         {"symbol": "TEST", "direction": "BUY", "stage": "WAIT_15M_5M_OB",
          "created_at_ms": 1, "motor": 1, "downstream_after_ms": 1000},

@@ -67,32 +67,45 @@ eligible. The 4h timeframe is never a trigger; it is an alignment filter only.
 Each basket membership and each BUY/SELL direction has an independent pending
 candidate for each of the three motors:
 
-1. **Motor 1 — 1h trigger:** A fresh 1h MACD main-line (MD) slope change toward
-   the candidate direction is the trigger. The latest 4h MD slope must point in
-   that same direction. There is no 4h trigger and no separate 1h confirmation
-   after a 4h event.
+1. **Motor 1 — 1h trigger:** A fresh 1h MD slope change toward the candidate
+   direction is the trigger. The latest 4h MD slope must point in that same
+   direction.
 2. **Motor 2 — 30m trigger:** A fresh 30m MD slope change toward the candidate
    direction is the trigger. The latest 1h and 4h MD slopes must both point in
    that same direction.
 3. **Motor 3 — 15m trigger:** A fresh 15m MD slope change toward the candidate
    direction is the trigger. The latest 30m, 1h, and 4h MD slopes must all point
    in that same direction.
-4. **Shared confirmation filters for all three motors:** After its own trigger
-   and higher-timeframe alignment pass, the candidate must pass the latest
-   closed 15m and 5m MD slope-direction checks on the same scan evaluation.
-   A direction-aligned LuxAlgo SMC Order Block must be formed after the
-   trigger-timeframe candle has CLOSED. The latest closed 15m price candle
-   itself must close through that OB in the signal direction. The final gate
-   is a fresh 1m MD slope change toward the same direction.
-5. The shared pre-1m confirmation stage expires four hours after that motor's
-   trigger. After the 15m/5m/SMC gate passes, wait without a time limit for the
-   first fresh 1m MD slope change. Closed 1m candles after this stage starts
-   are replayed so a turn is not lost while other basket symbols are scanned.
-   That event emits the signal; earlier filters are not re-evaluated.
+4. **Shared one-way downstream path:** After its trigger and higher-timeframe
+   alignment pass, the candidate proceeds in this order and never returns to
+   an earlier stage:
+   - Latest closed 15m MD slope must align with the signal direction.
+   - A direction-aligned LuxAlgo SMC Order Block must be formed after the
+     trigger-timeframe candle closes, and the latest closed 15m price candle
+     must close through that box in the signal direction.
+   - Only after 15m + SMC pass, enter the 5m MACD waiting stage. The latest
+     closed 5m MD slope must align with the signal direction within 30 minutes
+     of entering this stage. If it does not confirm before the deadline, the
+     candidate expires. The 30-minute clock starts only upon entry to this
+     5m stage.
+   - After 5m confirmation, enter the 1m MACD waiting stage. There is no time
+     limit. A fresh closed 1m MD slope change from a non-matching slope to the
+     signal direction is required; persistent alignment alone is insufficient.
+     On the first such change, emit the signal immediately. Do not re-evaluate
+     earlier filters and never move the candidate backward.
+5. The pre-5m 15m/SMC stage retains the four-hour lifetime from the motor
+   trigger. The 5m stage has its own 30-minute timeout. The 1m stage is
+   unlimited. Closed 1m candles after that stage begins are replayed so a turn
+   is not lost while other basket symbols are scanned.
 6. Each motor preserves the timestamp of its consumed trigger candle after
-   completion or expiry, so the same closed candle cannot arm a duplicate
-   candidate. The manual report counts each motor's accepted and rejected
-   filter evaluations separately; motor counts are never summed together.
+   completion or expiry. A one-hour duplicate-signal cooldown applies per
+   symbol, direction, and motor, keeping the three motors independently
+   measurable. Every accepted signal is persisted with the exact 1m
+   confirmation candle's close timestamp and close price, plus trigger,
+   SMC, 5m, and 1m stage timestamps. Manual diagnostics report each motor
+   separately, including 5m waiting/timeout and unlimited 1m waiting; no
+   counts are aggregated across motors.
+
 
 The LuxAlgo OB builder is ported from Scanner 3 / Scanner 10.3, retaining
 internal length 5, swing length 50, ATR length 200, ATR volatility parsing,

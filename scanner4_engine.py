@@ -719,7 +719,7 @@ def _self_test() -> None:
         one_minute_candles=[], fifteen_minute_candles=[],
     )
     assert blocked.state and blocked.state["stage"] == "WAIT_TRIGGER_WINDOW"
-    assert blocked.reason == "waiting_four_candle_window_conditions"
+    assert blocked.reason == "waiting_alignment_and_smc"
 
     # A closed trigger turn from an earlier bar is retained for four intervals.
     # SMC may happen first; later HTF alignment completes the same window.

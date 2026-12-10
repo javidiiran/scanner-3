@@ -197,7 +197,7 @@ def _asset_key(symbol: str, pair: str | None = None) -> str:
         for prefix in ("PF_", "PI_", "FI_", "FF_"):
             if raw.startswith(prefix):
                 raw = raw[len(prefix):]
-        base = raw
+        base = raw.split("/", 1)[0] if "/" in raw else raw
         if "_" in base and len(base.rsplit("_", 1)[1]) == 6 and base.rsplit("_", 1)[1].isdigit():
             base = base.rsplit("_", 1)[0]
         for quote in ("USDT", "USDC", "USD", "EUR", "GBP"):
@@ -206,6 +206,11 @@ def _asset_key(symbol: str, pair: str | None = None) -> str:
                 break
     base = base.replace("XBT", "BTC")
     return base or str(symbol).upper()
+
+
+def _metric_asset_key(symbol: str, metrics: dict[str, dict[str, Any]]) -> str:
+    item = metrics.get(symbol, {})
+    return str(item.get("asset_key") or _asset_key(symbol)).upper()
 
 
 def _closed_dicts(candles) -> list[dict[str, Any]]:
@@ -1046,8 +1051,8 @@ def _replacement_symbol(data: dict[str, Any], basket_id: str, removed_symbol: st
     removed_memberships = set(data.get("removed_memberships_until_rebuild", []))
     if basket_id == "futures_adxer":
         current = list(data.get("futures_basket", []))
-        used = {_asset_key(x) for x in current if x != removed_symbol}
-        spot_assets = {_asset_key(x) for x in data.get("spot_basket", [])}
+        used = {_metric_asset_key(x, metrics) for x in current if x != removed_symbol}
+        spot_assets = {_metric_asset_key(x, metrics) for x in data.get("spot_basket", [])}
         ranked = _unique_market_rank(metrics, "FUTURES")
         return next((x["symbol"] for x in ranked
                      if x["asset_key"] not in used | spot_assets
@@ -1055,8 +1060,8 @@ def _replacement_symbol(data: dict[str, Any], basket_id: str, removed_symbol: st
                      and x["symbol"] != removed_symbol), None)
     if basket_id == "spot_adxer":
         current = list(data.get("spot_basket", []))
-        used = {_asset_key(x) for x in current if x != removed_symbol}
-        futures_assets = {_asset_key(x) for x in data.get("futures_basket", [])}
+        used = {_metric_asset_key(x, metrics) for x in current if x != removed_symbol}
+        futures_assets = {_metric_asset_key(x, metrics) for x in data.get("futures_basket", [])}
         ranked = _unique_market_rank(metrics, "SPOT")
         return next((x["symbol"] for x in ranked
                      if x["asset_key"] not in used | futures_assets

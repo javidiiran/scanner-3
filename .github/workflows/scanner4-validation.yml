@@ -22,10 +22,8 @@ jobs:
   validate:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout Scanner 4 main
+      - name: Checkout pull request merge commit (or selected ref for manual runs)
         uses: actions/checkout@v4
-        with:
-          ref: ${{ github.ref_name }}
       - name: Set up Python
         uses: actions/setup-python@v5
         with:

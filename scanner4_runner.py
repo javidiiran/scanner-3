@@ -387,7 +387,7 @@ def select_baskets(metrics: dict[str, dict[str, Any]]) -> tuple[list[str], list[
 
 
 def build_baskets(cached_metrics: dict[str, dict[str, Any]] | None = None,
-                  refresh_daily: bool = True) -> tuple[list[str], list[str], list[str], dict[str, dict[str, Any]]]:
+                  refresh_daily: bool = True) -> tuple[list[str], list[str], list[str], list[str], dict[str, dict[str, Any]]]:
     futures = market.get_instruments()
     spot = market.get_spot_instruments()
     future_tickers = market.get_tickers()

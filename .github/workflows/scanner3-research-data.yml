@@ -1,7 +1,13 @@
 name: Scanner 3 Research Data Collection
 on:
+  push:
+    branches: [research/50-asset-start-study]
+    paths:
+      - "research/collect_research_data.py"
+      - "research/sample_100_symbols.txt"
+      - ".github/workflows/scanner3-research-data.yml"
   pull_request:
-    types: [opened]
+    types: [opened, synchronize]
     branches: [main]
     paths:
       - "research/collect_research_data.py"
@@ -35,7 +41,7 @@ jobs:
           python-version: "3.11"
       - name: Collect frozen sample and Kraken history
         run: |
-          python -u research/collect_research_data.py --count "$ASSET_COUNT" --days "$HISTORY_DAYS" --out scanner3_research_data
+          python -u research/collect_research_data.py --count "$ASSET_COUNT" --days "$HISTORY_DAYS" --sample-symbols-file research/sample_100_symbols.txt --out scanner3_research_data
       - name: Upload dataset and coverage manifest
         uses: actions/upload-artifact@v4
         with:

@@ -213,7 +213,7 @@ def advance_motor_candidate(
         current = {"stage": "IDLE", "last_trigger_bar_time_ms": consumed_trigger}
         stage = "IDLE"
 
-    # Cooldown is scoped to symbol+motor+direction; opposite direction is independent.
+    # Cooldown is global for this symbol+motor across baskets and directions.
     if int(cooldown_until_ms or 0) > now_ms:
         blocked_bar = (int(trigger_bar_time_ms) if stage == "IDLE"
                        else int(current.get("trigger_bar_time_ms", consumed_trigger)))
@@ -588,6 +588,27 @@ def _self_test() -> None:
     assert last_two_slopes_match([0, 1, 2], "BUY")
     assert latest_slope_matches([0, 1], "BUY")
     assert not latest_slope_matches([0, 1], "SELL")
+    assert slope_values([0.0, float("nan")]) == [0]
+
+    # The slope series must equal the actual LazyBear MD histogram bar values.
+    import scanner as market
+    macd_fixture = []
+    for i in range(100):
+        close = 100.0 + i * 0.11 + ((i % 7) - 3) * 0.04
+        macd_fixture.append(market.Candle(
+            time=i * 60_000, open=close - 0.03, high=close + 0.4,
+            low=close - 0.4, close=close, volume=100.0,
+        ))
+    expected_md, _ = market.impulse_macd_series(macd_fixture)
+    actual_md = impulse_macd_histogram_endpoints([
+        {"high": candle.high, "low": candle.low, "close": candle.close}
+        for candle in macd_fixture
+    ])
+    assert len(actual_md) == len(expected_md)
+    for actual, expected in zip(actual_md, expected_md):
+        assert (actual is None and expected is None) or (
+            actual is not None and expected is not None and abs(float(actual) - float(expected)) < 1e-10
+        )
 
     # Three distinct triggers, same higher-timeframe alignment + shared path.
     aligned = {"4h": [0, 1, 2]}

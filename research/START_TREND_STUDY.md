@@ -10,7 +10,7 @@ The empirical results must decide which existing assumptions survive, which are 
 
 ## Sample design
 
-- Baseline: reproducible random sample of 50 assets drawn from market-cap ranks 1–300 at a frozen snapshot date.
+- Baseline: reproducible random sample of 100 assets drawn from market-cap ranks 1–300 at a frozen snapshot date.
 - Expand to 60–75 assets only if event counts, market coverage, or asset-class coverage are inadequate.
 - Stratify the random draw across rank bands (1–50, 51–100, 101–200, 201–300), volatility/liquidity bands, and assets available on Kraken Spot and/or Kraken Futures. Preserve the random seed and the exact rank snapshot.
 - Record asset identity separately from venue/instrument identity. A coin listed in both Spot and Futures is one asset with two market observations, not two independent assets.
@@ -123,4 +123,4 @@ Feature selection must be tested for incremental out-of-sample value. Avoid addi
 - Entry quality and trend-start quality are distinct scores.
 - Hard vetoes are reserved for data integrity and clear structural invalidation; most market context should be graded and empirically weighted.
 - Preserve the current production engine until the candidate passes deterministic replay, out-of-sample tests, and live shadow validation.
-- Never claim the 50-asset study or production changes are complete until the workflow has run and artifacts have been inspected.
+- Never claim the 100-asset study or production changes are complete until the workflow has run and artifacts have been inspected.

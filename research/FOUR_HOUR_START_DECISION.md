@@ -260,6 +260,10 @@ The first lower-timeframe replay after the filtered 4h structural SELL event com
 - A 5m SQZMOM trigger with 15m SQZMOM color agreement (stop 2 ATR) had 9 trades and +0.429R net10 / +0.192R net20 in the strict variant. The 15m Impulse agreement variant was weaker.
 - SMC fresh-break/retest was absent in all nine pullback-SQZMOM trades; the nearest recorded SMC distance was beyond 2 ATR. SMC should not be mandatory for this setup.
 
+
+The 5m SQZMOM trigger with **15m SQZMOM color agreement** also deserves a separate test: in the ADX-not-rising variant it produced 9 trades at a 2 ATR stop, 66.7% wins, +0.429R net10 / +0.192R net20. The pre-event pre_cross_last_sqzmom5 and pre_cross_last_sweep_reclaim5 diagnostics were even stronger, but they select the last trigger before a future-known 4h event; that is look-ahead selection and is **not a valid live entry rule**. It only suggests a possible precursor to investigate with a causal 1h/5m state machine.
+
+
 This suggests the practical sequence to test is **4h structural SELL start → wait for a controlled 15m EMA20 pullback → 5m SQZMOM re-acceleration**. An immediate 5m entry is a valid baseline. The 15m Impulse filter did not show incremental value in this tiny sample; 15m SQZMOM color is worth testing separately. These are exploratory results, not approval: fewer than 15 trades per method, lower-timeframe history was only 30/90 days, and the 180-day Futures collection is still running.
 
 

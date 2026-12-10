@@ -124,6 +124,9 @@ A subsequent successful replay (run 48511650546, artifact 16385788513) added cau
 - Diagnostic chronological 70/30 split: 39 earlier trades at +0.198R net10 / -0.015R net20; 17 later trades at +0.477R net10 / +0.337R net20. The method was selected after inspecting the same sample, so this is not an untouched test.
 - The five asset/time diagnostic folds contained only 17 test trades and had one negative fold. Asset-cluster bootstrap 95% interval for net10 crossed zero (approximately -0.119R to +0.669R).
 
+
+The daily-alignment effect in that 56-trade sweep/reclaim sample is not symmetric: among SELL trades, 26 were daily-aligned (17 wins, +0.483R net10, +0.331R net20), while four were not aligned (two wins, +0.067R net10, -0.115R net20). Among BUY trades, only two were daily-aligned; the other 24 had +0.111R net10 but -0.131R net20. Thus the apparent aggregate daily-aligned advantage is largely a SELL / market-regime effect, not evidence for a universal daily-direction hard gate.
+
 This is the strongest current entry candidate, but it is still **inconclusive**: modest sample, cost-sensitive BUY side, mixed asset folds, selection bias, and incomplete 5m history. It is an entry trigger following an Impulse-based 4h event; it does not yet validate the independent structural 4h start definition.
 
 The separate structural-start catalogue has now been added as research code. It compares 4h/1h range breakouts, sweep/reclaims, compression releases and Impulse transitions, with next-bar outcomes. It has not yet been executed or validated.

@@ -168,3 +168,21 @@ On the same short liquid Futures subset, these mandatory SMC triggers were weake
 - 1h OB retest + 5m SQZMOM: 9 entries, 33.3% wins, net -0.984R.
 
 These results do not support making an OB break or retest a mandatory late entry gate. The next test treats SMC as optional confluence at the candidate entry (active same-direction zone, recent fresh break, recent retest, and distance to the zone), while keeping the 4h + daily + SQZMOM/15m-Impulse candidate independent.
+
+
+## 12. New feature-discovery result: asset + BTC daily regime
+
+The expanded feature study tested EMA20 slope normalized by ATR, MACD histogram acceleration, 3-bar ROC, relative ROC versus BTC, close location in the candle, range expansion, relative volume, active-bar share, ADX/ER, and the daily Impulse MACD direction of both the asset and BTC.
+
+The strongest robust context feature so far is **both the asset's daily Impulse direction and BTC's daily Impulse direction matching the candidate direction**:
+- 1h: full-sample precision 51.1% on 2,047 events versus 42.9% on all 7,076 cross events.
+- 4h: full-sample precision 40.5% on 989 events versus 31.1% on all 3,214 cross events.
+- In the five held-out asset/time folds, 1h precision was 55.7%, 54.8%, 46.3%, 57.8%, 48.2%; 4h precision was 42.4%, 56.1%, 46.3%, 44.7%, 49.5%. This beat the asset-only daily-alignment rule in every fold, although it reduces signal coverage.
+
+The other tested features did not provide a comparable consistent improvement:
+- BTC-relative 3-bar ROC by itself was weaker than the baseline.
+- MACD histogram acceleration was almost always direction-aligned and added little discrimination.
+- EMA slope, 3-bar ROC, close-location, and range expansion had small or inconsistent lifts.
+- ADX-rising + ER reduced coverage substantially and did not outperform the dual-daily-context rule in the held-out folds.
+
+Current research implication: use asset daily + BTC daily alignment as a context score or a selective high-confidence route, not yet as a universal hard gate. The sample is still dominated by one recent market regime; the next validation must include more history and separate BUY/SELL and Spot/Futures results.

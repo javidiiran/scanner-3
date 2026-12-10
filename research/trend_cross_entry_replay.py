@@ -363,7 +363,7 @@ def entry_family_replay(data_dir, coverage, events):
         smc_tracker=bt.SMCReplay()
         smc_snapshots=[smc_tracker.add(x) for x in c15]
         atr5=s.atr_values(c5,14)
-        def context_flags(asof_ms):
+        def context_flags(asof_ms,trade_direction):
             ai=bisect.bisect_right(daily_asset_close_times,int(asof_ms))-1
             if ai>=0 and ai not in daily_asset_context_cache:
                 daily_asset_context_cache[ai]=daily_context(daily_asset,int(asof_ms))
@@ -372,12 +372,14 @@ def entry_family_replay(data_dir, coverage, events):
             if bi>=0 and bi not in btc_context_cache[venue]:
                 btc_context_cache[venue][bi]=daily_context(btc_daily_cache[venue],int(asof_ms))
             btc_ctx=btc_context_cache[venue].get(bi,{})
-            asset_aligned=asset_ctx.get("daily_direction")==direction
-            btc_aligned=btc_ctx.get("daily_direction")==direction
+            asset_aligned=asset_ctx.get("daily_direction")==trade_direction
+            btc_aligned=btc_ctx.get("daily_direction")==trade_direction
             return {"daily_aligned":bool(asset_aligned),"btc_daily_aligned":bool(btc_aligned),
                     "daily_and_btc_aligned":bool(asset_aligned and btc_aligned),
                     "daily_direction_at_entry":asset_ctx.get("daily_direction"),
-                    "btc_daily_direction_at_entry":btc_ctx.get("daily_direction")}
+                    "btc_daily_direction_at_entry":btc_ctx.get("daily_direction"),
+                    "daily_asset_bars":len(daily_asset),"btc_daily_bars":len(btc_daily_cache[venue]),
+                    "daily_asset_index":ai,"btc_daily_index":bi}
         asset_events=[r for r in events if r["asset"]==asset and r["venue"]==venue and r["timeframe"] in ("1h","4h")]
         for event in asset_events:
             cross_ms=int(event["event_time_ms"]); direction=event["direction"]; tf=event["timeframe"]
@@ -408,7 +410,7 @@ def entry_family_replay(data_dir, coverage, events):
                             "method":"immediate_5m","signal_time_ms":cross_ms,"entry_delay_minutes":0.0,
                             "daily_direction_at_cross":event.get("daily_direction"),
                             "btc_daily_direction_at_cross":event.get("btc_daily_direction"),
-                            **context_flags(cross_ms),**activity,**smc,**result})
+                            **context_flags(cross_ms,direction),**activity,**smc,**result})
             first_sqz=None; first_sqz_color=None; first_sqz_impulse=None
             pullback_seen=False; pullback_index=None; first_pullback_sqz=None
             # Find a fresh aligned OB break formed after the higher-timeframe cross,
@@ -522,7 +524,7 @@ def entry_family_replay(data_dir, coverage, events):
                         "entry_delay_minutes":round((signal_ms-cross_ms)/60000,2),
                         "daily_direction_at_cross":event.get("daily_direction"),
                         "btc_daily_direction_at_cross":event.get("btc_daily_direction"),
-                        **context_flags(signal_ms),**activity,**smc,**result})
+                        **context_flags(signal_ms,direction),**activity,**smc,**result})
     return records,debug
 
 def summarize_basic(rows):

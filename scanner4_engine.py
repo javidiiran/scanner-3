@@ -279,31 +279,30 @@ def advance_motor_candidate(
         ))
         trigger_close = int(current.get("trigger_confirmed_at_ms", 0))
 
-        # Alignment may become valid at any point in this window. Preserve a
-        # pass once observed on the latest fully closed higher-timeframe bars.
-        if current.get("alignment_confirmed_at_ms") is None:
-            if all(latest_slope_matches(line, allowed_direction)
-                   for line in alignment_lines.values()):
-                current["alignment_confirmed_at_ms"] = int(now_ms)
+        # Higher-timeframe direction must be aligned inside the trigger
+        # window. Never accept a newly observed alignment after its deadline.
+        if (now_ms <= deadline and current.get("alignment_confirmed_at_ms") is None
+                and all(latest_slope_matches(line, allowed_direction)
+                        for line in alignment_lines.values())):
+            current["alignment_confirmed_at_ms"] = int(now_ms)
 
-        # Preserve an SMC breakout if it occurs before HTF alignment; both
-        # confirmations must have occurred no later than the four-bar deadline.
+        # Replay every closed 15m candle inside the trigger window. The OB may
+        # have formed before the trigger; what must happen in-window is the
+        # price close breaking that valid, direction-aligned box. Checking
+        # prefixes also prevents a later scan from missing a short-lived break.
         if current.get("smc_confirmed_at_ms") is None:
             candles15 = list(fifteen_minute_candles)
-            if candles15:
-                latest_15m_close = int(candles15[-1].get("time", 0)) + 15 * 60 * 1000
-                if trigger_close < latest_15m_close <= deadline and latest_15m_close <= now_ms:
-                    min_ob_index = next(
-                        (i for i, row in enumerate(candles15)
-                         if int(row.get("time", 0)) >= trigger_close),
-                        len(candles15),
-                    )
-                    ob = aligned_15m_order_block_breakout(
-                        candles15, allowed_direction, min_ob_index
-                    )
-                    if ob:
-                        current["smc_order_block"] = ob
-                        current["smc_confirmed_at_ms"] = latest_15m_close
+            for candle_index, candle in enumerate(candles15):
+                closed_at = int(candle.get("time", 0)) + 15 * 60 * 1000
+                if closed_at <= trigger_close or closed_at > deadline or closed_at > now_ms:
+                    continue
+                ob = aligned_15m_order_block_breakout(
+                    candles15[:candle_index + 1], allowed_direction, 0
+                )
+                if ob:
+                    current["smc_order_block"] = ob
+                    current["smc_confirmed_at_ms"] = closed_at
+                    break
 
         if (current.get("alignment_confirmed_at_ms") is not None
                 and current.get("smc_confirmed_at_ms") is not None):

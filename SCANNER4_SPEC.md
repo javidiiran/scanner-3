@@ -35,6 +35,16 @@ The 4h timeframe is **never a trigger**. It is only a direction-alignment filter
 
 The three motors differ only in their initial trigger and its required higher-timeframe alignment. Once triggered, all three use the exact same downstream sequence.
 
+### Four-closed-candle trigger window
+
+A trigger is not limited to the newest candle. On every scan, each motor replays its closed trigger-timeframe candles and admits any fresh slope-turn event whose trigger candle has closed and whose four-interval validity window has not expired:
+
+- Motor 1: 1h trigger; up to four additional 1h intervals (maximum four hours from trigger close).
+- Motor 2: 30m trigger; up to four additional 30m intervals (maximum two hours from trigger close).
+- Motor 3: 15m trigger; up to four additional 15m intervals (maximum one hour from trigger close).
+
+Each symbol/motor/direction has its own persistent waiting candidate. During that window, the required higher-timeframe slope alignment and the 15m SMC Order Block price breakout are evaluated independently. Either condition may occur first; once observed on closed candles, that pass is retained. The candidate advances to the shared 5m entry stage only after both have completed before the four-interval deadline. Otherwise it expires. BUY and SELL states are independent, and the same symbol may be active in more than one motor.
+
 ## Shared sequential confirmation path
 
 1. **15m SMC price breakout:** after the motor trigger candle has closed, the Scanner 3 / LuxAlgo SMC Order Block algorithm must identify a direction-aligned confirmed box created after the trigger. The latest closed 15m price candle must close beyond that box in the signal direction. The breakout is not valid if the close does not clear the box. **There is no separate 15m MACD-slope confirmation at this stage.** For Motor 3, the 15m MACD slope has already served as its initial trigger.

@@ -36,7 +36,7 @@ Therefore, the live full-market Spot + Futures path exists in code. The actual c
 - The shared core now receives closed 4h and daily context from each symbol bundle. The signal gate requires at least one of those two timeframes to have a direction matching the candidate; it does not require both to agree, so a daily-aligned early reversal can still pass while 4h EMA slope is temporarily opposed.
 - Pending 1m candidates revalidate the same 4h/daily directional context before confirmation.
 - The code still has no independent 4h structural trend-start discovery path. The three 4h structural families remain research candidates until lower-timeframe entry tests and a forward shadow period pass.
-- The daily directional context and the 4h directional context are currently derived from closed candles fetched in the per-symbol bundle; the separate daily ADX+ER ranking pass remains cached hourly. The exact engine replay now includes 4h candles so the context gate is tested causally.
+- The daily direction/ADX/ER context is carried from the hourly cached daily-rank pass; the 4h context is fetched in the per-symbol bundle. This avoids repeating the daily OHLC request for every scan cycle. The exact engine replay now includes 4h candles so the context gate is tested causally.
 
 ### Reporting
 - Signals carry market type, daily ADX+ER rank within their market, 1d ADX/ER, hourly phase, and entry details.

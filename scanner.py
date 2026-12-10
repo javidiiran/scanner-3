@@ -1033,15 +1033,17 @@ def build_report(report_number: int, btc_symbol: str, btc_data: dict[str, Any],
         f"RSI 1h: {btc_rsi:.2f}" if btc_rsi is not None else "RSI 1h: N/A",
     ])
     rating_icons = {"BUY": "🟢", "SELL": "🔴", "NEUTRAL": "⚪", "N/A": "⚪"}
-    lines.append("BTC Technical Ratings — " + " | ".join(
-        f"{tf} {rating_icons.get(str((btc_ratings or {}).get(tf) or 'N/A').upper(), '⚪')}"
-        for tf in ("5m", "15m", "30m", "1h", "4h", "1d")))
+    if include_signal_technical_details:
+        lines.append("BTC Technical Ratings — " + " | ".join(
+            f"{tf} {rating_icons.get(str((btc_ratings or {}).get(tf) or 'N/A').upper(), '⚪')}"
+            for tf in ("5m", "15m", "30m", "1h", "4h", "1d")))
     if btc_rsi is not None and btc_rsi > 70:
         lines.append("🔴 𝗡𝗢 𝗕𝗨𝗬 — BTC RSI 1h is above 70 (informational warning)")
     elif btc_rsi is not None and btc_rsi < 30:
         lines.append("🔴 𝗡𝗢 𝗦𝗘𝗟𝗟 — BTC RSI 1h is below 30 (informational warning)")
-    lines.append("BTC Impulse MACD (1d/4h/1h/30m/5m): " + "/".join(
-        str(btc_data.get(f"macd_{tf}_direction", "N/A")) for tf in ("1d", "4h", "1h", "30m", "5m")))
+    if include_signal_technical_details:
+        lines.append("BTC Impulse MACD (1d/4h/1h/30m/5m): " + "/".join(
+            str(btc_data.get(f"macd_{tf}_direction", "N/A")) for tf in ("1d", "4h", "1h", "30m", "5m")))
 
     xaut_data = xaut_data or {}
     xaut_signal = any(str(item.get("symbol", "")).upper() == xaut_symbol.upper() for item in signals)

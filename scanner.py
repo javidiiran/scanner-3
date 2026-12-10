@@ -2362,33 +2362,6 @@ def _ordered_signals(items: list[dict[str, Any]], btc_direction: str | None = No
     return sort_signals(items, "N/A")
 
 
-def _weekly_change_pct(candles: list[Candle], current_price: Any) -> float | None:
-    """Current price versus the close seven daily candles before the latest close."""
-    if len(candles) < 8:
-        return None
-    recent = candles[-8:]
-    if any(recent[i].time - recent[i - 1].time != 24 * 60 * 60 * 1000
-           for i in range(1, len(recent))):
-        return None
-    try:
-        price = float(current_price)
-        reference = float(recent[0].close)
-        if not math.isfinite(price) or not math.isfinite(reference) or price <= 0 or reference <= 0:
-            return None
-        return (price / reference - 1.0) * 100.0
-    except (TypeError, ValueError, OverflowError, ZeroDivisionError):
-        return None
-
-
-def _fetch_weekly_change(symbol: str, ticker: dict) -> tuple[str, float | None]:
-    try:
-        daily = fetch_candles(symbol, "1d", DAILY_INTERVAL_MS)
-        return symbol, _weekly_change_pct(daily, ticker.get("last") or ticker.get("markPrice"))
-    except Exception as exc:
-        LOG.warning("Weekly change unavailable for %s: %s", symbol, exc)
-        return symbol, None
-
-
 def _timeframe_efficiency_ratio(candles: list[Candle], length: int = DAILY_STRENGTH_LENGTH) -> float | None:
     """Kaufman ER on the latest length closed price changes of any timeframe."""
     if len(candles) < length + 1:

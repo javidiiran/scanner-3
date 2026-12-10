@@ -31,7 +31,7 @@ CHART_URL = BASE + "/api/charts/v1/trade/{symbol}/1m"
 MINUTE_MS = 60_000
 HOUR_MS = 60 * MINUTE_MS
 DAY_MS = 24 * HOUR_MS
-FETCH_CHUNK_MINUTES = 4_800
+FETCH_CHUNK_MINUTES = 1_800  # Stay below Kraken's practical 2,000-candle request window.
 SESSION = requests.Session()
 SESSION.headers.update({"User-Agent": "Scanner4-Research-Backtest/1.0", "Accept": "application/json"})
 OUT = Path("backtest-report")

@@ -1174,7 +1174,7 @@ def run_cycle(manual_report=False) -> int:
         for signal_direction in ("BUY", "SELL"):
             for motor_id, spec in trigger_specs.items():
                 candidate_key = f"{symbol}|{motor_id}|{signal_direction}"
-                cooldown_key = f"{symbol}|{motor_id}"
+                cooldown_key = f"{symbol}|{motor_id}|{signal_direction}"
                 candidate_state = candidates.get(candidate_key)
                 trigger_candles = bundle[TF_KEYS[spec["tf"]]]
                 result = engine.advance_motor_candidate(

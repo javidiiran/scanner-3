@@ -52,4 +52,4 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-# Re-run after fixing 1m replay history, strict candle continuity, and ablation isolation.
+# Research output: per-symbol annotated charts and analyses only; raw candles remain in memory.

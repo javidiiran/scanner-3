@@ -247,12 +247,13 @@ def main():
     pending_rows=[]; last_pending={}
     pending_subtypes=Counter()
     for item in sorted(pending_templates,key=lambda x:x["asof_ms"]):
-        label=item["symbol"]; direction=item["template"].get("direction"); stamp=item["asof_ms"]
+        contract=item["symbol"]; asset=CONTRACT_TO_ASSET.get(contract)
+        if not asset: continue
+        label=f"{asset}_RESEARCH"; direction=item["template"].get("direction"); stamp=item["asof_ms"]
         if label not in targets or direction not in ("BUY","SELL"): continue
         key=(label,direction)
         if stamp-last_pending.get(key,-10**30)<60*60*1000: continue
         last_pending[key]=stamp
-        contract=targets[label]; asset=label.removesuffix("_RESEARCH")
         if asset not in c5_cache:
             p5=DATA/"futures"/f"{asset}_{contract}_5m.csv.gz"
             p1=DATA/"futures"/f"{asset}_{contract}_1m.csv.gz"

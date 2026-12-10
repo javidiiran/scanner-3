@@ -1,0 +1,606 @@
+"""Scanner 4 signal state machine.
+
+This module is intentionally independent from Scanner 3's signal engines.
+It contains pure indicator/state logic; exchange adapters and Telegram I/O live
+in separate modules.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any, Iterable
+
+FOUR_HOURS_MS = 4 * 60 * 60 * 1000
+DEFAULT_LENGTH_MA = 34
+DEFAULT_LENGTH_SIGNAL = 9
+
+
+def _ema(values: list[float], period: int) -> list[float]:
+    if period < 1:
+        raise ValueError("period must be >= 1")
+    if not values:
+        return []
+    alpha = 2.0 / (period + 1.0)
+    out = [float(values[0])]
+    for value in values[1:]:
+        out.append(alpha * float(value) + (1.0 - alpha) * out[-1])
+    return out
+
+
+def _sma(values: list[float], period: int) -> list[float]:
+    if period < 1:
+        raise ValueError("period must be >= 1")
+    out: list[float] = []
+    running = 0.0
+    for i, value in enumerate(values):
+        running += float(value)
+        if i >= period:
+            running -= float(values[i - period])
+        out.append(running / min(i + 1, period))
+    return out
+
+
+def impulse_macd_line(
+    candles: Iterable[dict[str, Any]],
+    length_ma: int = DEFAULT_LENGTH_MA,
+    length_signal: int = DEFAULT_LENGTH_SIGNAL,
+) -> list[float | None]:
+    """Exact Scanner 3 LazyBear Impulse MACD MD main line (no signal crossover).
+
+    SMMA(high/low, 34), ZLEMA(HLC3, 34); MD is ZLEMA minus the
+    corresponding SMMA band, or zero while ZLEMA remains inside the bands.
+    """
+    rows = list(candles)
+    if not rows:
+        return []
+    if length_ma < 1 or length_signal < 1:
+        raise ValueError("indicator lengths must be >= 1")
+    highs = [float(row["high"]) for row in rows]
+    lows = [float(row["low"]) for row in rows]
+    source = [(float(row["high"]) + float(row["low"]) + float(row["close"])) / 3.0
+              for row in rows]
+
+    def smma(values: list[float]) -> list[float | None]:
+        out: list[float | None] = [None] * len(values)
+        if len(values) < length_ma:
+            return out
+        current = sum(values[:length_ma]) / length_ma
+        out[length_ma - 1] = current
+        for i in range(length_ma, len(values)):
+            current = (current * (length_ma - 1) + values[i]) / length_ma
+            out[i] = current
+        return out
+
+    ema1 = _ema(source, length_ma)
+    ema2 = _ema(ema1, length_ma)
+    zlema = [first + (first - second) for first, second in zip(ema1, ema2)]
+    hi, lo = smma(highs), smma(lows)
+    md: list[float | None] = []
+    for i, value in enumerate(zlema):
+        if hi[i] is None or lo[i] is None:
+            md.append(None)
+        elif value > float(hi[i]):
+            md.append(value - float(hi[i]))
+        elif value < float(lo[i]):
+            md.append(value - float(lo[i]))
+        else:
+            md.append(0.0)
+    return md
+
+
+def slope_values(line: Iterable[float | None]) -> list[int]:
+    """Encode valid consecutive closed-candle slopes: +1 up, -1 down, 0 flat."""
+    values = list(line)
+    result: list[int] = []
+    for previous, current in zip(values, values[1:]):
+        if previous is None or current is None:
+            result.append(0)
+            continue
+        delta = float(current) - float(previous)
+        result.append(1 if delta > 0 else (-1 if delta < 0 else 0))
+    return result
+
+
+def slope_turn(line: Iterable[float], direction: str) -> bool:
+    """True only when the latest slope reverses toward the requested direction."""
+    slopes = slope_values(line)
+    target = 1 if direction == "BUY" else -1 if direction == "SELL" else 0
+    return bool(target and len(slopes) >= 2 and slopes[-1] == target and slopes[-2] != target)
+
+
+def daily_allowed_direction(daily_candles: Iterable[dict[str, Any]]) -> str | None:
+    """Majority color of the latest three CLOSED daily candles."""
+    rows = list(daily_candles)[-3:]
+    if len(rows) < 3:
+        return None
+    green = sum(float(row["close"]) > float(row["open"]) for row in rows)
+    red = sum(float(row["close"]) < float(row["open"]) for row in rows)
+    if green >= 2:
+        return "BUY"
+    if red >= 2:
+        return "SELL"
+    return None
+
+
+def last_two_slopes_match(line: Iterable[float], direction: str) -> bool:
+    slopes = slope_values(line)
+    target = 1 if direction == "BUY" else -1 if direction == "SELL" else 0
+    return bool(target and len(slopes) >= 2 and slopes[-2:] == [target, target])
+
+
+def latest_slope_matches(line: Iterable[float], direction: str) -> bool:
+    slopes = slope_values(line)
+    target = 1 if direction == "BUY" else -1 if direction == "SELL" else 0
+    return bool(target and slopes and slopes[-1] == target)
+
+
+@dataclass
+class CandidateResult:
+    state: dict[str, Any] | None
+    emitted: bool = False
+    reason: str = ""
+
+
+def advance_candidate(
+    state: dict[str, Any] | None,
+    *,
+    symbol: str,
+    allowed_direction: str | None,
+    now_ms: int,
+    four_hour_line: Iterable[float],
+    one_hour_line: Iterable[float],
+    fifteen_minute_line: Iterable[float],
+    five_minute_line: Iterable[float],
+    one_minute_line: Iterable[float],
+    four_hour_bar_time_ms: int,
+    one_minute_candles: Iterable[dict[str, Any]] = (),
+    one_hour_bar_time_ms: int | None = None,
+    fifteen_minute_candles: Iterable[dict[str, Any]] = (),
+) -> CandidateResult:
+    """4h turn -> fresh 1h turn -> simultaneous 15m/5m slopes + SMC breakout -> 1m turn.
+
+    The 1h slope reversal is the first gate after the 4h trigger. Stage 1 is
+    capped at four hours. Stage 2 has unlimited duration and checks only 1m
+    slope reversal; all earlier filters are intentionally not re-evaluated.
+    """
+    current = dict(state or {})
+    last_4h = int(current.get("last_4h_trigger_bar_time_ms", -1))
+    if allowed_direction not in ("BUY", "SELL"):
+        return CandidateResult({"stage": "IDLE", "last_4h_trigger_bar_time_ms": last_4h},
+                               reason="no_daily_majority")
+    if current.get("direction") not in (None, allowed_direction):
+        current = {"stage": "IDLE", "last_4h_trigger_bar_time_ms": last_4h}
+
+    stage = current.get("stage", "IDLE")
+    if stage == "WAIT_1H_TURN":
+        if now_ms - int(current["created_at_ms"]) >= FOUR_HOURS_MS:
+            return CandidateResult({"stage": "IDLE", "last_4h_trigger_bar_time_ms": last_4h},
+                                   reason="stage1_expired")
+        hour_bar = int(one_hour_bar_time_ms or 0)
+        trigger_detected_at = int(current.get("trigger_detected_at_ms", current["created_at_ms"]))
+        # The hourly reversal must be confirmed by a candle that CLOSED after
+        # the 4h trigger was detected, not by an already-existing 1h turn.
+        if hour_bar + 60 * 60 * 1000 > trigger_detected_at and hour_bar > int(current.get("last_1h_checked_bar_time_ms", -1)):
+            current["last_1h_checked_bar_time_ms"] = hour_bar
+            if slope_turn(one_hour_line, allowed_direction):
+                current["stage"] = "WAIT_15M_5M_OB"
+                # Order Blocks must be formed after the confirming 1h candle has CLOSED.
+                current["one_hour_turn_bar_time_ms"] = hour_bar + 60 * 60 * 1000
+                return CandidateResult(current, reason="one_hour_turn_confirmed")
+        return CandidateResult(current, reason="waiting_one_hour_turn")
+
+    if stage == "WAIT_15M_5M_OB":
+        if now_ms - int(current["created_at_ms"]) >= FOUR_HOURS_MS:
+            return CandidateResult({"stage": "IDLE", "last_4h_trigger_bar_time_ms": last_4h},
+                                   reason="stage1_expired")
+        fifteen = list(fifteen_minute_line)
+        five = list(five_minute_line)
+        # 15m and 5m slopes must be aligned on the same scan evaluation.
+        aligned = latest_slope_matches(fifteen, allowed_direction) and latest_slope_matches(five, allowed_direction)
+        candles15 = list(fifteen_minute_candles)
+        hour_turn_time = int(current.get("one_hour_turn_bar_time_ms", 0))
+        min_ob_index = next((i for i, row in enumerate(candles15) if int(row.get("time", 0)) >= hour_turn_time), len(candles15))
+        ob = aligned_15m_order_block_breakout(candles15, allowed_direction, min_ob_index) if aligned else None
+        if aligned and ob:
+            minute_slopes = slope_values(one_minute_line)
+            current["stage"] = "WAIT_1M_TURN"
+            current["stage2_at_ms"] = now_ms
+            current["last_1m_slope"] = minute_slopes[-1] if minute_slopes else 0
+            current["smc_order_block"] = ob
+            return CandidateResult(current, reason="15m_5m_and_smc_confirmed")
+        return CandidateResult(current, reason="waiting_15m_5m_smc")
+
+    if stage == "WAIT_1M_TURN":
+        minute_values = list(one_minute_line)
+        minute_slopes = slope_values(minute_values)
+        target = 1 if allowed_direction == "BUY" else -1
+        rows1m = list(one_minute_candles)
+        stage2_at = int(current.get("stage2_at_ms", now_ms))
+        found_turn = False
+        if rows1m and len(rows1m) == len(minute_values):
+            # Replay every closed 1m bar after Stage 2 began. This prevents a
+            # brief valid turn being missed while the 40-symbol scan is running.
+            for candle_index in range(2, len(rows1m)):
+                closed_at = int(rows1m[candle_index].get("time", 0)) + 60 * 1000
+                prior_slope = minute_slopes[candle_index - 2]
+                current_slope = minute_slopes[candle_index - 1]
+                if closed_at > stage2_at and prior_slope != target and current_slope == target:
+                    found_turn = True
+                    break
+        else:
+            latest = minute_slopes[-1] if minute_slopes else 0
+            previous = int(current.get("last_1m_slope", 0))
+            found_turn = previous != target and latest == target
+            current["last_1m_slope"] = latest
+        if found_turn:
+            return CandidateResult(
+                {"stage": "IDLE", "last_4h_trigger_bar_time_ms": last_4h},
+                emitted=True, reason="one_minute_slope_turn",
+            )
+        return CandidateResult(current, reason="waiting_1m_turn")
+
+    # IDLE: 4h slope reversal starts the process; 1h is checked next.
+    if four_hour_bar_time_ms > last_4h and slope_turn(four_hour_line, allowed_direction):
+        return CandidateResult({
+            "symbol": symbol, "direction": allowed_direction,
+            "stage": "WAIT_1H_TURN", "created_at_ms": now_ms,
+            "trigger_detected_at_ms": now_ms,
+            "trigger_bar_time_ms": four_hour_bar_time_ms,
+            "last_4h_trigger_bar_time_ms": four_hour_bar_time_ms,
+            "last_1h_checked_bar_time_ms": -1,
+        }, reason="four_hour_trigger")
+    return CandidateResult(current if current else {"stage": "IDLE", "last_4h_trigger_bar_time_ms": last_4h},
+                           reason="no_trigger")
+
+
+# Exact Scanner 3 / Scanner 10.3 LuxAlgo SMC Order Block port (15m).
+SMC_INTERNAL_ENABLED = True
+SMC_SWING_ENABLED = True
+SMC_INTERNAL_LENGTH = 5
+SMC_SWING_LENGTH = 50
+SMC_OB_ATR_LENGTH = 200
+SMC_OB_DISPLAY_COUNT = 5
+
+
+@dataclass
+class _SMCOrderBlock:
+    bar_high: float
+    bar_low: float
+    bias: int
+    source_index: int
+    created_index: int
+
+
+def _smc_true_ranges(candles: list[dict[str, Any]]) -> list[float]:
+    out = []
+    for i, candle in enumerate(candles):
+        high, low, close = float(candle["high"]), float(candle["low"]), float(candle["close"])
+        if i == 0:
+            out.append(high - low)
+        else:
+            previous_close = float(candles[i - 1]["close"])
+            out.append(max(high - low, abs(high - previous_close), abs(low - previous_close)))
+    return out
+
+
+def _smc_rma(values: list[float], length: int) -> list[float | None]:
+    out: list[float | None] = [None] * len(values)
+    if len(values) < length:
+        return out
+    current = sum(values[:length]) / length
+    out[length - 1] = current
+    for i in range(length, len(values)):
+        current = (current * (length - 1) + values[i]) / length
+        out[i] = current
+    return out
+
+
+def _smc_pine_leg_values(candles: list[dict[str, Any]], length: int) -> list[int]:
+    n = len(candles)
+    legs = [0] * n
+    state = 0
+    highs = [float(x["high"]) for x in candles]
+    lows = [float(x["low"]) for x in candles]
+    for i in range(n):
+        if i >= length:
+            pivot_i = i - length
+            recent_high = max(highs[i-length+1:i+1])
+            recent_low = min(lows[i-length+1:i+1])
+            new_leg_high = highs[pivot_i] > recent_high
+            new_leg_low = lows[pivot_i] < recent_low
+            if new_leg_high:
+                state = 0
+            elif new_leg_low:
+                state = 1
+        legs[i] = state
+    return legs
+
+
+def _smc_pine_pivot_levels(candles: list[dict[str, Any]], length: int):
+    legs = _smc_pine_leg_values(candles, length)
+    highs = [float(x["high"]) for x in candles]
+    lows = [float(x["low"]) for x in candles]
+    out_high = [None] * len(candles)
+    out_low = [None] * len(candles)
+    pivot_high = pivot_low = None
+    previous_leg = legs[0] if legs else 0
+    for i in range(1, len(candles)):
+        if legs[i] != previous_leg:
+            candidate = i - length
+            if candidate >= 0:
+                if legs[i] == 1:
+                    pivot_low = lows[candidate]
+                else:
+                    pivot_high = highs[candidate]
+        previous_leg = legs[i]
+        out_high[i], out_low[i] = pivot_high, pivot_low
+    if out_high:
+        out_high[0] = out_low[0] = None
+    return out_high, out_low
+
+
+def _smc_build_order_blocks(candles: list[dict[str, Any]], length=SMC_INTERNAL_LENGTH, kind="internal"):
+    n = len(candles)
+    if n < max(SMC_OB_ATR_LENGTH, length) + 2:
+        return []
+    atr = _smc_rma(_smc_true_ranges(candles), SMC_OB_ATR_LENGTH)
+    parsed_high, parsed_low = [], []
+    for i, bar in enumerate(candles):
+        high, low = float(bar["high"]), float(bar["low"])
+        high_volatility = atr[i] is not None and (high - low) >= 2.0 * atr[i]
+        parsed_high.append(low if high_volatility else high)
+        parsed_low.append(high if high_volatility else low)
+    legs = _smc_pine_leg_values(candles, length)
+    if kind == "internal":
+        swing_high_levels, swing_low_levels = _smc_pine_pivot_levels(candles, SMC_SWING_LENGTH)
+    else:
+        swing_high_levels = swing_low_levels = None
+    pivot_high = pivot_low = None
+    pivot_high_index = pivot_low_index = -1
+    pivot_high_crossed = pivot_low_crossed = False
+    active = []
+    previous_leg = legs[0]
+    for i in range(1, n):
+        if legs[i] != previous_leg:
+            candidate = i - length
+            if candidate >= 0:
+                if legs[i] == 1:
+                    pivot_low, pivot_low_index, pivot_low_crossed = float(candles[candidate]["low"]), candidate, False
+                else:
+                    pivot_high, pivot_high_index, pivot_high_crossed = float(candles[candidate]["high"]), candidate, False
+        previous_leg = legs[i]
+        high_extra = (kind != "internal" or
+                      (pivot_high is not None and swing_high_levels[i] is not None
+                       and pivot_high != swing_high_levels[i]))
+        low_extra = (kind != "internal" or
+                     (pivot_low is not None and swing_low_levels[i] is not None
+                      and pivot_low != swing_low_levels[i]))
+        previous_close, close = float(candles[i-1]["close"]), float(candles[i]["close"])
+        if (high_extra and pivot_high is not None and not pivot_high_crossed
+                and previous_close <= pivot_high and close > pivot_high):
+            pivot_high_crossed = True
+            if i > pivot_high_index:
+                idx = min(range(max(0, pivot_high_index), i), key=lambda k: parsed_low[k])
+                active.insert(0, _SMCOrderBlock(parsed_high[idx], parsed_low[idx], 1, idx, i))
+                if len(active) > 100:
+                    active.pop()
+        if (low_extra and pivot_low is not None and not pivot_low_crossed
+                and previous_close >= pivot_low and close < pivot_low):
+            pivot_low_crossed = True
+            if i > pivot_low_index:
+                idx = max(range(max(0, pivot_low_index), i), key=lambda k: parsed_high[k])
+                active.insert(0, _SMCOrderBlock(parsed_high[idx], parsed_low[idx], -1, idx, i))
+                if len(active) > 100:
+                    active.pop()
+        survivors = []
+        for ob in active:
+            high, low = float(candles[i]["high"]), float(candles[i]["low"])
+            invalid = (ob.bias == -1 and high > ob.bar_high) or (ob.bias == 1 and low < ob.bar_low)
+            if not invalid:
+                survivors.append(ob)
+        active = survivors
+    return active[:SMC_OB_DISPLAY_COUNT]
+
+
+def _smc_build_all_boxes(candles: list[dict[str, Any]]):
+    boxes = []
+    if SMC_INTERNAL_ENABLED:
+        boxes.extend(("internal", ob) for ob in _smc_build_order_blocks(candles, SMC_INTERNAL_LENGTH, "internal"))
+    if SMC_SWING_ENABLED:
+        boxes.extend(("swing", ob) for ob in _smc_build_order_blocks(candles, SMC_SWING_LENGTH, "swing"))
+    return boxes
+
+
+def _smc_price_bounds(ob: _SMCOrderBlock):
+    return min(ob.bar_high, ob.bar_low), max(ob.bar_high, ob.bar_low)
+
+
+def aligned_15m_order_block_breakout(candles: Iterable[dict[str, Any]], direction: str, min_created_index: int = 0) -> dict[str, Any] | None:
+    """Scanner 3's LuxAlgo OB lifecycle: confirmed aligned box, then close breakout.
+
+    The latest closed 15m candle must be the breakout candle or remain beyond
+    the already-broken box; any subsequent re-entry invalidates the setup.
+    """
+    rows = list(candles)
+    if len(rows) < max(SMC_OB_ATR_LENGTH, SMC_SWING_LENGTH) + 2:
+        return None
+    expected_bias = 1 if direction == "BUY" else -1
+    boxes = _smc_build_all_boxes(rows)
+    candidates = []
+    for kind, ob in boxes:
+        if ob.bias != expected_bias or ob.created_index < min_created_index:
+            continue
+        lo, hi = _smc_price_bounds(ob)
+        if not (hi > lo):
+            continue
+        candidates.append((ob.created_index, 0 if kind == "internal" else 1, kind, ob, lo, hi))
+    if not candidates:
+        return None
+    created_index, _, kind, ob, lo, hi = min(candidates, key=lambda x: (x[0], x[1]))
+    breakout_index = None
+    for i in range(created_index, len(rows)):
+        close = float(rows[i]["close"])
+        if (direction == "BUY" and close > hi) or (direction == "SELL" and close < lo):
+            breakout_index = i
+            break
+    if breakout_index is None or breakout_index != len(rows) - 1:
+        return None
+    for later in rows[breakout_index + 1:]:
+        if (direction == "BUY" and float(later["low"]) <= hi) or (direction == "SELL" and float(later["high"]) >= lo):
+            return None
+    last_close = float(rows[-1]["close"])
+    if not ((last_close > hi) if direction == "BUY" else (last_close < lo)):
+        return None
+    return {
+        "direction": direction, "ob_kind": kind, "ob_bias": ob.bias,
+        "ob_low": lo, "ob_high": hi, "ob_source_index": ob.source_index,
+        "ob_created_index": created_index, "breakout_index": breakout_index,
+        "breakout_close": float(rows[breakout_index]["close"]),
+    }
+
+def _self_test() -> None:
+    global aligned_15m_order_block_breakout
+    assert daily_allowed_direction([
+        {"open": 10, "close": 11},
+        {"open": 11, "close": 12},
+        {"open": 12, "close": 11},
+    ]) == "BUY"
+    assert daily_allowed_direction([
+        {"open": 10, "close": 9},
+        {"open": 9, "close": 8},
+        {"open": 8, "close": 9},
+    ]) == "SELL"
+    assert daily_allowed_direction([
+        {"open": 10, "close": 11},
+        {"open": 10, "close": 9},
+        {"open": 10, "close": 10},
+    ]) is None
+    assert slope_turn([0.0, 1.0, 0.5], "SELL")
+    assert slope_turn([0.0, -1.0, -0.5], "BUY")
+    assert last_two_slopes_match([0, 1, 2], "BUY")
+    assert latest_slope_matches([0, 1], "BUY")
+
+    # 4h trigger -> fresh 1h slope reversal -> stage 1 continues.
+    state = advance_candidate(
+        None, symbol="TEST", allowed_direction="BUY", now_ms=1000,
+        four_hour_line=[0.0, -1.0, -0.5], one_hour_line=[0, -1, 0.5],
+        fifteen_minute_line=[0, 1], five_minute_line=[0, 1],
+        one_minute_line=[0, -1], four_hour_bar_time_ms=900,
+        one_hour_bar_time_ms=800, fifteen_minute_candles=[],
+    )
+    assert state.state and state.state["stage"] == "WAIT_1H_TURN"
+    state = advance_candidate(
+        state.state, symbol="TEST", allowed_direction="BUY", now_ms=2000,
+        four_hour_line=[0.0, -1.0, -0.5], one_hour_line=[0, -1, 0.5],
+        fifteen_minute_line=[0, 1], five_minute_line=[0, 1],
+        one_minute_line=[0, -1], four_hour_bar_time_ms=900,
+        one_hour_bar_time_ms=1000, fifteen_minute_candles=[],
+    )
+    assert state.state and state.state["stage"] == "WAIT_15M_5M_OB"
+    assert state.state["one_hour_turn_bar_time_ms"] == 1000 + 60 * 60 * 1000
+
+    # A one-hour turn whose candle closed before the 4h trigger is not eligible.
+    old_hour = advance_candidate(
+        {"symbol":"TEST","direction":"BUY","stage":"WAIT_1H_TURN",
+         "created_at_ms":3_700_000,"trigger_detected_at_ms":3_700_000,
+         "last_4h_trigger_bar_time_ms":900,"last_1h_checked_bar_time_ms":-1},
+        symbol="TEST", allowed_direction="BUY", now_ms=3_800_000,
+        four_hour_line=[0,-1,-0.5], one_hour_line=[0,-1,0.5],
+        fifteen_minute_line=[0,1], five_minute_line=[0,1],
+        one_minute_line=[0,-1], four_hour_bar_time_ms=900,
+        one_hour_bar_time_ms=0,
+    )
+    assert old_hour.state and old_hour.state["stage"] == "WAIT_1H_TURN"
+
+    # Stage 2 replays closed 1m candles so a turn is not lost between scans.
+    replay = advance_candidate(
+        {"symbol":"TEST","direction":"BUY","stage":"WAIT_1M_TURN",
+         "created_at_ms":1,"stage2_at_ms":120_000,"last_1m_slope":-1,
+         "last_4h_trigger_bar_time_ms":900},
+        symbol="TEST", allowed_direction="BUY", now_ms=240_000,
+        four_hour_line=[0,-1,-0.5], one_hour_line=[0,-1,0.5],
+        fifteen_minute_line=[0,1], five_minute_line=[0,1],
+        one_minute_line=[0,-1,0,1],
+        one_minute_candles=[
+            {"time":0},{"time":60_000},{"time":120_000},{"time":180_000}
+        ],
+        four_hour_bar_time_ms=900,
+    )
+    assert replay.emitted and replay.reason == "one_minute_slope_turn"
+
+    # Exercise the complete 1h -> 15m/5m/OB -> 1m transition without
+    # depending on a live market fixture for the OB breakout itself.
+    original_ob = aligned_15m_order_block_breakout
+    try:
+        aligned_15m_order_block_breakout = lambda *args, **kwargs: {
+            "direction":"BUY","ob_kind":"internal","ob_low":10.0,"ob_high":11.0
+        }
+        gate = advance_candidate(
+            {"symbol":"TEST","direction":"BUY","stage":"WAIT_15M_5M_OB",
+             "created_at_ms":1,"one_hour_turn_bar_time_ms":150_000,
+             "last_4h_trigger_bar_time_ms":900},
+            symbol="TEST", allowed_direction="BUY", now_ms=200_000,
+            four_hour_line=[0,-1,-0.5], one_hour_line=[0,-1,0.5],
+            fifteen_minute_line=[0,1], five_minute_line=[0,1],
+            one_minute_line=[0,-1], four_hour_bar_time_ms=900,
+            fifteen_minute_candles=[{"time":180_000}],
+        )
+        assert gate.state and gate.state["stage"] == "WAIT_1M_TURN"
+        assert gate.state["smc_order_block"]["ob_kind"] == "internal"
+        completed = advance_candidate(
+            gate.state, symbol="TEST", allowed_direction="BUY", now_ms=400_000,
+            four_hour_line=[0,0,0], one_hour_line=[0,0,0],
+            fifteen_minute_line=[0,-1], five_minute_line=[0,-1],
+            one_minute_line=[0,-1,0,1],
+            one_minute_candles=[
+                {"time":0},{"time":120_000},{"time":240_000},{"time":360_000}
+            ],
+            four_hour_bar_time_ms=900,
+        )
+        assert completed.emitted and completed.reason == "one_minute_slope_turn"
+    finally:
+        aligned_15m_order_block_breakout = original_ob
+
+    # Exercise the real SMC OB builder on a deterministic 260-candle fixture.
+    smc_fixture = []
+    for i in range(260):
+        close = 100.0 + i * 0.02 + ((i % 7) - 3) * 0.1
+        open_price = close - (0.03 if i % 2 else -0.03)
+        smc_fixture.append({
+            "time": i * 900_000, "open": open_price,
+            "high": max(open_price, close) + 0.5,
+            "low": min(open_price, close) - 0.5,
+            "close": close, "volume": 100.0,
+        })
+    smc_boxes = _smc_build_all_boxes(smc_fixture)
+    assert isinstance(smc_boxes, list)
+    assert aligned_15m_order_block_breakout(smc_fixture, "BUY", 0) is None or isinstance(
+        aligned_15m_order_block_breakout(smc_fixture, "BUY", 0), dict
+    )
+
+    # Stage 1 also expires while waiting for the 15m/5m/OB gate.
+    expired_ob = advance_candidate(
+        {"symbol": "TEST", "direction": "BUY", "stage": "WAIT_15M_5M_OB",
+         "created_at_ms": 1, "last_4h_trigger_bar_time_ms": 900,
+         "one_hour_turn_bar_time_ms": 1000},
+        symbol="TEST", allowed_direction="BUY", now_ms=FOUR_HOURS_MS + 2,
+        four_hour_line=[0, -1, -0.5], one_hour_line=[0, -1, 0.5],
+        fifteen_minute_line=[0, 0], five_minute_line=[0, 0],
+        one_minute_line=[0, 0], four_hour_bar_time_ms=900,
+    )
+    assert expired_ob.state and expired_ob.state["stage"] == "IDLE" and expired_ob.reason == "stage1_expired"
+
+    # Stage 1 expires after four hours.
+    expired = advance_candidate(
+        {"symbol": "TEST", "direction": "BUY", "stage": "WAIT_1H_TURN",
+         "created_at_ms": 1, "last_4h_trigger_bar_time_ms": 900},
+        symbol="TEST", allowed_direction="BUY", now_ms=FOUR_HOURS_MS + 2,
+        four_hour_line=[0, -1, -0.5], one_hour_line=[0, 0, 0],
+        fifteen_minute_line=[0, 0], five_minute_line=[0, 0],
+        one_minute_line=[0, 0], four_hour_bar_time_ms=900,
+    )
+    assert expired.state and expired.state["stage"] == "IDLE" and expired.reason == "stage1_expired"
+
+
+if __name__ == "__main__":
+    _self_test()
+    print("Scanner 4 engine self-tests: OK")

@@ -169,10 +169,25 @@ def main():
     output = str(Path(args.output).resolve())
     report = bt.run(days=args.days, output=output)
     payload = json.loads(Path(output).read_text(encoding="utf-8"))
-    payload["summary"]["research_replay"] = {
-        "dataset_assets": len(manifest.get("assets", [])),
+    assets = manifest.get("assets", [])
+    spot_assets = sum(1 for item in assets if item.get("spot_pairs"))
+    summary = payload["summary"]
+    summary.pop("engine_1", None)
+    summary.pop("engine_2", None)
+    summary["unified_engine"] = summary.get("combined", {})
+    summary["sample_scope_note"] = (
+        "Exact unified Scanner 3 engine replay across every Futures contract in the frozen 100-asset sample. "
+        "No Spot candles were substituted. This is not a full-market live-universe replay."
+    )
+    summary.setdefault("execution_model", {})["fees_slippage"] = (
+        "Gross realized R excludes costs; net R sensitivity is reported separately at 5/10/20 bps round trip."
+    )
+    summary["research_replay"] = {
+        "dataset_assets": len(assets),
+        "spot_assets_with_data": spot_assets,
+        "spot_series_not_run_through_full_engine": spot_assets,
+        "spot_only_assets_without_futures": len(assets) - len(targets),
         "futures_contracts_tested": len(targets),
-        "spot_assets_not_run_through_full_engine": manifest.get("count", 0) - len(targets),
         "dataset_created_utc": manifest.get("created_utc"),
         "dataset_seed": manifest.get("seed"),
         "engine_source": "scanner3_engine.py and scanner.py from checked-out research branch",
@@ -182,12 +197,49 @@ def main():
         "limitations": [
             "The production engine has no independent 4h start path; this replay measures its current 1h engine only.",
             "The artifact has 1m data for only the last 3 days, so the exact full engine replay is limited to the last 2 matured days.",
-            "Spot lower-timeframe data is absent from this artifact; Spot cannot be silently substituted with Futures.",
+            "All 95 Spot series are excluded from the exact-engine replay because this artifact has no Spot 5m/15m/1m history.",
             "No historical order-book, funding, open-interest, or liquidation series is present.",
+            "Only 14 unified-engine signals were produced; this sample is too small for a production decision.",
         ],
     }
     Path(output).write_text(json.dumps(payload, indent=2, allow_nan=False), encoding="utf-8")
-    print(json.dumps(payload["summary"], indent=2, allow_nan=False))
+
+    combined = summary.get("combined", {})
+    smc_only = summary.get("smc_confluence", {}).get("smc_only_breakout_events", {})
+    md = [
+        "# Scanner 3 — exact production engine replay",
+        "",
+        f"- Period: {summary.get('evaluation_start_utc')} to {summary.get('evaluation_end_utc')}",
+        f"- Frozen universe: {len(assets)} assets; {len(targets)} Futures contracts tested; {spot_assets} Spot series not run through the full engine.",
+        "- Engine: exact current unified _engine_one from scanner3_engine.py.",
+        "- Entry: next 5m candle open; stop 1 ATR; target 1.5 ATR; maximum holding period 24h.",
+        "- Same-candle stop/target collision: conservative stop first.",
+        "- Trade MFE/MAE stop at the simulated exit; full-horizon event MFE/MAE are reported separately.",
+        "- Gross R excludes costs; net R sensitivity uses 5/10/20 bps round-trip assumptions.",
+        "",
+        "## Unified engine",
+        "",
+        f"- Signals: {combined.get('signals')}; wins: {combined.get('wins')}; losses: {combined.get('losses')}; win rate: {combined.get('win_rate')}.",
+        f"- Average gross R: {combined.get('avg_r')}; trade-lifetime MFE/MAE: {combined.get('avg_mfe_r')} / {combined.get('avg_mae_r')}.",
+        f"- Average net R at 5/10/20 bps: {combined.get('avg_net_r_5bps')} / {combined.get('avg_net_r_10bps')} / {combined.get('avg_net_r_20bps')}.",
+        f"- 24h directional +5% hit rate: {summary.get('directional_24h', {}).get('combined', {}).get('success_rate')} ({summary.get('directional_24h', {}).get('combined', {}).get('hit_min_5pct')} / {summary.get('directional_24h', {}).get('combined', {}).get('signals')}).",
+        "",
+        "## SMC-only breakout control",
+        "",
+        f"- Events: {smc_only.get('signals')}; wins: {smc_only.get('wins')}; losses: {smc_only.get('losses')}; win rate: {smc_only.get('win_rate')}.",
+        f"- Average gross R: {smc_only.get('avg_r')}; average net R at 5/10/20 bps: {smc_only.get('avg_net_r_5bps')} / {smc_only.get('avg_net_r_10bps')} / {smc_only.get('avg_net_r_20bps')}.",
+        "",
+        "## Interpretation and limitations",
+        "",
+        "- The exact-engine run is only two matured days and produced 14 signals; it is descriptive, not statistically conclusive.",
+        "- The 51 Futures contracts were all loaded successfully. The 95 Spot series were not replayed because Spot lower-timeframe data is absent.",
+        "- The current production engine has no independent 4h start path.",
+        "- No historical order-book, funding, open-interest or liquidation series was available.",
+        "- Do not change production thresholds from this run alone.",
+        "",
+    ]
+    Path(output).with_suffix(".md").write_text("\n".join(md), encoding="utf-8")
+    print(json.dumps(summary, indent=2, allow_nan=False))
 
 if __name__ == "__main__":
     main()

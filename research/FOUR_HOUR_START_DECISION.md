@@ -215,6 +215,10 @@ BTC context adds useful exploratory information:
 Relative weakness versus BTC should be included as a graded context feature in the next replay, not yet as a hard gate. The next test must separate market regimes and include a genuinely forward shadow period; it must not rely on the current late-period concentration.
 
 
+
+A follow-up regime check shows that **BTC daily bearish alone is not enough**: it reduced the strict sweep sample to 20 Futures / 13 Spot trades and did not remove the weak August/September periods. The stronger feature is 12-hour relative weakness versus BTC (asset 4h ROC3 minus BTC 4h ROC3 <0): 26 Futures trades at +0.915R net10 and 17 Spot trades at +1.149R net10. It removed all Spot September losses, although four Futures August trades remained slightly negative. This relative-strength feature is more useful than a hard BTC daily-direction gate, but still needs forward validation.
+
+
 ### Filter ablation inside the 4h SELL sweep/reclaim family
 
 The strongest candidate is not dependent on all five conditions being hard gates. The nested sample comparison was:

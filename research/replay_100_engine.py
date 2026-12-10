@@ -202,6 +202,35 @@ def main():
             "Only 14 unified-engine signals were produced; this sample is too small for a production decision.",
         ],
     }
+    summary.get("directional_24h", {}).pop("engine_1", None)
+    summary.get("directional_24h", {}).pop("engine_2", None)
+    summary["by_direction"] = {
+        side: cost_aware_stats([row for row in payload.get("signals", []) if row.get("direction") == side])
+        for side in ("BUY", "SELL")
+    }
+
+    def dedupe_by_asset_direction(rows, cooldown_hours):
+        kept = []
+        last_seen = {}
+        cooldown_ms = int(cooldown_hours * 60 * 60 * 1000)
+        for row in sorted(rows, key=lambda x: int(x.get("signal_time_ms", 0))):
+            key = (row.get("asset"), row.get("direction"))
+            stamp = int(row.get("signal_time_ms", 0))
+            if stamp - last_seen.get(key, -10**30) >= cooldown_ms:
+                kept.append(row)
+                last_seen[key] = stamp
+        return kept
+
+    summary["dedupe_sensitivity"] = {
+        "unified_engine": {
+            str(hours): cost_aware_stats(dedupe_by_asset_direction(payload.get("signals", []), hours))
+            for hours in (1, 4, 12, 24)
+        },
+        "smc_only": {
+            str(hours): cost_aware_stats(dedupe_by_asset_direction(payload.get("smc_events", []), hours))
+            for hours in (1, 4, 12, 24)
+        },
+    }
     Path(output).write_text(json.dumps(payload, indent=2, allow_nan=False), encoding="utf-8")
 
     combined = summary.get("combined", {})
@@ -222,6 +251,10 @@ def main():
         f"- Signals: {combined.get('signals')}; wins: {combined.get('wins')}; losses: {combined.get('losses')}; win rate: {combined.get('win_rate')}.",
         f"- Average gross R: {combined.get('avg_r')}; trade-lifetime MFE/MAE: {combined.get('avg_mfe_r')} / {combined.get('avg_mae_r')}.",
         f"- Average net R at 5/10/20 bps: {combined.get('avg_net_r_5bps')} / {combined.get('avg_net_r_10bps')} / {combined.get('avg_net_r_20bps')}.",
+        f"- BUY: {summary['by_direction']['BUY'].get('signals')} signals, {summary['by_direction']['BUY'].get('wins')} wins, average net R at 10 bps {summary['by_direction']['BUY'].get('avg_net_r_10bps')}.",
+        f"- SELL: {summary['by_direction']['SELL'].get('signals')} signals, {summary['by_direction']['SELL'].get('wins')} wins, average net R at 10 bps {summary['by_direction']['SELL'].get('avg_net_r_10bps')}.",
+        f"- 4h de-clustered unified-engine signals (24h cooldown): {summary['dedupe_sensitivity']['unified_engine']['24'].get('signals')}; average net R at 10 bps {summary['dedupe_sensitivity']['unified_engine']['24'].get('avg_net_r_10bps')}.",
+        f"- SMC-only de-clustered events (24h cooldown): {summary['dedupe_sensitivity']['smc_only']['24'].get('signals')}; average gross R {summary['dedupe_sensitivity']['smc_only']['24'].get('avg_r')}; average net R at 10 bps {summary['dedupe_sensitivity']['smc_only']['24'].get('avg_net_r_10bps')}.",
         f"- 24h directional +5% hit rate: {summary.get('directional_24h', {}).get('combined', {}).get('success_rate')} ({summary.get('directional_24h', {}).get('combined', {}).get('hit_min_5pct')} / {summary.get('directional_24h', {}).get('combined', {}).get('signals')}).",
         "",
         "## SMC-only breakout control",

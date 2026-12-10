@@ -636,6 +636,26 @@ def _self_test() -> None:
         assert 0 <= ob.source_index < ob.created_index < len(smc_fixture)
         assert ob.bar_high != ob.bar_low
 
+    # Golden SMC-builder fixture: a confirmed 50-bar swing high is broken
+    # by the final closed candle, producing a bullish swing OB.
+    swing_fixture = []
+    for i in range(SMC_OB_ATR_LENGTH + 2):
+        row = {"time": i * 900_000, "open": 100.0, "high": 101.0,
+               "low": 99.0, "close": 100.0, "volume": 100.0}
+        if i == 80:
+            row.update({"high": 101.0, "low": 90.0, "close": 95.0})
+        if 151 <= i <= 200:
+            row.update({"high": 105.0, "low": 100.0, "close": 100.5})
+        if i == 150:
+            row.update({"high": 110.0, "low": 100.0, "close": 105.0})
+        if i == 201:
+            row.update({"high": 113.0, "low": 111.0, "close": 112.0})
+        swing_fixture.append(row)
+    swing_obs = _smc_build_order_blocks(swing_fixture, SMC_SWING_LENGTH, "swing")
+    assert len(swing_obs) == 1
+    assert swing_obs[0].bias == 1 and swing_obs[0].created_index == 201
+    assert swing_obs[0].source_index < swing_obs[0].created_index
+
     # Golden lifecycle fixture: confirmed OB -> latest-candle close breakout;
     # reject an OB formed too late and reject a breakout followed by re-entry.
     original_boxes = _smc_build_all_boxes

@@ -899,6 +899,86 @@ def send_manual_report():
     return run_cycle(manual_report=True)
 
 
+def send_basket_list():
+    state = load_state()
+    return _send_basket_with_delete_controls(state[STATE_KEY])
+
+
+def _replacement_symbol(data: dict[str, Any], basket_id: str, removed_symbol: str) -> str | None:
+    metrics = data.get("basket_metrics", {})
+    removed_memberships = set(data.get("removed_memberships_until_rebuild", []))
+    if basket_id == "futures_adxer":
+        current = list(data.get("futures_basket", []))
+        used = {_asset_key(x) for x in current if x != removed_symbol}
+        spot_assets = {_asset_key(x) for x in data.get("spot_basket", [])}
+        ranked = _unique_market_rank(metrics, "FUTURES")
+        return next((x["symbol"] for x in ranked
+                     if x["asset_key"] not in used | spot_assets
+                     and f"{basket_id}|{x['symbol']}" not in removed_memberships
+                     and x["symbol"] != removed_symbol), None)
+    if basket_id == "spot_adxer":
+        current = list(data.get("spot_basket", []))
+        used = {_asset_key(x) for x in current if x != removed_symbol}
+        futures_assets = {_asset_key(x) for x in data.get("futures_basket", [])}
+        ranked = _unique_market_rank(metrics, "SPOT")
+        return next((x["symbol"] for x in ranked
+                     if x["asset_key"] not in used | futures_assets
+                     and f"{basket_id}|{x['symbol']}" not in removed_memberships
+                     and x["symbol"] != removed_symbol), None)
+    if basket_id == "futures_movers":
+        current = list(data.get("movers_basket", []))
+        item = metrics.get(removed_symbol, {})
+        side = item.get("movers_side")
+        change = item.get("change1d")
+        if side not in ("TOP_GAINER", "TOP_LOSER"):
+            try:
+                side = "TOP_GAINER" if float(change) > 0 else "TOP_LOSER"
+            except (TypeError, ValueError):
+                return None
+        ranked = [dict(v, symbol=k, asset_key=v.get("asset_key") or _asset_key(k))
+                  for k, v in metrics.items()
+                  if v.get("market_type") == "FUTURES" and v.get("change1d") is not None
+                  and ((float(v["change1d"]) > 0) if side == "TOP_GAINER" else (float(v["change1d"]) < 0))]
+        ranked.sort(key=lambda x: ((-float(x["change1d"])) if side == "TOP_GAINER" else float(x["change1d"]),
+                                  x["asset_key"], x["symbol"]))
+        used = set(current) - {removed_symbol}
+        side_count = sum(1 for x in current if x != removed_symbol
+                         and ((float(metrics.get(x, {}).get("change1d", 0)) > 0) if side == "TOP_GAINER"
+                              else (float(metrics.get(x, {}).get("change1d", 0)) < 0)))
+        eligible = [x["symbol"] for x in ranked if x["symbol"] not in used
+                    and x["symbol"] != removed_symbol
+                    and f"{basket_id}|{x['symbol']}" not in removed_memberships]
+        return eligible[0] if eligible else None
+    return None
+
+
+def handle_remove(basket_id: str, symbol: str) -> tuple[bool, str | None]:
+    basket_keys = {"futures_adxer": "futures_basket", "spot_adxer": "spot_basket",
+                   "futures_movers": "movers_basket"}
+    basket_key = basket_keys.get(basket_id)
+    if not basket_key:
+        return False, None
+    state = load_state()
+    data = state[STATE_KEY]
+    basket = data.get(basket_key, [])
+    if symbol not in basket:
+        return False, None
+    replacement = _replacement_symbol(data, basket_id, symbol)
+    index = basket.index(symbol)
+    basket.pop(index)
+    if replacement:
+        basket.insert(index, replacement)
+    data.setdefault("removed_memberships_until_rebuild", []).append(f"{basket_id}|{symbol}")
+    data["removed_memberships_until_rebuild"] = sorted(set(data["removed_memberships_until_rebuild"]))
+    candidates = data.get("candidates", {})
+    prefix = f"{basket_id}|{symbol}|"
+    for key in list(candidates):
+        if key.startswith(prefix):
+            candidates.pop(key, None)
+    save_state(state)
+    return True, replacement
+
+
 def _self_test():
     assert _asset_key("PF_XBTUSD") == "BTC"
     assert _asset_key("SPOT:XBTUSD", "XBT/USD") == "BTC"

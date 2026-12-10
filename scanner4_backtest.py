@@ -444,8 +444,7 @@ def simulate_symbol(symbol, minute_rows, eval_start, eval_end):
 
 
 
-def _nearest_close_price(minute_rows, stamp_ms):
-    times = [row["time"] + MINUTE_MS for row in minute_rows]
+def _nearest_close_price(minute_rows, stamp_ms, times):
     idx = bisect.bisect_left(times, int(stamp_ms))
     if idx >= len(minute_rows):
         idx = len(minute_rows) - 1
@@ -476,13 +475,14 @@ def render_symbol_outputs(symbol, hourly, minute_rows, stage_events, signals,
                              edgecolor=("seagreen" if up else "firebrick"), linewidth=0.35, alpha=0.72)
         ax.add_patch(rect)
 
+    minute_close_times = [row["time"] + MINUTE_MS for row in minute_rows]
     for event in stage_events:
         stamp = int(event["time_ms"])
         if stamp < eval_start or stamp >= eval_end:
             continue
         price = event.get("price")
         if price is None:
-            price = _nearest_close_price(minute_rows, stamp)
+            price = _nearest_close_price(minute_rows, stamp, minute_close_times)
         if price is None:
             continue
         is_buy = event["direction"] == "BUY"
@@ -567,22 +567,25 @@ def render_symbol_outputs(symbol, hourly, minute_rows, stage_events, signals,
         else:
             observation = "تعداد مراحل به هم نزدیک است؛ کیفیت نهایی را با رفتار قیمت پس از ورود بسنج."
         lines.append("- برداشت از مسیر فیلترها: " + observation)
-        reason_counts = diagnostics[(motor, "BUY")]
-        reason_counts_sell = diagnostics[(motor, "SELL")]
+        combined_reasons = defaultdict(int)
+        for direction in ("BUY", "SELL"):
+            for reason, count in diagnostics[(motor, direction)].items():
+                combined_reasons[reason] += count
         notable = []
-        for reason, count in sorted({**reason_counts, **reason_counts_sell}.items(), key=lambda item: item[1], reverse=True):
+        for reason, count in sorted(combined_reasons.items(), key=lambda item: item[1], reverse=True):
             if reason.startswith("smc_") or reason in ("five_minute_timeout", "stage1_expired", "waiting_15m_slope"):
                 notable.append(reason + ": " + str(count))
         if notable:
             lines.append("- دلایل/ارزیابی‌های پرتکرار مرحله‌ای: " + "; ".join(notable[:8]) + ".")
         lines.append("")
     lines += ["## سیگنال‌های نهایی و حرکت بعد از ورود", ""]
+    hourly_atrs = atr_series(hourly)
     if not baseline_signals:
         lines.append("در بازه بررسی‌شده هیچ سیگنال نهایی baseline برای این ارز صادر نشد.")
     else:
         for sig in sorted(baseline_signals, key=lambda x: x["time_ms"]):
-            outcome = signal_outcome(sig, minute_rows, [x["time"] + MINUTE_MS for x in minute_rows],
-                                     hourly, [x["time"] + HOUR_MS for x in hourly], atr_series(hourly))
+            outcome = signal_outcome(sig, minute_rows, minute_close_times,
+                                     hourly, [x["time"] + HOUR_MS for x in hourly], hourly_atrs)
             stamp = datetime.fromtimestamp(sig["time_ms"]/1000, timezone.utc).isoformat()
             detail = f"- موتور {sig['motor']}، {sig['direction']}، زمان ورود {stamp}، قیمت {sig['price']:.8g}"
             if outcome:
@@ -597,7 +600,7 @@ def render_symbol_outputs(symbol, hourly, minute_rows, stage_events, signals,
         "- تعریف روند مرجع، یک معیار پژوهشی مبتنی بر ATR است و حقیقت قطعی بازار نیست.",
         "- این فایل فقط تحلیل همین ارز است؛ داده خام کندل‌ها ذخیره نمی‌شود.",
     ]
-    (ANALYSIS_DIR / (symbol.replace("/", "_") + ".md")).write_text("\\n".join(lines) + "\\n", encoding="utf-8")
+    (ANALYSIS_DIR / (symbol.replace("/", "_") + ".md")).write_text(chr(10).join(lines) + chr(10), encoding="utf-8")
 
 
 def write_index(symbols, eval_start, eval_end):
@@ -615,7 +618,7 @@ def write_index(symbols, eval_start, eval_end):
         "<table><thead><tr><th>ارز/قرارداد</th><th>نمودار</th><th>تحلیل</th></tr></thead><tbody>",
         *rows, "</tbody></table></html>"
     ]
-    (OUT / "index.html").write_text("\\n".join(page), encoding="utf-8")
+    (OUT / "index.html").write_text(chr(10).join(page), encoding="utf-8")
 
 
 

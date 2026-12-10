@@ -1121,6 +1121,7 @@ def _self_test():
     assert _asset_key("PF_XBTUSD") == "BTC"
     assert _asset_key("SPOT:XBTUSD", "XBT/USD") == "BTC"
     assert _asset_key("FF_XBTUSD_261225") == "BTC"
+    assert _asset_key("SPOT:BTC/USD") == "BTC"
     hourly_fixture = [type("CandleFixture", (), {"time": i * TIMEFRAMES["1h"], "close": 100.0 + (10.0 if i == 24 else 0.0)})()
                       for i in range(25)]
     assert _rolling_24h_change(hourly_fixture, now_ms=25 * TIMEFRAMES["1h"]) == 10.0
@@ -1157,6 +1158,7 @@ def _self_test():
     assert len(spot) == 20 and len(set(spot)) == 20
     assert not ({f"F{i}" for i in range(20)} & {sample[x]["asset_key"] for x in spot})
     assert len(movers) == 20
+    assert len({sample[x]["asset_key"] for x in movers}) == len(movers)
     assert set(movers) & set(futures), "Basket 3 is allowed to overlap Basket 1"
     replacement_data = {"basket_metrics": sample, "futures_basket": futures,
                         "spot_basket": spot, "movers_basket": movers,

@@ -84,14 +84,14 @@ Each hypothesis is marked ACCEPT, REJECT, MODIFY, or INCONCLUSIVE with event cou
 A candidate is not promoted because it raises win rate alone. It must improve net expectancy/risk-adjusted quality while retaining early trend capture and not sharply increasing missed moves.
 Only after deterministic replay, untouched out-of-sample testing, and live shadow validation may a production patch be proposed.
 
-## Current blockers
+## Current blockers (updated after first artifact inspection)
 
-- No frozen 50-asset manifest.
-- No validated 50-asset Spot + Futures history package.
-- No 4h event catalogue.
-- No causal comparison of early start vs first pullback vs continuation entries.
-- Baseline replay's MFE/MAE and engine subtotals are unsuitable for strategy selection.
-- No cost-adjusted out-of-sample results.
+- Spot 1m/5m/15m history is not present in the frozen artifact; the 95 Spot instruments currently have 1h/4h/1d only.
+- The full production engine replay is constrained to the last two matured days because Futures 1m history is only three days.
+- The current production engine has no separate 4h trend-start route.
+- The first event catalogue uses volatility barriers; event persistence, trend quality, first-pullback timing and continuation labels still need a separate causal catalogue.
+- Exact-engine replay and entry-family comparisons are not yet complete.
+- Cost-adjusted out-of-sample performance has not yet been established.
 
 ## Explicit non-goals
 
@@ -108,4 +108,16 @@ Only after deterministic replay, untouched out-of-sample testing, and live shado
 - The collector writes a frozen manifest and separate Spot/Futures OHLC files. Futures coverage requests 180d 1h/4h/1d, 30d 15m, 14d 5m, and 3d 1m. Spot REST coverage is recorded separately and capped by Kraken's 720-candle OHLC limit.
 - A draft research PR exists only to validate this isolated research workflow; it is not approved for merge. Production main remains unchanged.
 - Initial collector attempts exposed a variable-scope bug before data collection. The failure was confirmed from Actions logs and corrected. Do not count those failed attempts as data or results.
-- The corrected collector runs are in progress. A run is not accepted until its job succeeds, its artifact is downloaded, and its manifest plus coverage matrix are inspected.
+- Corrected collector run 48494683193 completed successfully. Its artifact was downloaded and inspected: 100 assets, 95 Spot assets, 51 Futures contracts, 591 coverage rows, no empty files and no data-integrity flags in the initial audit.
+- Detailed coverage and first-pass findings are in research/FIRST_PASS_RESULTS.md.
+- Added research/replay_100_engine.py and an isolated replay workflow. The workflow downloads the frozen artifact and invokes the exact current _engine_one production engine using historical candles; it also corrects trade-lifetime MFE/MAE and reports 5/10/20 bps cost sensitivity.
+
+
+## Updated execution state — 2026-12-10
+
+- The frozen artifact was produced from collector commit 9742f3e53e67a7e3e3e73a3662adc832bc6dc4b7. The current research branch retains the same collector source blob, so the data-to-collector lineage is verified.
+- First-pass event labels use symmetric ±3 ATR (1h, 48-bar horizon) and ±4 ATR (4h, 42-bar horizon) barriers. The catalogue contains 9,699 1h and 3,679 4h clustered directional candidates; these are research labels, not confirmed tradable trends.
+- The first three staggered offset folds are kept separate because their forward windows overlap across folds. Do not pool the folds as independent observations.
+- Initial feature probes show weak and fold-sensitive out-of-sample classification. The newly tested OBV/CMF/MFI, sweep/reclaim, divergence and volatility-expansion features have not yet demonstrated robust incremental value. No signal filter is accepted.
+- The exact production-engine replay is currently being run on the 51 Futures contracts over the last two matured days. Its result must be inspected before entry rules are changed.
+- Production main and Scanner 7.97 remain unchanged. The research PR remains Draft and must not be merged automatically.

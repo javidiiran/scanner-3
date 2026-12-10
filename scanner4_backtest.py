@@ -71,7 +71,7 @@ def market_universe():
         except (TypeError, ValueError):
             volume = 0.0
         # Keep one contract per underlying coin; prefer the most liquid contract.
-        base = symbol.split("_")[-1].replace("USD", "").replace("USDT", "")
+        base = symbol.split("_")[-1].replace("USD", "").replace("USDT", "").replace("XBT", "BTC")
         if not base:
             continue
         candidates.append((volume, symbol, base))
@@ -239,7 +239,7 @@ def signal_outcome(signal, minute_rows, minute_close_times, hourly, hourly_close
     atr = atrs[hi] if 0 <= hi < len(atrs) else None
     if not atr or atr <= 0 or not entry:
         return None
-    start = bisect.bisect_left(minute_close_times, stamp)
+    start = bisect.bisect_right(minute_close_times, stamp)
     future = minute_rows[start:start + 24 * 60]
     if not future:
         return None
@@ -379,7 +379,9 @@ def simulate_symbol(symbol, minute_rows, eval_start, eval_end):
             return round(sum(vals) / len(vals), 4) if vals else None
         row = {
             "symbol": symbol, "motor": motor, "variant": name, "signals": len(subset),
-            "resolved_12h": len(resolved), "target_before_stop_pct": round(100*wins/len(resolved), 2) if resolved else None,
+            "resolved_12h": len(resolved), "wins_12h": wins, "outcome_count": len(outcomes),
+            "matched_trend_events": len(matched_events),
+            "target_before_stop_pct": round(100*wins/len(resolved), 2) if resolved else None,
             "mean_mfe_12h_atr": mean("mfe12_atr"), "mean_mae_12h_atr": mean("mae12_atr"),
             "mean_return_4h_pct": mean("ret4h"), "mean_return_12h_pct": mean("ret12h"),
             "mean_return_24h_pct": mean("ret24h"),

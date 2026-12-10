@@ -32,7 +32,8 @@ TARGETS = {
 }
 TF_MS = {"1m": 60_000, "5m": 300_000, "15m": 900_000,
          "1h": 3_600_000, "4h": 14_400_000, "1d": 86_400_000}
-FETCH_BARS = 4500
+# Kraken Futures chart responses cap at about 2,000 candles; keep a margin.
+FETCH_BARS = 1900
 MAX_HISTORY = 500
 HORIZON_BARS = 288  # 24 hours of 5m bars
 STOP_R = 1.0

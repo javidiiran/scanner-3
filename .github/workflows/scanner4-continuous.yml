@@ -59,9 +59,18 @@ jobs:
             const repo = context.repo.repo;
             for (const workflow_id of ["scan.yml", "scanner3-continuous.yml"]) {
               for (const status of ["queued", "in_progress"]) {
-                const response = await github.rest.actions.listWorkflowRuns({
-                  owner, repo, workflow_id, status, per_page: 100
-                });
+                let response;
+                try {
+                  response = await github.rest.actions.listWorkflowRuns({
+                    owner, repo, workflow_id, status, per_page: 100
+                  });
+                } catch (error) {
+                  if (error.status === 404) {
+                    core.info("Legacy Scanner 3 workflow is not present: " + workflow_id);
+                    continue;
+                  }
+                  throw error;
+                }
                 for (const run of response.data.workflow_runs) {
                   if (run.id === context.runId) continue;
                   try {

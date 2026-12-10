@@ -155,6 +155,21 @@ With next-4h-open entry, 1.5 ATR stop, 1.5R target:
 - Spot: 69 trades across 47 assets, 69.6% wins, +0.698R net10 and +0.657R net20.
 - The time-split diagnostic and asset-cluster bootstrap intervals were positive on both venues. Futures asset-bootstrap 95% net10 interval was approximately +0.343R to +0.824R; Spot was +0.438R to +0.953R. Every one of five asset folds was positive for this selected combination.
 
+
+### Filter ablation inside the 4h SELL sweep/reclaim family
+
+The strongest candidate is not dependent on all five conditions being hard gates. The nested sample comparison was:
+
+| Context / filter | Futures n / net10 / net20 | Spot n / net10 / net20 |
+|---|---:|---:|
+| Daily direction aligned | 205 / +0.403R / +0.358R | 268 / +0.313R / +0.235R |
+| Daily aligned + ATR rank <=25% | 112 / +0.535R / +0.490R | 139 / +0.351R / +0.284R |
+| Above + ADX not rising | 88 / +0.471R / +0.426R | 93 / +0.563R / +0.498R |
+| Above + volume ratio <4 | 71 / +0.587R / +0.542R | 69 / +0.698R / +0.657R |
+
+The simplest cross-venue core is therefore **4h SELL sweep/reclaim + daily bearish context + low prior ATR percentile**. ADX not rising and avoiding extreme volume spikes are promising graded confluences, but their effect differs by venue; do not make them universal hard vetoes before the next frozen test.
+
+
 This is the strongest candidate found so far and the first structural result that replicated directionally across Spot and Futures. It suggests that early bearish starts may be better identified by **a failed 4h upside liquidity sweep in a compressed, daily-bearish regime** than by a simple breakout or a high-ADX / MACD-cross rule. It also suggests that ADX rising and very large volume spikes should not be mandatory early-start gates.
 
 However, these thresholds were selected after inspecting this same 100-asset sample. The time split, asset folds and bootstrap are therefore diagnostics, not an untouched final test. Do not promote the candidate yet. The BUY-side mirror is not accepted; a separate BUY model must be discovered rather than forcing symmetry.

@@ -350,7 +350,7 @@ def entry_family_replay(data_dir, coverage, events):
         smc_tracker=bt.SMCReplay()
         smc_snapshots=[smc_tracker.add(x) for x in c15]
         atr5=s.atr_values(c5,14)
-        for event in [r for r in events if r["asset"]==asset and r["venue"]=="futures" and r["timeframe"] in ("1h","4h")]:
+        for event in [r for r in events if r["asset"]==asset and r["venue"]==venue and r["timeframe"] in ("1h","4h")]:
             cross_ms=int(event["event_time_ms"]); direction=event["direction"]; tf=event["timeframe"]
             if cross_ms < c5[0].time+TF_MS["5m"] or cross_ms > now_ms-24*60*60*1000:
                 continue

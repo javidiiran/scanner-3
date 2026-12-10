@@ -630,9 +630,36 @@ def _self_test() -> None:
         })
     smc_boxes = _smc_build_all_boxes(smc_fixture)
     assert isinstance(smc_boxes, list)
-    assert aligned_15m_order_block_breakout(smc_fixture, "BUY", 0) is None or isinstance(
-        aligned_15m_order_block_breakout(smc_fixture, "BUY", 0), dict
-    )
+    for kind, ob in smc_boxes:
+        assert kind in ("internal", "swing")
+        assert ob.bias in (-1, 1)
+        assert 0 <= ob.source_index < ob.created_index < len(smc_fixture)
+        assert ob.bar_high != ob.bar_low
+
+    # Golden lifecycle fixture: confirmed OB -> latest-candle close breakout;
+    # reject an OB formed too late and reject a breakout followed by re-entry.
+    original_boxes = _smc_build_all_boxes
+    try:
+        fixed_ob = _SMCOrderBlock(11.0, 10.0, 1, 198, 200)
+        _smc_build_all_boxes = lambda rows: [("internal", fixed_ob)]
+        breakout_rows = [{"time": i * 900_000, "open": 10.5, "high": 10.8,
+                          "low": 10.2, "close": 10.5, "volume": 1.0}
+                         for i in range(SMC_OB_ATR_LENGTH + 2)]
+        breakout_rows[-1].update({"high": 11.7, "close": 11.5})
+        breakout = aligned_15m_order_block_breakout(breakout_rows, "BUY", 200)
+        assert breakout == {
+            "direction": "BUY", "ob_kind": "internal", "ob_bias": 1,
+            "ob_low": 10.0, "ob_high": 11.0, "ob_source_index": 198,
+            "ob_created_index": 200, "breakout_index": len(breakout_rows)-1,
+            "breakout_close": 11.5,
+        }
+        assert aligned_15m_order_block_breakout(breakout_rows, "BUY", 201) is None
+        reentry_rows = breakout_rows + [{"time": len(breakout_rows)*900_000,
+                                         "open": 10.5, "high": 10.9, "low": 10.7,
+                                         "close": 10.8, "volume": 1.0}]
+        assert aligned_15m_order_block_breakout(reentry_rows, "BUY", 200) is None
+    finally:
+        _smc_build_all_boxes = original_boxes
 
     # Stage 1 also expires while waiting for the 15m/5m/OB gate.
     expired_ob = advance_candidate(

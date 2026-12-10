@@ -6,6 +6,8 @@ on:
       - scanner4-build
     paths:
       - "scanner4_engine.py"
+      - "scanner4_runner.py"
+      - "scanner4_continuous.py"
       - "SCANNER4_SPEC.md"
       - ".github/workflows/scanner4-validation.yml"
   workflow_dispatch:
@@ -25,7 +27,11 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Compile Scanner 4 engine
-        run: python -m py_compile scanner4_engine.py
+      - name: Compile Scanner 4 modules
+        run: python -m py_compile scanner.py scanner4_engine.py scanner4_runner.py scanner4_continuous.py
       - name: Run Scanner 4 engine self-tests
         run: python -u scanner4_engine.py
+      - name: Run Scanner 4 basket and runner self-tests
+        run: python -u scanner4_runner.py --self-test
+      - name: Run Scanner 4 continuous control self-tests
+        run: python -u scanner4_continuous.py --self-test

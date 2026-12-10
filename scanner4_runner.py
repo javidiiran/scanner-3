@@ -757,12 +757,23 @@ def run_cycle(manual_report=False) -> int:
                 metrics.update(changes)
                 metrics["daily_direction"] = engine.daily_allowed_direction(_closed_dicts(daily))
                 if symbol in ALWAYS_WATCH_SYMBOLS:
-                    data.setdefault("always_watch_status", {})[symbol] = {
+                    status_item = {
                         "price": float(minute[-1].close) if minute and not market.candle_is_stale(minute[-1], TIMEFRAMES["1m"]) else None,
                         "direction": metrics["daily_direction"],
                         **{k: round(float(v), 3) if v is not None else None for k, v in changes.items()},
                         "updated_at_ms": int(time.time() * 1000),
                     }
+                    try:
+                        _, report_bundle, report_status = _get_symbol_bundle(symbol)
+                        if report_bundle:
+                            _signal_reporting(status_item, report_bundle)
+                        else:
+                            raise RuntimeError(report_status)
+                    except Exception as exc:
+                        LOG.warning("Manual always-watch report indicators unavailable for %s: %s", symbol, exc)
+                        status_item["report_technical_ratings"] = {tf: "N/A" for tf in ("5m","15m","30m","1h","4h","1d")}
+                        status_item["report_impulse_macd"] = {tf: "N/A" for tf in ("5m","15m","30m","1h","4h","1d")}
+                    data.setdefault("always_watch_status", {})[symbol] = status_item
         send_report([], state, manual=True)
         save_state(state)
         return 0

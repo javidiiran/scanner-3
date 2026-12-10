@@ -82,6 +82,31 @@ A 4h-led candidate is eligible for shadow testing only after:
 
 If those conditions fail, keep researching; do not lower standards to force a positive result.
 
+
+## Latest expanded replay — 100-asset sample
+
+The expanded 4h/entry replay completed successfully on 2026-12-10 (run 48510980499, artifact 16386995613). It reports 10,645 total Impulse-MACD transition events, 10,308 matured. Venue split: Spot 1h 1,618 events / 1,494 matured; Spot 4h 1,837 / 1,734; Futures 1h 5,648 / 5,589; Futures 4h 1,542 / 1,491.
+
+**Critical remaining overlap limit:** Futures 5m history in this artifact covers only about 30 days. Of 1,542 Futures 4h events, only 284 fall inside the available 5m history, and only 281 have a full 24h outcome. The other 1,258 precede the 5m data window. Spot 5m history covers only about 2.5 days: of 1,837 Spot 4h events, only 20 fall inside it and only 8 have a full 24h outcome. Therefore this replay is not a full-history 4h entry test.
+
+Within the currently evaluable Futures 4h window:
+- The broad pre-cross first-5m-SQZMOM family with a 2 ATR stop has 173 trades, 52.0% wins, +0.172R mean net at 5 bps, +0.044R at 10 bps, and -0.213R at 20 bps. This is a weak, cost-sensitive lead, not robust proof.
+- Adding 15m Impulse alignment to that pre-cross family (2 ATR) has 128 trades and +0.087R mean net at 10 bps, but this needs a proper untouched test.
+- The SMC fresh-break + 5m SQZMOM family with 5m Impulse alignment (2 ATR) has 45 trades and +0.128R mean net at 10 bps. Its five-fold diagnostic has only 12 total test observations and mixed results, so it is inconclusive.
+- The ordinary post-cross 5m SQZMOM family is negative at all tested stop sizes at 10 bps. The 1h entry families are also negative in the expanded run.
+
+The latest replay supersedes the earlier small 20-trade daily-aligned 4h snapshot for candidate selection. Do not combine statistics across artifacts or claim the earlier +0.435R result as current evidence. The 4h timeframe remains the primary *research hypothesis* because the 1h cross families are consistently weak and 4h structure is the intended higher-timeframe context; the actual 4h strategy remains unproven.
+
+## Next mandatory data acquisition
+
+Before the next 4h entry comparison, extend lower-timeframe coverage so 4h start events and execution bars overlap across the same historical window:
+- Futures: target at least 180 days of 15m and 5m, preserving exact gaps and actual timestamps. 1m is not needed for trend-start discovery; use it only for a later execution refinement window.
+- Spot: use Kraken's official historical OHLCVT archive for 5m and 15m candles through 2026-09-30, then append/merge verified REST candles after that cutoff. Kraken states its archive includes 1/5/15/60/240/720/1440-minute intervals, has no header row, and omits intervals without trades. Its REST OHLC endpoint is limited to the latest 720 candles. Source: https://support.kraken.com/articles/360047124832-downloadable-historical-ohlcvt-open-high-low-close-volume-trades-data
+- Only extract the 95 frozen Spot sample markets from the archive; do not retain the entire market universe unnecessarily. Validate pair mapping, duplicate timestamps, ordering, OHLC geometry, and archive/REST boundary overlap.
+- Do not zero-fill missing no-trade intervals for executable backtests. Keep separate calendar-time and observed-trade-time representations so indicator semantics and fill availability are explicit.
+- Regenerate JSON, CSV and Markdown from one payload and assert that key totals and evaluation dates match in all three outputs.
+
+
 ## Current status
 
 No production change is approved. Keep main unchanged and keep Scanner 7.97 isolated. Continue on this research branch only.

@@ -616,13 +616,11 @@ def run_scanner3(manual_report=False):
         item["signal_engine_type"]="ورود در میانه روند پس از استراحت" if item.get("setup_type")=="mid_trend_continuation" else "شروع روند جدید"
         item["report_hourly_phase"]=phases.get(symbol,{})
         emitted.append(item)
+    # Persist every newly confirmed signal through the shared, deduplicating
+    # history writer. Do not truncate today's history: the manual report must
+    # retain every confirmed signal until the Tehran-day rollover.
+    s._append_confirmed_signals_to_daily_history(st, emitted, today)
     history=st.setdefault("daily_signal_history",[])
-    for item in emitted:
-        history.append({"symbol":item["symbol"],"direction":item["direction"],"engine":item["engine"],
-            "signal_type":item["signal_type"],"signal_time_ms":item["confirmed_at"],
-            "signal_price":item["signal_price"],"score":item["score"]})
-    history=history[-500:]
-    st["daily_signal_history"]=history
     counts={"symbols_scanned":len(symbols),"futures_symbols_scanned":len(futures_symbols),
         "spot_symbols_scanned":len(spot_symbols),"daily_rank_coverage":len(daily_rank_metrics),
         "data_errors":sum(1 for value in bundles.values() if value.get("reason")!="ok"),

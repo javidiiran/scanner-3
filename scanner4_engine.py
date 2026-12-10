@@ -667,6 +667,7 @@ def _self_test() -> None:
     )
     assert trigger.state and trigger.state["stage"] == "WAIT_TRIGGER_WINDOW"
     assert trigger.state["trigger_confirmed_at_ms"] == 3_660_000
+    assert trigger.state["trigger_deadline_ms"] == 18_060_000
 
     trigger2 = advance_motor_candidate(
         None, motor_id="motor2", symbol="TEST", basket_id="spot_adxer",
@@ -679,6 +680,7 @@ def _self_test() -> None:
         one_minute_candles=[], fifteen_minute_candles=[],
     )
     assert trigger2.state and trigger2.state["motor_id"] == "motor2"
+    assert trigger2.state["trigger_deadline_ms"] == 9_060_000
 
     trigger3 = advance_motor_candidate(
         None, motor_id="motor3", symbol="TEST", basket_id="futures_movers",
@@ -691,6 +693,7 @@ def _self_test() -> None:
         one_minute_candles=[], fifteen_minute_candles=[],
     )
     assert trigger3.state and trigger3.state["motor_id"] == "motor3"
+    assert trigger3.state["trigger_deadline_ms"] == 4_560_000
 
     # Alignment gates are different by motor; 4h is never a trigger.
     blocked = advance_motor_candidate(

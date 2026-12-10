@@ -297,10 +297,11 @@ def _rolling_24h_change(candles, now_ms: int | None = None) -> float | None:
     closed = [c for c in candles if int(c.time) + interval <= now_ms]
     if len(closed) < 25:
         return None
-    latest = closed[-1]
-    target_time = int(latest.time) - 24 * interval
-    baseline = next((c for c in closed[:-1] if int(c.time) == target_time), None)
-    if baseline is None or float(baseline.close) <= 0:
+    window = closed[-25:]
+    if any(int(b.time) - int(a.time) != interval for a, b in zip(window, window[1:])):
+        return None
+    baseline, latest = window[0], window[-1]
+    if float(baseline.close) <= 0:
         return None
     return round((float(latest.close) / float(baseline.close) - 1.0) * 100.0, 2)
 
@@ -899,8 +900,6 @@ def _create_scanner4_1h_chart(symbol: str, output_dir: str, filename: str) -> st
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    from matplotlib.patches import Rectangle
-
     candles_all = _fetch_cached_candles(symbol, "1h", TIMEFRAMES["1h"])
     if len(candles_all) < 50 + engine.DEFAULT_LENGTH_MA:
         raise RuntimeError(f"Insufficient closed 1h candles for Scanner 4 chart: {len(candles_all)}")
@@ -938,19 +937,6 @@ def _create_scanner4_1h_chart(symbol: str, output_dir: str, filename: str) -> st
     macd_ax.legend(loc="upper left", frameon=False)
     market._format_chart_time_axis(macd_ax, candles)
 
-    offset = len(candles_all) - 50
-    for kind, ob in engine._smc_build_all_boxes(_closed_dicts(candles_all)):
-        if ob.source_index < offset:
-            continue
-        lo, hi = engine._smc_price_bounds(ob)
-        if not (math.isfinite(lo) and math.isfinite(hi)) or hi <= lo:
-            continue
-        left = ob.source_index - offset
-        color = "#3179F5" if ob.bias == 1 else "#F77C80"
-        price_ax.add_patch(Rectangle(
-            (left - 0.42, lo), 49.2 - (left - 0.42), hi - lo,
-            facecolor=color, edgecolor=color, alpha=0.18, linewidth=1.0, zorder=1,
-        ))
     path = str(Path(output_dir) / filename)
     fig.savefig(path, dpi=120, bbox_inches="tight")
     plt.close(fig)
@@ -1187,8 +1173,8 @@ def run_cycle(manual_report=False) -> int:
         }
         for signal_direction in ("BUY", "SELL"):
             for motor_id, spec in trigger_specs.items():
-                candidate_key = f"{symbol}|{basket_id}|{motor_id}|{signal_direction}"
-                cooldown_key = f"{symbol}|{motor_id}|{signal_direction}"
+                candidate_key = f"{symbol}|{motor_id}|{signal_direction}"
+                cooldown_key = f"{symbol}|{motor_id}"
                 candidate_state = candidates.get(candidate_key)
                 trigger_candles = bundle[TF_KEYS[spec["tf"]]]
                 result = engine.advance_motor_candidate(
@@ -1392,10 +1378,6 @@ def handle_remove(basket_id: str, symbol: str) -> tuple[bool, str | None]:
         symbol in data.get(key, [])
         for key in ("futures_basket", "spot_basket", "movers_basket", "volume_growth_basket")
     )
-    membership_prefix = f"{symbol}|{basket_id}|"
-    for key in list(candidates):
-        if key.startswith(membership_prefix):
-            candidates.pop(key, None)
     if not remaining_membership:
         prefix = symbol + "|"
         for key in list(candidates):
@@ -1419,6 +1401,9 @@ def _self_test():
     assert _rolling_24h_change(hourly_fixture, now_ms=25 * TIMEFRAMES["1h"]) == 10.0
     assert _rolling_24h_change(hourly_fixture, now_ms=24 * TIMEFRAMES["1h"]) is None
     assert _rolling_24h_change(hourly_fixture[1:], now_ms=25 * TIMEFRAMES["1h"]) is None
+    gap_fixture = hourly_fixture[:25]
+    gap_fixture[10].time += 60_000
+    assert _rolling_24h_change(gap_fixture, now_ms=25 * TIMEFRAMES["1h"]) is None
     assert _rolling_24h_volume_growth(hourly_fixture, now_ms=48 * TIMEFRAMES["1h"]) == 100.0
     assert market._daily_strength_score(40.0, 0.6) == 50.0
     assert market._daily_strength_score(-5.0, 1.5) == 50.0

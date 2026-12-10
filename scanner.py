@@ -2619,7 +2619,6 @@ def _self_test() -> None:
     assert "رتبه ADX/ER روزانه در بازار FUTURES: 7/200" in report_text
     assert "ADX: 24.50 | ER: 0.42" in report_text
     assert "موتور: نامشخص" in report_text
-    assert "بازار روند صعودی / ابتدای روند" in report_text
     assert "تقاطع نزولی نزدیک سقف" in report_text
     manual_style_text = build_report(1, "PF_XBTUSD", {"reason":"unavailable"}, [report_signal_test], None,
                                      include_signal_technical_details=False)

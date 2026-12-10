@@ -2,12 +2,14 @@ name: Scanner 3 Validation
 
 on:
   push:
-    branches: [main]
+    branches: [main, scanner3-full-market-universe]
     paths:
       - "scanner.py"
       - "scanner3_engine.py"
       - "continuous_runner.py"
       - ".github/workflows/scanner3-validation.yml"
+      - ".github/workflows/scan.yml"
+      - ".github/workflows/scanner3-continuous.yml"
   workflow_dispatch:
 
 permissions:

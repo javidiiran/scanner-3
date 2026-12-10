@@ -1,6 +1,6 @@
-"""Scanner 3 — shared signal engine with Futures baskets and Spot+Futures discovery.
+"""Scanner 3 — unified full-market signal engine for all tradable Spot and Futures symbols.
 
-Engine 1 scans independent daily-mover and ADX+ER baskets in both directions.
+The unified engine scans every active Spot and Futures instrument in both directions.
 Engine 2 hunts daily-aligned multi-day trend starts after a fresh 1h wave/rest.
 Both engines use a weighted, closed-candle entry score: 15m trend context (45)
 and 5m timing/trigger (55), with a 70/100 minimum. Technical Rating is a
@@ -994,26 +994,17 @@ def analyze_hourly_market_phase(candles: list[Candle]) -> dict[str, Any]:
 def build_report(report_number: int, btc_symbol: str, btc_data: dict[str, Any],
                  signals: list[dict[str, Any]], btc_rsi: float | None,
                  btc_ratings: dict[str, str] | None = None,
-                 weekly_basket: list[str] | None = None,
-                 strength_basket: list[str] | None = None,
-                 weekly_changes: dict[str, float | None] | None = None,
-                 daily_strength_metrics: dict[str, dict[str, float]] | None = None,
-                 daily_mover_basket: list[str] | None = None,
-                 daily_mover_changes: dict[str, float | None] | None = None,
-                  xaut_symbol: str = XAUT_SYMBOL,
-                  xaut_data: dict[str, Any] | None = None,
-                  include_signal_technical_details: bool = True,
-                 basket_hourly_phases: dict[str, dict[str, Any]] | None = None,
-                 discovery_basket: list[str] | None = None,
-                 discovery_metrics: dict[str, dict[str, Any]] | None = None,
-                 discovery_changes: dict[str, float | None] | None = None) -> str:
+                 xaut_symbol: str = XAUT_SYMBOL,
+                 xaut_data: dict[str, Any] | None = None,
+                 include_signal_technical_details: bool = True,
+                 market_phases: dict[str, dict[str, Any]] | None = None) -> str:
     """Build the Scanner 3 report using the inherited 7.97 Telegram presentation."""
     digits = str(report_number).translate(str.maketrans("0123456789", "𝟬𝟭𝟮𝟯𝟰𝟱𝟲𝟳𝟴𝟵"))
-    lines = [f"🔷 𝗥𝗘𝗣𝗢𝗥𝗧 #{digits} | Scanner 3 | Kraken Spot + Futures",
-             "Two routes, one shared signal core: general baskets + large-move Spot/Futures discovery"]
-    basket_hourly_phases = basket_hourly_phases or {}
+    lines = [f"🔷 𝗥𝗘𝗣𝗢𝗥𝗧 #{digits} | Scanner 3 | Full Spot + Futures Market",
+             "All tradable Spot and Futures symbols | early trend starts and post-pullback continuation"]
+    market_phases = market_phases or {}
     def market_info(symbol: str, phase_override: dict[str, Any] | None = None) -> str:
-        phase = phase_override if isinstance(phase_override, dict) else basket_hourly_phases.get(str(symbol).upper(), {})
+        phase = phase_override if isinstance(phase_override, dict) else market_phases.get(str(symbol).upper(), {})
         if not isinstance(phase, dict):
             phase = {}
         return (
@@ -1054,11 +1045,16 @@ def build_report(report_number: int, btc_symbol: str, btc_data: dict[str, Any],
         entry = item.get("entry_checks") or {}
         e15 = entry.get("15m") or {}
         e5 = entry.get("5m") or {}
-        lines.append(f"{icon} {item['symbol']} | {item['direction']} | موتور: {item.get('signal_engine_type', 'نامشخص')} "
-                     f"| سبد: {item.get('signal_basket_type', 'نامشخص')} | امتیاز ورود: {fmt_num(item.get('entry_score', item.get('score')))}/100"
+        market_label = "SPOT" if str(item.get("market_type") or item["symbol"]).upper().startswith("SPOT") else "FUTURES"
+        rank = item.get("daily_rank")
+        rank_total = item.get("daily_rank_total")
+        rank_text = f"{rank} از {rank_total}" if rank is not None and rank_total else "N/A"
+        lines.append(f"{icon} {item['symbol']} | {market_label} | {item['direction']} | موتور: {item.get('signal_engine_type', 'نامشخص')} "
+                     f"| امتیاز ورود: {fmt_num(item.get('entry_score', item.get('score')))}/100"
                      f"{market_info(item['symbol'], item.get('report_hourly_phase'))} | "
-                     f"Daily ADX+ER: {fmt_num(item.get('daily_score'))} | "
-                     f"24h: {fmt_pct(item.get('change24h'))} | 1h: {fmt_pct(item.get('change1h'))}")
+                     f"رتبه ADX+ER روزانه در {market_label}: {rank_text} | "
+                     f"ADX 1d: {fmt_num(item.get('adx_1d'))} | ER 1d: {fmt_num(item.get('er_1d'))} | "
+                     f"امتیاز روزانه: {fmt_num(item.get('daily_score'))} | 24h: {fmt_pct(item.get('change24h'))}")
         if entry:
             lines.append("   Entry 15m (max 45): %s/45 | EMA %s | Impulse MACD %s | ADX/DI %s | TR %s (+%s)" % (
                 fmt_num(e15.get("score")), e15.get("ema20_points", 0), e15.get("macd_points", 0),
@@ -1086,111 +1082,7 @@ def build_report(report_number: int, btc_symbol: str, btc_data: dict[str, Any],
             if phase:
                 lines.append("   وضعیت حرکتی همین ارز (1H): جهت %s | مرحله: %s" % (phase.get("regime", "نامشخص"), phase.get("phase", "نامشخص")))
                 lines.append("   Trend %s/100 | Range %s/100 | MACD: %s" % (phase.get("trend_score", "N/A"), phase.get("range_score", "N/A"), phase.get("macd_event", "نامشخص")))
-    weekly_basket = [str(x).upper() for x in (weekly_basket or [])]
-    strength_basket = [str(x).upper() for x in (strength_basket or [])]
-    weekly_changes = weekly_changes or {}
-    daily_strength_metrics = daily_strength_metrics or {}
-    daily_mover_basket = [str(x).upper() for x in (daily_mover_basket or [])]
-    daily_mover_changes = daily_mover_changes or {}
-    positive = sorted(
-        ((symbol, weekly_changes.get(symbol)) for symbol in weekly_basket
-         if weekly_changes.get(symbol) is not None and float(weekly_changes[symbol]) > 0),
-        key=lambda item: float(item[1]), reverse=True,
-     )[:21]
-    negative = sorted(
-        ((symbol, weekly_changes.get(symbol)) for symbol in weekly_basket
-         if weekly_changes.get(symbol) is not None and float(weekly_changes[symbol]) < 0),
-        key=lambda item: float(item[1]),
-    )[:10]
-    bold_symbol_table = str.maketrans(
-        "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789",
-        "𝗔𝗕𝗖𝗗𝗘𝗙𝗚𝗛𝗜𝗝𝗞𝗟𝗠𝗡𝗢𝗣𝗤𝗥𝗦𝗧𝗨𝗩𝗪𝗫𝗬𝗭𝟬𝟭𝟮𝟯𝟰𝟱𝟲𝟳𝟴𝟵",
-    )
-    def basket_row(symbol: str, weekly_value: float | None) -> str:
-        values = daily_strength_metrics.get(symbol, {})
-        if not isinstance(values, dict):
-            values = {}
-        circle = "🟢" if weekly_value is not None and float(weekly_value) > 0 else (
-            "🔴" if weekly_value is not None and float(weekly_value) < 0 else "⚪"
-        )
-        prominent_symbol = symbol.translate(bold_symbol_table)
-        return (
-            f"{circle} {prominent_symbol} | "
-            f"24h {fmt_pct(weekly_value)} | "
-            f"24h {fmt_pct(values.get('change24h'))} | "
-            f"1h {fmt_pct(values.get('change1h'))} | "
-            f"ADX 1d {fmt_num(values.get('adx_1d'))} | "
-            f"ER 1d {fmt_num(values.get('er_1d'))} | "
-            f"Score {fmt_num(values.get('daily_score'))}"
-            f"{market_info(symbol)}"
-        )
-    fmt_weekly_list = lambda rows: "\n".join(
-        basket_row(symbol, value) for symbol, value in rows
-    ) or "N/A"
-    def daily_mover_row(symbol: str) -> str:
-        value = daily_mover_changes.get(symbol)
-        metrics = daily_strength_metrics.get(symbol, {})
-        if not isinstance(metrics, dict):
-            metrics = {}
-        circle = "🟢" if value is not None and float(value) > 0 else (
-            "🔴" if value is not None and float(value) < 0 else "⚪"
-        )
-        return (
-            f"{circle} {symbol.translate(bold_symbol_table)} | 24h {fmt_pct(value)} | "
-            f"1h {fmt_pct(metrics.get('change1h'))} | "
-            f"ADX 1d {fmt_num(metrics.get('adx_1d'))} | "
-            f"ER 1d {fmt_num(metrics.get('er_1d'))} | "
-            f"Score {fmt_num(metrics.get('daily_score'))}"
-            f"{market_info(symbol)}"
-        )
-    strength_lines = []
-    for symbol in strength_basket[:20]:
-        weekly_value = weekly_changes.get(symbol)
-        strength_lines.append(basket_row(symbol, weekly_value))
-    basket_lines = [
-        "", "━━ DAILY BASKETS ━━",
-        "DAILY +21 — LARGEST GAINERS",
-        fmt_weekly_list(positive),
-        "",
-        "DAILY -21 — LARGEST LOSERS",
-        fmt_weekly_list(negative),
-        "",
-        "DAILY ADX+ER — TOP 20 (SAME GENERAL SIGNAL CORE)",
-        "\n".join(strength_lines) if strength_lines else "N/A",
-        "",
-        "BTC status charts first; XAUT monitored permanently; each signal has its own 1h Impulse MACD chart.",
-    ]
-    if daily_mover_basket:
-        basket_lines.extend([
-            "", "24H +10 — TOP DAILY GAINERS",
-            "\n".join(daily_mover_row(symbol) for symbol in daily_mover_basket[:10]) or "N/A",
-            "", "24H -10 — TOP DAILY LOSERS",
-            "\n".join(daily_mover_row(symbol) for symbol in daily_mover_basket[10:20]) or "N/A",
-        ])
-    if discovery_basket:
-        discovery_rows=[]
-        for symbol in discovery_basket[:30]:
-            values=discovery_metrics.get(symbol,{})
-            if not isinstance(values,dict): values={}
-            direction=values.get("daily_impulse_direction","N/A")
-            score=values.get("daily_impulse_score")
-            discovery=values.get("daily_impulse",{})
-            if not isinstance(discovery,dict): discovery={}
-            market="Spot" if symbol.startswith("SPOT:") else "Futures"
-            discovery_rows.append(
-                f"{'🟢' if direction=='BUY' else '🔴' if direction=='SELL' else '⚪'} {symbol} [{market}]"
-                f" | 24h {fmt_pct(discovery_changes.get(symbol))}"
-                f" | کشف {fmt_num(score)}/100 ({direction})"
-                f" | حجم 4h {fmt_num(discovery.get('volume_ratio_4h'))}x"
-                f" | ADX/ER 4h {fmt_num(discovery.get('adx_4h'))}/{fmt_num(discovery.get('er_4h'))}"
-                f"{market_info(symbol)}"
-            )
-        basket_lines.extend(["", "LARGE-MOVE DISCOVERY — SPOT + FUTURES (TOP 30)",
-                             "\n".join(discovery_rows) or "N/A"])
-    # Keep the report title first, then show all basket lists in the requested
-    # order, followed by the complete existing BTC/XAUT status and signal report.
-    return "\n".join([*lines[:2], *basket_lines, *lines[2:]])
-
+    return "\n".join(lines)
 
 def fmt_num(value: Any) -> str:
     try:
@@ -1371,12 +1263,7 @@ def load_state() -> dict:
             "pending_final_impulse5":{}, "pending_final_impulse1m":{}, "last_initial_sqzmom5_candle":{},
             "daily_signal_history_date_tehran":None, "daily_signal_history":[],
             "last_cycle_filter_rejections":{}, "last_cycle_filter_rejections_at_ms":None,
-            "report_date_tehran":None, "report_counter_tehran":0, "basket_hour_utc":None, "daily_mover_basket_hour_utc":None,
-            "daily_basket":[], "daily_basket_complete":False,
-            "daily_trend_basket":[], "daily_trend_basket_complete":False,
-            "daily_mover_basket":[], "daily_mover_basket_complete":False,
-            "daily_mover_changes":{},
-            "daily_strength_metrics":{}, "permanently_excluded_symbols":[],
+            "report_date_tehran":None, "report_counter_tehran":0,
             "initial_status_report_sent":False, "initial_status_report_visible_sent":False,
             "daily_signal_count_tehran_date":None, "daily_signal_count":0}}
     try:
@@ -1391,12 +1278,6 @@ def load_state() -> dict:
         "daily_signal_history_date_tehran":None,"daily_signal_history":[],
         "last_cycle_filter_rejections":{},"last_cycle_filter_rejections_at_ms":None,
         "report_date_tehran":None,"report_counter_tehran":0,
-        "basket_hour_utc":None,"daily_basket":[],"daily_basket_complete":False,
-        "daily_trend_basket":[],"daily_trend_basket_complete":False,
-        "daily_mover_basket":[],"daily_mover_basket_complete":False,
-        "daily_mover_basket_hour_utc":None,
-        "daily_mover_changes":{},
-        "daily_strength_metrics":{},"permanently_excluded_symbols":[],
         "initial_status_report_sent":False,"initial_status_report_visible_sent":False,
         "daily_signal_count_tehran_date":None,"daily_signal_count":0}
     for key,value in defaults.items():
@@ -1408,73 +1289,23 @@ def load_state() -> dict:
         data["daily_signal_history"] = []
     if not isinstance(data.get("last_cycle_filter_rejections"), dict):
         data["last_cycle_filter_rejections"] = {}
-    if not isinstance(data.get("daily_basket"),list):
-        data["daily_basket"]=[]
-    if not isinstance(data.get("daily_basket_complete"),bool):
-        data["daily_basket_complete"]=False
-    if not isinstance(data.get("daily_trend_basket"),list):
-        data["daily_trend_basket"]=[]
-    if not isinstance(data.get("daily_trend_basket_complete"),bool):
-        data["daily_trend_basket_complete"]=False
-    if not isinstance(data.get("daily_mover_basket"),list):
-        data["daily_mover_basket"]=[]
-    if not isinstance(data.get("daily_mover_basket_complete"),bool):
-        data["daily_mover_basket_complete"]=False
-    if not isinstance(data.get("daily_mover_changes"),dict):
-        data["daily_mover_changes"]={}
-    if not isinstance(data.get("daily_strength_metrics"),dict):
-        data["daily_strength_metrics"]={}
-    if not isinstance(data.get("permanently_excluded_symbols"),list):
-        data["permanently_excluded_symbols"]=[]
-    data["permanently_excluded_symbols"] = sorted({str(x).upper() for x in data["permanently_excluded_symbols"] if isinstance(x,str) and x.strip()})
     state["schema_version"] = 3
     return state
 
 def save_state(state: dict) -> None:
-    # Share a process lock with the Telegram callback handler so a removal cannot
-    # be lost when the scanner child saves its in-memory state.
+    """Atomically persist scanner state without legacy basket/exclusion merging."""
     STATE_PATH.parent.mkdir(parents=True, exist_ok=True)
-    lock_path = STATE_PATH.with_suffix(".lock")
-    with lock_path.open("a+", encoding="utf-8") as lock_handle:
-        fcntl.flock(lock_handle.fileno(), fcntl.LOCK_EX)
+    lock_path=STATE_PATH.with_suffix(".lock")
+    with lock_path.open("a+",encoding="utf-8") as lock_handle:
+        fcntl.flock(lock_handle.fileno(),fcntl.LOCK_EX)
         try:
-            try:
-                latest = json.loads(STATE_PATH.read_text(encoding="utf-8"))
-                latest_data = latest.get(STATE_KEY, {}) if isinstance(latest, dict) else {}
-            except (FileNotFoundError, json.JSONDecodeError, OSError):
-                latest_data = {}
-            current_data = state.setdefault(STATE_KEY, {})
-            old_basket = {str(x).upper() for x in current_data.get("daily_basket", [])}
-            old_trend_basket = {str(x).upper() for x in current_data.get("daily_trend_basket", [])}
-            old_mover_basket = {str(x).upper() for x in current_data.get("daily_mover_basket", [])}
-            excluded = {str(x).upper() for x in current_data.get("permanently_excluded_symbols", [])}
-            excluded.update(str(x).upper() for x in latest_data.get("permanently_excluded_symbols", []))
-            current_data["permanently_excluded_symbols"] = sorted(excluded)
-            current_data["daily_basket"] = [x for x in current_data.get("daily_basket", []) if str(x).upper() not in excluded]
-            current_data["daily_trend_basket"] = [x for x in current_data.get("daily_trend_basket", []) if str(x).upper() not in excluded]
-            current_data["daily_mover_basket"] = [x for x in current_data.get("daily_mover_basket", []) if str(x).upper() not in excluded]
-            mover_changes = current_data.get("daily_mover_changes")
-            if isinstance(mover_changes, dict):
-                for symbol in excluded:
-                    mover_changes.pop(symbol, None)
-            if old_basket.intersection(excluded):
-                current_data["daily_basket_complete"] = False
-            if old_trend_basket.intersection(excluded):
-                current_data["daily_trend_basket_complete"] = False
-            if old_mover_basket.intersection(excluded):
-                current_data["daily_mover_basket_complete"] = False
-            for key in ("pending_sqzmom15", "pending_rsi_fatigue", "pending_final_impulse5", "pending_final_impulse1m", "last_initial_sqzmom5_candle", "signal_cooldowns_until"):
-                if isinstance(current_data.get(key), dict):
-                    for symbol in excluded:
-                        current_data[key].pop(symbol, None)
-            tmp = STATE_PATH.with_suffix(STATE_PATH.suffix + ".tmp")
-            tmp.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
-            tmp.replace(STATE_PATH)
+            temporary=STATE_PATH.with_suffix(STATE_PATH.suffix+".tmp")
+            temporary.write_text(json.dumps(state,ensure_ascii=False,indent=2),encoding="utf-8")
+            temporary.replace(STATE_PATH)
         finally:
-            fcntl.flock(lock_handle.fileno(), fcntl.LOCK_UN)
+            fcntl.flock(lock_handle.fileno(),fcntl.LOCK_UN)
 
-
-def send_telegram(message: str, basket_symbols: list[str] | None = None) -> bool:
+def send_telegram(message: str) -> bool:
     """Return True only when Telegram confirms delivery of every message chunk."""
     token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
     chat_id = os.getenv("TELEGRAM_CHAT_ID", "").strip()
@@ -1499,24 +1330,14 @@ def send_telegram(message: str, basket_symbols: list[str] | None = None) -> bool
     # Telegram inline keyboards can only appear below their own message.
     # Send a compact controls message immediately BEFORE the report text so
     # every action is visible above the report rather than below it.
-    keyboard = []
-    delete_buttons = []
-    for raw_symbol in dict.fromkeys(str(x).upper() for x in (basket_symbols or [])):
-        callback_data = f"scanner3_remove:{raw_symbol}"
-        if raw_symbol and len(callback_data.encode("utf-8")) <= 64:
-            delete_buttons.append({"text": f"✖ حذف {raw_symbol}", "callback_data": callback_data})
-    for index in range(0, len(delete_buttons), 2):
-        keyboard.append(delete_buttons[index:index + 2])
-    keyboard.append([
-        {"text": "▶ START SCAN", "callback_data": "scanner3_start"},
-        {"text": "■ STOP SCAN", "callback_data": "scanner3_stop"},
-    ])
-    keyboard.append([
-        {"text": "📋 MANUAL REPORT", "callback_data": "scanner3_manual_report"},
-    ])
-    keyboard.append([
-        {"text": "🧰 FILTER REPORT", "callback_data": "scanner3_filter_report"},
-    ])
+    keyboard = [
+        [
+            {"text": "▶ START SCAN", "callback_data": "scanner3_start"},
+            {"text": "■ STOP SCAN", "callback_data": "scanner3_stop"},
+        ],
+        [{"text": "📋 MANUAL REPORT", "callback_data": "scanner3_manual_report"}],
+        [{"text": "🧰 FILTER REPORT", "callback_data": "scanner3_filter_report"}],
+    ]
     reply_markup = {"inline_keyboard": keyboard}
     try:
         controls_payload = {
@@ -1539,7 +1360,7 @@ def send_telegram(message: str, basket_symbols: list[str] | None = None) -> bool
             }
             # Telegram renders text_url entities in link blue without changing
             # the report's plain-text formatting. Apply only to Scanner 3
-            # final-signal symbol names, not basket rows or other scanners.
+            # final-signal symbol names, not other scanner sections.
             if "Scanner 3" in chunk and "━━ FINAL SIGNALS ━━" in chunk:
                 entities = []
                 for match in re.finditer(r"(?m)^[🟢🔴] ([A-Z0-9_]+) \| (?:BUY|SELL) \|", chunk):
@@ -1940,8 +1761,7 @@ def create_symbol_1h_chart(symbol: str, output_dir: str, filename: str) -> str:
     return path
 
 
-def send_telegram_report_with_images(message: str, image_items: list[tuple[str, str]],
-                                    basket_symbols: list[str] | None = None) -> bool:
+def send_telegram_report_with_images(message: str, image_items: list[tuple[str, str]]) -> bool:
     """Send chart photos first and the complete searchable text report last."""
     valid_images: list[tuple[str, str]] = []
     for path, caption in image_items:
@@ -1985,8 +1805,8 @@ def send_telegram_report_with_images(message: str, image_items: list[tuple[str, 
             LOG.warning("Photo delivery failed for %s; text report will still be sent last.", path)
 
     # Send the complete report AFTER the photos so it is the latest visible
-    # Telegram message, including BTC status, all three baskets and inline controls.
-    text_delivered = send_telegram(message, basket_symbols=basket_symbols)
+    # Telegram message, including BTC status and inline scan controls.
+    text_delivered = send_telegram(message)
     if not text_delivered:
         LOG.error("Chart photos may have been delivered, but the final text report was not confirmed.")
         return False
@@ -2461,33 +2281,6 @@ def _ordered_signals(items: list[dict[str, Any]], btc_direction: str | None = No
     return sort_signals(items, "N/A")
 
 
-def _weekly_change_pct(candles: list[Candle], current_price: Any) -> float | None:
-    """Current price versus the close seven daily candles before the latest close."""
-    if len(candles) < 8:
-        return None
-    recent = candles[-8:]
-    if any(recent[i].time - recent[i - 1].time != 24 * 60 * 60 * 1000
-           for i in range(1, len(recent))):
-        return None
-    try:
-        price = float(current_price)
-        reference = float(recent[0].close)
-        if not math.isfinite(price) or not math.isfinite(reference) or price <= 0 or reference <= 0:
-            return None
-        return (price / reference - 1.0) * 100.0
-    except (TypeError, ValueError, OverflowError, ZeroDivisionError):
-        return None
-
-
-def _fetch_weekly_change(symbol: str, ticker: dict) -> tuple[str, float | None]:
-    try:
-        daily = fetch_candles(symbol, "1d", DAILY_INTERVAL_MS)
-        return symbol, _weekly_change_pct(daily, ticker.get("last") or ticker.get("markPrice"))
-    except Exception as exc:
-        LOG.warning("Weekly change unavailable for %s: %s", symbol, exc)
-        return symbol, None
-
-
 def _timeframe_efficiency_ratio(candles: list[Candle], length: int = DAILY_STRENGTH_LENGTH) -> float | None:
     """Kaufman ER on the latest length closed price changes of any timeframe."""
     if len(candles) < length + 1:
@@ -2515,364 +2308,6 @@ def _daily_strength_score(adx_1d: float, er_1d: float) -> float:
     adx_score = max(0.0, min(100.0, float(adx_1d)))
     er_score = max(0.0, min(1.0, float(er_1d))) * 100.0
     return (adx_score + er_score) / 2.0
-
-
-def _fetch_weekly_and_daily_strength(symbol: str, ticker: dict) -> tuple[str, float | None, dict[str, float] | None]:
-    """Fetch one daily history per contract for both weekly and daily-strength rankings."""
-    try:
-        daily = fetch_candles(symbol, "1d", DAILY_INTERVAL_MS)
-        weekly = _weekly_change_pct(daily, ticker.get("last") or ticker.get("markPrice"))
-        adx_series = adx_values(daily, DAILY_STRENGTH_LENGTH)
-        adx_1d = adx_series[-1] if adx_series else None
-        er_1d = _daily_efficiency_ratio(daily, DAILY_STRENGTH_LENGTH)
-        recent_adx = daily[-(2 * DAILY_STRENGTH_LENGTH):]
-        history_ok = (
-            len(recent_adx) == 2 * DAILY_STRENGTH_LENGTH
-            and all(recent_adx[i].time - recent_adx[i - 1].time == DAILY_INTERVAL_MS
-                    for i in range(1, len(recent_adx)))
-            and not candle_is_stale(daily[-1], DAILY_INTERVAL_MS)
-        )
-        metrics = None
-        if history_ok and adx_1d is not None and er_1d is not None:
-            metrics = {
-                "adx_1d": float(adx_1d),
-                "er_1d": float(er_1d),
-                "daily_score": _daily_strength_score(float(adx_1d), float(er_1d)),
-            }
-        return symbol, weekly, metrics
-    except Exception as exc:
-        LOG.warning("Daily ranking data unavailable for %s: %s", symbol, exc)
-        return symbol, None, None
-
-
-def build_weekly_mover_basket(instruments: list[dict], tickers: dict[str, dict],
-                              btc_symbol: str, excluded_symbols: set[str] | None = None,
-                              xaut_symbol: str = XAUT_SYMBOL) -> list[str]:
-    """Choose up to ten strongest positive and ten strongest negative 7-day movers.
-
-    One representative tradable contract is used per underlying currency pair;
-    BTC and XAUT are reserved as permanent independent scan symbols.
-    """
-    excluded_symbols = {str(x).upper() for x in (excluded_symbols or set())}
-    excluded_pairs: set[str] = set()
-    for instrument in instruments:
-        excluded_symbol = str(instrument.get("symbol", "")).upper()
-        if excluded_symbol not in excluded_symbols:
-            continue
-        excluded_ticker = tickers.get(excluded_symbol, {})
-        excluded_pair = str(excluded_ticker.get("pair") or instrument.get("pair") or "").upper()
-        excluded_base = excluded_pair.split(":", 1)[0].split("/", 1)[0]
-        if excluded_base:
-            excluded_pairs.add(excluded_base)
-    preferred: dict[str, tuple[tuple, str]] = {}
-    prefix_rank = {"PF": 0, "PI": 1, "FF": 2, "FI": 3}
-    for instrument in instruments:
-        symbol = str(instrument.get("symbol", "")).upper()
-        ticker = tickers.get(symbol)
-        if not symbol or not ticker or symbol in {btc_symbol, xaut_symbol}:
-            continue
-        pair = str(ticker.get("pair") or instrument.get("pair") or "").upper()
-        base = pair.split(":", 1)[0].split("/", 1)[0]
-        if not pair or base in ("XBT", "BTC", "XAUT") or base in excluded_pairs:
-            continue
-        tag_rank = 0 if str(ticker.get("tag", "")).lower() == "perpetual" else 1
-        prefix = symbol.split("_", 1)[0]
-        try:
-            maturity = int(instrument.get("maturityTime") or ticker.get("maturityTime") or 0)
-        except (TypeError, ValueError, OverflowError):
-            maturity = 0
-        rank = (tag_rank, prefix_rank.get(prefix, 9), maturity if maturity > 0 else 0, symbol)
-        current = preferred.get(pair)
-        if current is None or rank < current[0]:
-            preferred[pair] = (rank, symbol)
-
-    candidates = sorted(value[1] for value in preferred.values()
-                        if value[1] not in excluded_symbols)
-    if not candidates:
-        raise RuntimeError("No eligible non-BTC Kraken Futures contracts for weekly basket")
-
-    changes: dict[str, float] = {}
-    with ThreadPoolExecutor(max_workers=WORKERS) as pool:
-        futures = {
-            pool.submit(_fetch_weekly_change, symbol, tickers[symbol]): symbol
-            for symbol in candidates
-        }
-        for future in as_completed(futures):
-            symbol, change = future.result()
-            if change is not None:
-                changes[symbol] = change
-
-    positive = sorted(((s, v) for s, v in changes.items() if v > 0),
-                      key=lambda item: item[1], reverse=True)[:10]
-    negative = sorted(((s, v) for s, v in changes.items() if v < 0),
-                      key=lambda item: item[1])[:10]
-    # Before twenty eligible movers are available, return the partial basket rather
-    # than stopping the cycle. The caller scans these members and retries selection
-    # on the next cycle until ten gainers and ten losers are available.
-    selected = [symbol for symbol, _ in positive] + [symbol for symbol, _ in negative]
-    LOG.info("Weekly mover basket: gainers=%s losers=%s",
-             ",".join(f"{s}({v:+.2f}%)" for s, v in positive) or "none",
-             ",".join(f"{s}({v:+.2f}%)" for s, v in negative) or "none")
-    return selected
-
-
-def build_daily_mover_basket(
-    instruments: list[dict], tickers: dict[str, dict], btc_symbol: str,
-    excluded_symbols: set[str] | None = None, xaut_symbol: str = XAUT_SYMBOL,
-) -> tuple[list[str], dict[str, float]]:
-    """Select the five largest positive and five largest negative 24h movers."""
-    excluded_symbols = {str(x).upper() for x in (excluded_symbols or set())}
-    excluded_pairs: set[str] = set()
-    for instrument in instruments:
-        symbol = str(instrument.get("symbol", "")).upper()
-        if symbol not in excluded_symbols:
-            continue
-        ticker = tickers.get(symbol, {})
-        pair = str(ticker.get("pair") or instrument.get("pair") or "").upper()
-        base = pair.split(":", 1)[0].split("/", 1)[0]
-        if base:
-            excluded_pairs.add(base)
-    preferred: dict[str, tuple[tuple, str]] = {}
-    prefix_rank = {"PF": 0, "PI": 1, "FF": 2, "FI": 3}
-    for instrument in instruments:
-        symbol = str(instrument.get("symbol", "")).upper()
-        ticker = tickers.get(symbol)
-        if not symbol or not ticker or symbol in {btc_symbol, xaut_symbol}:
-            continue
-        pair = str(ticker.get("pair") or instrument.get("pair") or "").upper()
-        base = pair.split(":", 1)[0].split("/", 1)[0]
-        if not pair or base in ("XBT", "BTC", "XAUT") or base in excluded_pairs:
-            continue
-        tag_rank = 0 if str(ticker.get("tag", "")).lower() == "perpetual" else 1
-        prefix = symbol.split("_", 1)[0]
-        try:
-            maturity = int(instrument.get("maturityTime") or ticker.get("maturityTime") or 0)
-        except (TypeError, ValueError, OverflowError):
-            maturity = 0
-        rank = (tag_rank, prefix_rank.get(prefix, 9), maturity if maturity > 0 else 0, symbol)
-        current = preferred.get(pair)
-        if current is None or rank < current[0]:
-            preferred[pair] = (rank, symbol)
-    changes = {
-        symbol: change
-        for symbol in (value[1] for value in preferred.values())
-        if symbol not in excluded_symbols
-        and (change := ticker_change_24h(tickers.get(symbol))) is not None
-    }
-    positive = sorted(((s, v) for s, v in changes.items() if v > 0),
-                      key=lambda item: (-item[1], item[0]))[:5]
-    negative = sorted(((s, v) for s, v in changes.items() if v < 0),
-                      key=lambda item: (item[1], item[0]))[:5]
-    selected = [symbol for symbol, _ in positive] + [symbol for symbol, _ in negative]
-    LOG.info("Independent 24h mover basket: gainers=%s losers=%s",
-             ",".join(f"{s}({v:+.2f}%)" for s, v in positive) or "none",
-             ",".join(f"{s}({v:+.2f}%)" for s, v in negative) or "none")
-    return selected, changes
-
-
-def _get_or_build_hourly_mover_basket(
-    scanner_state: dict[str, Any], utc_hour_slot: str, build_basket,
-) -> tuple[list[str], dict[str, float], bool]:
-    """Lock the independent 24h top-mover basket per UTC hour; retry incomplete lists."""
-    excluded = {str(x).upper() for x in scanner_state.get("permanently_excluded_symbols", [])}
-    previous_basket = [str(x).upper() for x in scanner_state.get("daily_mover_basket", [])
-                       if isinstance(x, str) and str(x).upper() not in excluded]
-    previous_changes = scanner_state.get("daily_mover_changes", {})
-    if (scanner_state.get("daily_mover_basket_hour_utc") == utc_hour_slot
-            and scanner_state.get("daily_mover_basket_complete") is True
-            and len(previous_basket) == 10):
-        return previous_basket, previous_changes if isinstance(previous_changes, dict) else {}, True
-    try:
-        built, built_changes = build_basket()
-        # Rank once per UTC hour. Incomplete selections retry next scan cycle;
-        # complete selections remain locked until the next UTC hour.
-        basket = [str(x).upper() for x in built
-                  if str(x).strip() and str(x).upper() not in excluded][:10]
-        complete = len(basket) == 10
-        scanner_state["daily_mover_basket"] = basket
-        scanner_state["daily_mover_basket_complete"] = complete
-        scanner_state["daily_mover_basket_hour_utc"] = utc_hour_slot
-        scanner_state["daily_mover_changes"] = {
-            str(k).upper(): float(v) for k, v in (built_changes or {}).items() if v is not None
-        }
-        if not complete:
-            LOG.warning("24h mover basket incomplete (%d/10) for UTC hour %s; available symbols remain active and selection retries next cycle",
-                        len(basket), utc_hour_slot)
-        else:
-            LOG.info("24h mover basket locked for UTC hour %s: %s", utc_hour_slot, ",".join(basket))
-        return basket, scanner_state["daily_mover_changes"], complete
-    except Exception as exc:
-        # A transient ticker/instrument failure must not empty a working basket.
-        scanner_state["daily_mover_basket"] = previous_basket
-        scanner_state["daily_mover_basket_complete"] = len(previous_basket) == 10
-        LOG.warning("24h mover basket refresh failed; retaining previous members and retrying next cycle: %s", exc)
-        return previous_basket, previous_changes if isinstance(previous_changes, dict) else {}, len(previous_basket) == 10
-
-
-def _select_strength_basket(
-    weekly_basket: list[str], strength_metrics: dict[str, dict[str, float]], limit: int = 10,
-) -> list[str]:
-    """Select the top ADX+ER scores independently; overlap with weekly lists is allowed."""
-    ranked = (
-        (str(symbol).upper(), float(values["daily_score"]))
-        for symbol, values in strength_metrics.items()
-        if isinstance(values, dict) and values.get("daily_score") is not None
-        and math.isfinite(float(values["daily_score"]))
-    )
-    return [symbol for symbol, _ in sorted(ranked, key=lambda item: (-item[1], item[0]))[:limit]]
-
-
-def build_weekly_and_strength_baskets(
-    instruments: list[dict], tickers: dict[str, dict], btc_symbol: str,
-    excluded_symbols: set[str] | None = None, xaut_symbol: str = XAUT_SYMBOL,
-) -> tuple[list[str], list[str], dict[str, dict[str, float]]]:
-    """Build two independent daily lists from one closed-daily-candle fetch per contract."""
-    excluded_symbols = {str(x).upper() for x in (excluded_symbols or set())}
-    excluded_pairs: set[str] = set()
-    for instrument in instruments:
-        excluded_symbol = str(instrument.get("symbol", "")).upper()
-        if excluded_symbol not in excluded_symbols:
-            continue
-        excluded_ticker = tickers.get(excluded_symbol, {})
-        excluded_pair = str(excluded_ticker.get("pair") or instrument.get("pair") or "").upper()
-        excluded_base = excluded_pair.split(":", 1)[0].split("/", 1)[0]
-        if excluded_base:
-            excluded_pairs.add(excluded_base)
-
-    preferred: dict[str, tuple[tuple, str]] = {}
-    prefix_rank = {"PF": 0, "PI": 1, "FF": 2, "FI": 3}
-    for instrument in instruments:
-        symbol = str(instrument.get("symbol", "")).upper()
-        ticker = tickers.get(symbol)
-        if not symbol or not ticker or symbol in {btc_symbol, xaut_symbol}:
-            continue
-        pair = str(ticker.get("pair") or instrument.get("pair") or "").upper()
-        base = pair.split(":", 1)[0].split("/", 1)[0]
-        if not pair or base in ("XBT", "BTC", "XAUT") or base in excluded_pairs:
-            continue
-        tag_rank = 0 if str(ticker.get("tag", "")).lower() == "perpetual" else 1
-        prefix = symbol.split("_", 1)[0]
-        try:
-            maturity = int(instrument.get("maturityTime") or ticker.get("maturityTime") or 0)
-        except (TypeError, ValueError, OverflowError):
-            maturity = 0
-        rank = (tag_rank, prefix_rank.get(prefix, 9), maturity if maturity > 0 else 0, symbol)
-        current = preferred.get(pair)
-        if current is None or rank < current[0]:
-            preferred[pair] = (rank, symbol)
-
-    candidates = sorted(value[1] for value in preferred.values()
-                        if value[1] not in excluded_symbols)
-    if not candidates:
-        raise RuntimeError("No eligible non-BTC Kraken Futures contracts for independent daily baskets")
-
-    weekly_changes: dict[str, float] = {}
-    strength_metrics: dict[str, dict[str, float]] = {}
-    with ThreadPoolExecutor(max_workers=WORKERS) as pool:
-        futures = {
-            pool.submit(_fetch_weekly_and_daily_strength, symbol, tickers[symbol]): symbol
-            for symbol in candidates
-        }
-        for future in as_completed(futures):
-            symbol = futures[future]
-            try:
-                returned_symbol, weekly_change, metrics = future.result()
-                if weekly_change is not None:
-                    weekly_changes[returned_symbol] = weekly_change
-                if metrics is not None:
-                    strength_metrics[returned_symbol] = metrics
-            except Exception as exc:
-                LOG.warning("Daily basket candidate skipped independently: %s (%s)", symbol, exc)
-
-    positive = sorted(((s, v) for s, v in weekly_changes.items() if v > 0),
-                      key=lambda item: item[1], reverse=True)[:10]
-    negative = sorted(((s, v) for s, v in weekly_changes.items() if v < 0),
-                      key=lambda item: item[1])[:10]
-    weekly_basket = [symbol for symbol, _ in positive] + [symbol for symbol, _ in negative]
-    strength_basket = _select_strength_basket(weekly_basket, strength_metrics, limit=10)
-    LOG.info(
-        "Independent baskets: weekly gainers=%s losers=%s | daily ADX+ER top ten=%s",
-        ",".join(f"{s}({v:+.2f}%)" for s, v in positive) or "none",
-        ",".join(f"{s}({v:+.2f}%)" for s, v in negative) or "none",
-        ",".join(f"{s}(ADX={strength_metrics[s]['adx_1d']:.2f},ER={strength_metrics[s]['er_1d']:.3f},Score={strength_metrics[s]['daily_score']:.2f})"
-                 for s in strength_basket) or "none",
-    )
-    return weekly_basket, strength_basket, strength_metrics
-
-
-def _get_or_build_hourly_baskets(
-    scanner_state: dict[str, Any], utc_hour_slot: str, build_baskets,
-) -> tuple[list[str], list[str], bool, bool]:
-    """Build weekly and ADX+ER baskets once per UTC hour; retry incomplete lists each cycle."""
-    if scanner_state.get("basket_hour_utc") != utc_hour_slot:
-        scanner_state["basket_hour_utc"] = utc_hour_slot
-        scanner_state["daily_basket"] = []
-        scanner_state["daily_basket_complete"] = False
-        scanner_state["daily_trend_basket"] = []
-        scanner_state["daily_trend_basket_complete"] = False
-        scanner_state["daily_mover_basket"] = []
-        scanner_state["daily_mover_basket_complete"] = False
-        scanner_state["daily_mover_basket_hour_utc"] = None
-        scanner_state["daily_mover_changes"] = {}
-        scanner_state["daily_strength_metrics"] = {}
-        LOG.info("UTC hourly basket slot changed to %s; all independent baskets reset", utc_hour_slot)
-
-    # One-time migration: rebuild only the ADX+ER list under the independent
-    # selection rule; keep the already-locked weekly gainers/losers unchanged.
-    if scanner_state.get("daily_trend_basket_selection_version") != 3:
-        scanner_state["daily_trend_basket"] = []
-        scanner_state["daily_trend_basket_complete"] = False
-        scanner_state["daily_trend_basket_selection_version"] = 3
-
-    excluded = {str(x).upper() for x in scanner_state.get("permanently_excluded_symbols", [])}
-    weekly = [str(x).upper() for x in scanner_state.get("daily_basket", [])
-              if isinstance(x, str) and str(x).upper() not in excluded
-              and str(x).upper() not in {XAUT_SYMBOL, "PF_XBTUSD", "PF_BTCUSD"}]
-    trend = [str(x).upper() for x in scanner_state.get("daily_trend_basket", [])
-             if isinstance(x, str) and str(x).upper() not in excluded
-             and str(x).upper() not in {XAUT_SYMBOL, "PF_XBTUSD", "PF_BTCUSD"}]
-    weekly_complete = scanner_state.get("daily_basket_complete") is True and len(weekly) == 20 and len(set(weekly)) == 20
-    trend_complete = scanner_state.get("daily_trend_basket_complete") is True and len(trend) == 10 and len(set(trend)) == 10
-
-    if weekly_complete and trend_complete:
-        return weekly, trend, True, True
-
-    try:
-        built_weekly, built_trend, metrics = build_baskets()
-        if not weekly_complete:
-            weekly = list(dict.fromkeys(str(x).upper() for x in built_weekly
-                                        if str(x).strip() and str(x).upper() not in excluded))[:20]
-            weekly_complete = len(weekly) == 20
-            scanner_state["daily_basket"] = weekly
-            scanner_state["daily_basket_complete"] = weekly_complete
-        # The ADX+ER list is independent: weekly membership never removes or
-        # replaces a selected strength symbol. Only permanent user exclusions apply.
-        if not trend_complete:
-            trend = list(dict.fromkeys(str(x).upper() for x in built_trend
-                                       if str(x).strip() and str(x).upper() not in excluded))[:10]
-            trend_complete = len(trend) == 10
-            scanner_state["daily_trend_basket"] = trend
-            scanner_state["daily_trend_basket_complete"] = trend_complete
-        if isinstance(metrics, dict):
-            scanner_state["daily_strength_metrics"] = metrics
-        LOG.info(
-            "Independent UTC-hour baskets: weekly=%d/20 (%s), ADX+ER=%d/10 (%s); union=%d",
-            len(weekly), "locked" if weekly_complete else "retrying",
-            len(trend), "locked" if trend_complete else "retrying",
-            len(set(weekly) | set(trend)),
-        )
-    except Exception as exc:
-        LOG.warning("Independent basket refresh failed; retaining available members and retrying incomplete filter(s): %s", exc)
-        scanner_state["daily_basket"] = weekly
-        scanner_state["daily_trend_basket"] = trend
-    return weekly, trend, weekly_complete, trend_complete
-
-
-def _log_cycle_symbol_failures(failed: dict[str, str]) -> None:
-    """A failed member is skipped only in this cycle and retried in the next cycle."""
-    for symbol, reason in failed.items():
-        LOG.warning("Symbol skipped for this scan cycle only; it remains in today's basket and "
-                    "will be retried next cycle: %s (%s)", symbol, reason)
 
 
 def _should_send_report(final_signals: list[dict[str, Any]], initial_status_report_sent: bool,
@@ -2957,35 +2392,6 @@ def _self_test() -> None:
     assert abs(_daily_efficiency_ratio(er_test, 14) - 1.0) < 1e-12
     assert _daily_strength_score(40.0, 0.8) == 60.0
     assert _daily_strength_score(20.0, 0.2) == 20.0
-    independent_state = {}
-    weekly_test_basket = [f"PF_WEEK{i}USD" for i in range(20)]
-    trend_test_basket = [weekly_test_basket[0], *[f"PF_TREND{i}USD" for i in range(9)]]
-    weekly_result, trend_result, weekly_locked, trend_locked = _get_or_build_hourly_baskets(
-        independent_state, "2026-12-07T06:00Z",
-        lambda: (weekly_test_basket, trend_test_basket, {}),
-    )
-    assert weekly_locked and trend_locked
-    assert len(weekly_result) == 20 and len(trend_result) == 10
-    assert weekly_result[0] in trend_result
-    assert len(set(weekly_result) | set(trend_result)) == 29
-    overlap_metrics = {
-        weekly_test_basket[0]: {"daily_score": 100.0},
-        **{f"PF_NEXT{i}USD": {"daily_score": 90.0-i} for i in range(10)},
-    }
-    selected_strength = _select_strength_basket(weekly_test_basket, overlap_metrics)
-    assert selected_strength == [weekly_test_basket[0], *[f"PF_NEXT{i}USD" for i in range(9)]]
-    assert set(selected_strength).intersection(set(weekly_test_basket)) == {weekly_test_basket[0]}
-    frozen_weekly, frozen_trend, _, _ = _get_or_build_hourly_baskets(
-        independent_state, "2026-12-07T06:00Z",
-        lambda: (_ for _ in ()).throw(AssertionError("baskets rebuilt within the same UTC hour")),
-    )
-    assert frozen_weekly == weekly_test_basket and frozen_trend == trend_test_basket
-    next_hour_weekly, next_hour_trend, _, _ = _get_or_build_hourly_baskets(
-        independent_state, "2026-12-07T07:00Z",
-        lambda: (list(reversed(weekly_test_basket)), list(reversed(trend_test_basket)), {}),
-    )
-    assert next_hour_weekly == list(reversed(weekly_test_basket))
-    assert next_hour_trend == list(reversed(trend_test_basket))
     test_now = 1_000_000
     active = _active_signal_cooldowns({"BTC":test_now+SIGNAL_COOLDOWN_MS,"OLD":test_now},test_now)
     assert list(active) == ["BTC"]
@@ -3085,98 +2491,6 @@ def _self_test() -> None:
     today, number = _next_report_number({"report_date_tehran":"2000-01-01","report_counter_tehran":99})
     assert number == 1 and len(today) == 10
 
-    # Incomplete hourly baskets keep available symbols active and retry next cycle.
-    selected_test_basket = [f"PF_TEST{i}USD" for i in range(10)]
-    retry_state = {}
-    incomplete, _, _, _ = _get_or_build_hourly_baskets(
-        retry_state, "2026-12-06T08:00Z",
-        lambda: (selected_test_basket[:9], trend_test_basket[:9], {}),
-    )
-    assert len(incomplete) == 9
-    assert retry_state["daily_basket_complete"] is False
-    complete, _, _, _ = _get_or_build_hourly_baskets(
-        retry_state, "2026-12-06T08:00Z",
-        lambda: (selected_test_basket, trend_test_basket, {}),
-    )
-    assert complete == selected_test_basket
-    assert retry_state["basket_hour_utc"] == "2026-12-06T08:00Z"
-
-    # Independent 24h mover basket: five largest gainers followed by five largest losers.
-    mover_instruments = []
-    mover_tickers = {}
-    for i, change in enumerate((1, 2, 3, 4, 5, 6, -1, -2, -3, -4, -5, -6)):
-        symbol = f"PF_MOVE{i}USD"
-        pair = f"MOVE{i}/USD"
-        mover_instruments.append({"symbol": symbol, "pair": pair})
-        mover_tickers[symbol] = {"pair": pair, "tag": "perpetual", "change24h": change}
-    mover_basket, mover_changes = build_daily_mover_basket(
-        mover_instruments, mover_tickers, "PF_XBTUSD"
-    )
-    assert mover_basket == [
-        "PF_MOVE5USD", "PF_MOVE4USD", "PF_MOVE3USD", "PF_MOVE2USD", "PF_MOVE1USD",
-        "PF_MOVE11USD", "PF_MOVE10USD", "PF_MOVE9USD", "PF_MOVE8USD", "PF_MOVE7USD",
-    ]
-    assert len(mover_basket) == 10 and mover_changes["PF_MOVE5USD"] == 6.0
-
-    # Overlap with the other baskets is intentionally preserved as separate membership.
-    mover_state = {"daily_mover_basket": [], "daily_mover_basket_complete": False}
-    selected_movers, _, mover_ready = _get_or_build_hourly_mover_basket(
-        mover_state, "2026-12-07T06:00Z",
-        lambda: ([weekly_test_basket[0], *mover_basket[1:]], mover_changes),
-    )
-    assert mover_ready and selected_movers[0] == weekly_test_basket[0]
-    assert weekly_test_basket[0] in selected_movers
-
-    # A complete 24h mover basket stays fixed for the hour and refreshes next UTC hour.
-    refreshed_basket = ["PF_NEXT_GAIN1", "PF_NEXT_GAIN2", "PF_NEXT_GAIN3",
-                        "PF_NEXT_GAIN4", "PF_NEXT_GAIN5", "PF_NEXT_LOSS1",
-                        "PF_NEXT_LOSS2", "PF_NEXT_LOSS3", "PF_NEXT_LOSS4",
-                        "PF_NEXT_LOSS5"]
-    refreshed, _, refreshed_ready = _get_or_build_hourly_mover_basket(
-        mover_state, "2026-12-07T06:00Z",
-        lambda: (_ for _ in ()).throw(AssertionError("mover basket rebuilt within same UTC hour"))
-    )
-    assert refreshed_ready and refreshed == selected_movers
-    refreshed, _, refreshed_ready = _get_or_build_hourly_mover_basket(
-        mover_state, "2026-12-07T07:00Z", lambda: (refreshed_basket, {})
-    )
-    assert refreshed_ready and refreshed == refreshed_basket
-    assert mover_state["daily_mover_basket"] == refreshed_basket
-
-    report = build_report(12,"PF_XBTUSD",{"macd_30m_direction":"BUY","rsi_1h":75,
-        "macd_1d_direction":"BUY","macd_4h_direction":"BUY","macd_1h_direction":"BUY",
-        "macd_5m_direction":"BUY", "sqz15_color":"DARK_RED"},[],75,
-        {"5m":"BUY","15m":"BUY","30m":"BUY","1h":"BUY","4h":"BUY","1d":"BUY"},
-        daily_mover_basket=mover_basket,
-        daily_mover_changes=mover_changes)
-    assert "Scanner 3" in report and "𝗡𝗢 𝗕𝗨𝗬" in report and "No final BUY/SELL signals" in report
-    assert "30m/15m/5m" not in report and "Impulse MACD (1d/4h/1h/30m/5m)" in report
-    assert "BTC Technical Ratings — 5m 🟢 | 15m 🟢 | 30m 🟢 | 1h 🟢 | 4h 🟢 | 1d 🟢" in report
-    assert "Weekly +5 (largest gainers):" not in report
-    assert "24h +6.00%" in report and "24h -6.00%" in report
-    assert "24H +10 — TOP DAILY GAINERS" in report
-    assert "24H -10 — TOP DAILY LOSERS" in report
-    hourly_test_report = build_report(
-        13, "PF_XBTUSD", {"macd_30m_direction":"N/A"}, [], None,
-        weekly_basket=["PF_TEST1USD"], strength_basket=["PF_TEST1USD"],
-        daily_mover_basket=["PF_TEST2USD"],
-    )
-    assert "HOURLY ADX+ER" not in hourly_test_report
-    assert "ADX 1h" not in hourly_test_report and "ER 1h" not in hourly_test_report
-    assert "HOURLY TREND & STRENGTH — ALL SCANNED SYMBOLS" not in hourly_test_report
-    assert "DAILY ADX+ER — TOP 20 (SAME GENERAL SIGNAL CORE)" in hourly_test_report
-    assert report.index("DAILY ADX+ER — TOP 20 (SAME GENERAL SIGNAL CORE)") < report.index("24H +10 — TOP DAILY GAINERS")
-    assert report.index("24H +10 — TOP DAILY GAINERS") < report.index("24H -10 — TOP DAILY LOSERS")
-    no_empty_lists_report = build_report(
-        14, "PF_XBTUSD", {"macd_30m_direction":"N/A"}, [], None,
-        weekly_basket=["PF_TEST1USD"], weekly_changes={"PF_TEST1USD":4.2},
-        basket_hourly_phases={"PF_TEST1USD":{"regime":"روند صعودی","phase":"ابتدای روند",
-            "trend_score":72,"range_score":18}},
-    )
-    assert "𝗣𝗙_𝗧𝗘𝗦𝗧𝟭𝗨𝗦𝗗" in no_empty_lists_report
-    assert "بازار روند صعودی / ابتدای روند | Trend 72.00/100 | Range 18.00/100" in no_empty_lists_report
-    assert "24H +10 — TOP DAILY GAINERS" not in no_empty_lists_report
-    assert "24H -10 — TOP DAILY LOSERS" not in no_empty_lists_report
     history_test = [{"symbol":"PF_TESTUSD", "direction":"BUY",
                      "signal_time_ms":int(datetime(2026,12,9,8,15,tzinfo=timezone.utc).timestamp()*1000),
                      "signal_price":0.00012345}]
@@ -3195,7 +2509,8 @@ def _self_test() -> None:
     )
     assert "🟢❌" in adverse_buy_text
     assert "🔴❌" in adverse_sell_text
-    report_signal_test = {"symbol":"PF_TESTUSD", "direction":"BUY",
+    report_signal_test = {"symbol":"PF_TESTUSD", "direction":"BUY", "market_type":"FUTURES",
+        "daily_rank":7, "daily_rank_total":200, "adx_1d":24.5, "er_1d":0.42, "daily_score":68.3,
         "report_technical_ratings":{"5m":"BUY","15m":"BUY","30m":"BUY","1h":"SELL","4h":"NEUTRAL","1d":"N/A"},
         "report_impulse_macd":{"5m":"BUY","15m":"SELL","30m":"BUY","1h":"BUY","4h":"SELL","1d":"N/A"},
         "report_hourly_phase":{"regime":"روند صعودی","phase":"ابتدای روند","trend_score":72,"range_score":20,"macd_event":"تقاطع نزولی نزدیک سقف","detail":"هشدار برگشت/تضعیف صعود"}}
@@ -3204,7 +2519,10 @@ def _self_test() -> None:
     assert "Technical Ratings (5m→1d)" in report_text and "1d: ⚪" in report_text
     assert "Impulse MACD (5m→1d)" in report_text and "4h: 🔴" in report_text
     assert "وضعیت حرکتی همین ارز (1H): جهت روند صعودی | مرحله: ابتدای روند" in report_text
-    assert "PF_TESTUSD | BUY" in report_text and "بازار روند صعودی / ابتدای روند" in report_text
+    assert "PF_TESTUSD | FUTURES | BUY" in report_text
+    assert "رتبه ADX+ER روزانه در FUTURES: 7 از 200" in report_text
+    assert "ADX 1d: 24.50 | ER 1d: 0.42" in report_text
+    assert "بازار روند صعودی / ابتدای روند" in report_text
     assert "تقاطع نزولی نزدیک سقف" in report_text
     manual_style_text = build_report(1, "PF_XBTUSD", {"reason":"unavailable"}, [report_signal_test], None,
                                      include_signal_technical_details=False)
@@ -3214,6 +2532,25 @@ def _self_test() -> None:
     # Scanner 3 weighted entry formula must not require 260 bars merely
     # because the optional Technical Rating has a longer native warm-up.
     import scanner3_engine as scanner3
+    rank_sample = {
+        "SPOT:A":{"market_type":"SPOT","asset_key":"A","daily_score":80.0},
+        "SPOT:A_USDT":{"market_type":"SPOT","asset_key":"A","daily_score":75.0},
+        "SPOT:B":{"market_type":"SPOT","asset_key":"B","daily_score":60.0},
+        "PF_A":{"market_type":"FUTURES","asset_key":"A","daily_score":90.0},
+        "PF_A_M":{"market_type":"FUTURES","asset_key":"A","daily_score":85.0},
+        "PF_B":{"market_type":"FUTURES","asset_key":"B","daily_score":70.0},
+    }
+    scanner3._rank_market_daily_metrics(rank_sample)
+    assert rank_sample["SPOT:A"]["daily_rank"] == 1
+    assert rank_sample["SPOT:A"]["daily_rank_total"] == 2
+    assert rank_sample["SPOT:A_USDT"]["daily_rank"] == 1
+    assert rank_sample["SPOT:A_USDT"]["daily_rank_total"] == 2
+    assert rank_sample["PF_A"]["daily_rank"] == 1
+    assert rank_sample["PF_A"]["daily_rank_total"] == 2
+    assert rank_sample["PF_A_M"]["daily_rank"] == 1
+    assert rank_sample["PF_A_M"]["daily_rank_total"] == 2
+    assert rank_sample["SPOT:B"]["daily_rank"] == 2
+    assert rank_sample["PF_B"]["daily_rank"] == 2
     entry_candles = []
     for i in range(90):
         close = 100.0 + i * 0.01 + math.sin(i * 0.35) * 0.015

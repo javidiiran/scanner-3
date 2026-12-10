@@ -1,10 +1,7 @@
 
-name: Scanner 7.96 Continuous Runner
+name: Scanner 3 Continuous Runner
 
 on:
-  # Recovery/fallback trigger. Normal continuation is queued by the run itself.
-  schedule:
-    - cron: "0 */6 * * *"
   workflow_dispatch:
 
 permissions:
@@ -12,7 +9,7 @@ permissions:
   actions: write
 
 concurrency:
-  group: scanner796-continuous-runner
+  group: scanner3-continuous-runner
   cancel-in-progress: false
 
 jobs:
@@ -37,21 +34,22 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
+          pip install "matplotlib>=3.8.0"
 
-      - name: Test Scanner 7.96 engine
+      - name: Test Scanner 3 engine
         run: python -u scanner.py --self-test
 
       - name: Test continuous runner
         run: python -u continuous_runner.py --self-test
 
-      - name: Run Scanner 7.96 Continuous Runner
+      - name: Run Scanner 3 Continuous Runner
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           PYTHONUNBUFFERED: "1"
         run: python -u continuous_runner.py
 
-      - name: Persist Scanner 7.96 state and scan control
+      - name: Persist Scanner 3 state and scan control
         if: always()
         run: |
           git config user.name "github-actions[bot]"
@@ -65,14 +63,14 @@ jobs:
             git add scan_control.json
           fi
           if ! git diff --cached --quiet; then
-            git commit -m "Persist Scanner 7.96 control and state [skip ci]"
+            git commit -m "Persist Scanner 3 control and state [skip ci]"
             git push
           else
             echo "No state or control changes to persist."
           fi
 
       # GITHUB_TOKEN is allowed to create workflow_dispatch runs.
-      - name: Queue the next Scanner 7.96 session
+      - name: Queue the next Scanner 3 session
         if: ${{ always() && !cancelled() }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -80,7 +78,7 @@ jobs:
         run: |
           for attempt in 1 2 3; do
             if gh workflow run scan.yml --ref "$TARGET_REF"; then
-              echo "Next Scanner 7.96 session queued."
+              echo "Next Scanner 3 session queued."
               exit 0
             fi
             echo "Dispatch attempt $attempt failed; retrying..."

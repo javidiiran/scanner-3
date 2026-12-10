@@ -67,98 +67,6 @@ class TelegramScanControl:
             )
             temporary.replace(CONTROL_PATH)
 
-    def _permanently_remove_symbol(self, symbol: str) -> bool:
-        """Atomically blacklist a symbol and invalidate the daily basket for same-side refill."""
-        symbol = str(symbol).strip().upper()
-        if not symbol or len(symbol) > 40:
-            return False
-        STATE_PATH.parent.mkdir(parents=True, exist_ok=True)
-        STATE_LOCK_PATH.parent.mkdir(parents=True, exist_ok=True)
-        with STATE_LOCK_PATH.open("a+", encoding="utf-8") as lock_handle:
-            fcntl.flock(lock_handle.fileno(), fcntl.LOCK_EX)
-            try:
-                try:
-                    state = json.loads(STATE_PATH.read_text(encoding="utf-8"))
-                except FileNotFoundError:
-                    state = {"schema_version": 3, STATE_KEY: {}}
-                if not isinstance(state, dict):
-                    raise RuntimeError("state.json must contain a JSON object")
-                data = state.setdefault(STATE_KEY, {})
-                excluded = {str(x).upper() for x in data.get("permanently_excluded_symbols", []) if isinstance(x, str)}
-                already = symbol in excluded
-                excluded.add(symbol)
-                data["permanently_excluded_symbols"] = sorted(excluded)
-                mover_basket = [str(x).upper() for x in data.get("scanner3_daily_mover_basket", [])]
-                strength_basket = [str(x).upper() for x in data.get("scanner3_strength_basket", [])]
-                discovery_basket = [str(x).upper() for x in data.get("scanner3_daily_impulse_basket", [])]
-                was_mover = symbol in mover_basket
-                was_strength = symbol in strength_basket
-                was_discovery = symbol in discovery_basket
-                data["scanner3_daily_mover_basket"] = [x for x in mover_basket if x != symbol]
-                data["scanner3_strength_basket"] = [x for x in strength_basket if x != symbol]
-                data["scanner3_daily_impulse_basket"] = [x for x in discovery_basket if x != symbol]
-                data["scanner3_baskets_ready"] = False if (was_mover or was_strength or was_discovery) else data.get("scanner3_baskets_ready", False)
-                for key in ("scanner3_daily_changes", "scanner3_strength_metrics", "scanner3_daily_discovery_metrics"):
-                    bucket = data.get(key)
-                    if isinstance(bucket, dict):
-                        bucket.pop(symbol, None)
-                for key in ("engine_last_signal_ms",):
-                    bucket = data.get(key)
-                    if isinstance(bucket, dict):
-                        for signal_key in list(bucket):
-                            if signal_key.endswith(":" + symbol + ":BUY") or signal_key.endswith(":" + symbol + ":SELL"):
-                                bucket.pop(signal_key, None)
-                temporary = STATE_PATH.with_suffix(STATE_PATH.suffix + ".tmp")
-                temporary.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-                temporary.replace(STATE_PATH)
-                return not already
-            finally:
-                fcntl.flock(lock_handle.fileno(), fcntl.LOCK_UN)
-
-    def _persist_state_to_github(self) -> None:
-        """Persist Telegram exclusions immediately so a restarted Actions job cannot restore old baskets."""
-        try:
-            state_path = STATE_PATH.resolve()
-            repo_root = Path.cwd().resolve()
-            relative_state_path = state_path.relative_to(repo_root)
-            branch = os.getenv("GITHUB_REF_NAME", "main").strip() or "main"
-
-            subprocess.run(
-                ["git", "config", "user.name", "github-actions[bot]"],
-                check=True, capture_output=True, text=True,
-            )
-            subprocess.run(
-                ["git", "config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com"],
-                check=True, capture_output=True, text=True,
-            )
-            subprocess.run(
-                ["git", "add", "--", str(relative_state_path)],
-                check=True, capture_output=True, text=True,
-            )
-            changed = subprocess.run(
-                ["git", "diff", "--cached", "--quiet", "--", str(relative_state_path)],
-                check=False, capture_output=True, text=True,
-            )
-            if changed.returncode == 0:
-                LOG.info("Scanner 3 state already persisted; no Git commit needed")
-                return
-            if changed.returncode != 1:
-                raise RuntimeError(changed.stderr.strip() or "Could not inspect staged Scanner 3 state")
-
-            subprocess.run(
-                ["git", "commit", "-m", "Persist Scanner 3 permanent basket exclusions [skip ci]",
-                 "--", str(relative_state_path)],
-                check=True, capture_output=True, text=True,
-            )
-            subprocess.run(
-                ["git", "push", "origin", f"HEAD:refs/heads/{branch}"],
-                check=True, capture_output=True, text=True,
-            )
-            LOG.info("Scanner 3 permanent basket exclusions persisted to GitHub branch %s", branch)
-        except Exception:
-            LOG.exception("Could not immediately persist Scanner 3 basket exclusions to GitHub")
-            raise
-
     def _api(self, method: str, payload: dict, timeout: int = 20) -> dict:
         response = requests.post(
             f"{self.base_url}/{method}", json=payload, timeout=timeout
@@ -187,69 +95,33 @@ class TelegramScanControl:
         })
         LOG.info("Telegram START/STOP control panel sent (status=%s)", status)
 
+
     def send_filter_report(self) -> None:
-        """Send live statistics from the most recently completed scanner cycle."""
+        """Send the most recent full-market scan and filter statistics."""
         try:
-            state = json.loads(STATE_PATH.read_text(encoding="utf-8"))
-            data = state.get(STATE_KEY, {}) if isinstance(state, dict) else {}
-            counts = data.get("last_cycle_filter_rejections", {})
-            if not isinstance(counts, dict) or not counts:
-                counts = {}
+            state=json.loads(STATE_PATH.read_text(encoding="utf-8"))
+            data=state.get(STATE_KEY,{}) if isinstance(state,dict) else {}
+            counts=data.get("last_cycle_filter_rejections",{})
+            if not isinstance(counts,dict): counts={}
         except FileNotFoundError:
-            data, counts = {}, {}
-        except Exception:
-            LOG.exception("Could not read Scanner 3 filter-report state")
-            raise
-
-        def count(key: str) -> int:
-            try:
-                return max(0, int(counts.get(key, 0) or 0))
-            except (TypeError, ValueError, OverflowError):
-                return 0
-
-        checked_at = data.get("last_cycle_filter_rejections_at_ms")
-        if checked_at:
-            try:
-                checked_label = time.strftime(
-                    "%Y-%m-%d %H:%M:%S UTC", time.gmtime(float(checked_at) / 1000)
-                )
-            except (TypeError, ValueError, OverflowError, OSError):
-                checked_label = "نامشخص"
-        else:
-            checked_label = "هنوز چرخه‌ای ثبت نشده"
-
-        movers = data.get("scanner3_daily_mover_basket", [])
-        trend = data.get("scanner3_strength_basket", [])
-        movers_n = len(movers) if isinstance(movers, list) else 0
-        trend_n = len(trend) if isinstance(trend, list) else 0
-        unique_basket = len({str(x).upper() for x in (movers if isinstance(movers,list) else []) + (trend if isinstance(trend,list) else [])})
-        complete = data.get("scanner3_baskets_ready") is True
-
-        if counts:
-            pipeline = (
-                f"زمان آخرین چرخه: {checked_label}\\n"
-                f"نمادهای اسکن‌شده: {count('symbols_scanned')} | خطای داده: {count('data_errors')}\\n"
-                f"نامزدهای موتور عمومی: {count('engine1_candidates')} | سیگنال‌های موتور عمومی: {count('engine1_signals')}\\n"
-                f"نامزدهای Hunter روند: {count('engine2_candidates')} | سیگنال‌های Hunter روند: {count('engine2_signals')}\\n"
-                "جزئیات رد هر موتور بر اساس کلیدهای engine1_* و engine2_* در آمار چرخه ثبت شده است."
-            )
-        else:
-            pipeline = "هنوز آمار هیچ چرخه اسکن معتبری در state.json ثبت نشده است."
-
-        message = (
-            "🧰 گزارش عملکرد موتورهای Scanner 3\\n\\n"
-            f"سبد حرکت روزانه: {movers_n}/20 | سبد ADX+ER روزانه: {trend_n}/20\\n"
-            f"تکمیل سبدها: {'بله' if complete else 'خیر'} | اعضای یکتا: {unique_basket}\\n"
-            "BTC و XAUT مستقل از سبدها اسکن می‌شوند.\\n\\n"
-            f"{pipeline}\\n\\n"
-            "موتور ۱: شکار عمومی دوطرفه در تمام اعضای سبدها.\\n"
-            "موتور ۲: شروع موج یک‌ساعته هم‌جهت با روند روزانه و ورود ۵m/۱m؛ فقط سبد ADX+ER."
-        )
-        self._api("sendMessage", {
-            "chat_id": self.chat_id,
-            "text": message,
-            "disable_web_page_preview": True,
-        })
+            data,counts={},{}
+        checked=data.get("last_cycle_filter_rejections_at_ms")
+        try:
+            checked_label=time.strftime("%Y-%m-%d %H:%M:%S UTC",time.gmtime(float(checked)/1000)) if checked else "هنوز چرخه‌ای ثبت نشده"
+        except (TypeError,ValueError,OverflowError,OSError):
+            checked_label="نامشخص"
+        labels={"symbols_scanned":"کل نمادهای اسکن‌شده","futures_symbols_scanned":"نمادهای Futures",
+            "spot_symbols_scanned":"نمادهای Spot","daily_rank_coverage":"پوشش رتبه ADX+ER روزانه",
+            "data_errors":"خطاهای داده","all_market_pending_1m":"در انتظار تأیید 1m",
+            "all_market_candidates":"نامزدهای سیگنال","all_market_signals":"سیگنال‌های نهایی"}
+        lines=[f"زمان آخرین چرخه: {checked_label}"]
+        lines.extend(f"{labels.get(key,key)}: {value}" for key,value in sorted(counts.items()))
+        details=[f"{key.removeprefix('all_market_')}: {value}" for key,value in sorted(counts.items())
+            if key.startswith("all_market_") and key not in {"all_market_pending_1m","all_market_candidates","all_market_signals"}]
+        lines.append("\\nمراحل رد فیلترها:\\n"+("\\n".join(details) if details else "در این چرخه موردی رد نشده است."))
+        self._api("sendMessage",{"chat_id":self.chat_id,
+            "text":"🧰 گزارش عملکرد اسکن کامل بازار Scanner 3\\n\\n"+"\\n".join(lines),
+            "disable_web_page_preview":True})
 
     def start(self) -> None:
         # Telegram can transiently reject or time out the first sendMessage call.
@@ -330,19 +202,7 @@ class TelegramScanControl:
             except Exception:
                 LOG.exception("Could not send Scanner 3 filter report")
                 answer = "Could not send the filter report; check Telegram delivery."
-        elif isinstance(action, str) and action.startswith("scanner3_remove:"):
-            symbol = action.split(":", 1)[1].strip().upper()
-            try:
-                newly_removed = self._permanently_remove_symbol(symbol)
-                if newly_removed:
-                    self._persist_state_to_github()
-                answer = (f"{symbol} permanently removed and saved. The next-ranked eligible symbol will refill "
-                          f"each affected independent basket on the next scan cycle." if newly_removed else
-                          f"{symbol} was already permanently excluded.")
-                LOG.warning("Telegram permanent basket removal: %s (new=%s)", symbol, newly_removed)
-            except Exception as exc:
-                LOG.exception("Could not permanently remove basket symbol %s", symbol)
-                answer = f"Could not remove {symbol}: state update failed."
+
         else:
             return
 

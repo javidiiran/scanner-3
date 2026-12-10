@@ -158,6 +158,22 @@ With next-4h-open entry, 1.5 ATR stop, 1.5R target:
 
 
 
+
+### Three distinct 4h bearish-start families emerged
+
+Under the same daily-aligned / ATR-rank <=25% / ADX-not-rising / volume-ratio <4 context, three different 4h structures show positive net expectancy in both venues:
+
+| 4h start family | Futures trades / net10 / net20 | Spot trades / net10 / net20 |
+|---|---:|---:|
+| Failed upside sweep and reclaim (20-bar high) | 71 / +0.587R / +0.542R | 69 / +0.698R / +0.657R |
+| Downside range break (10-bar low) | 110 / +0.293R / +0.244R | 119 / +0.344R / +0.284R |
+| Compression-to-downside expansion | 167 / +0.298R / +0.251R | 178 / +0.168R / +0.095R |
+
+The 20-bar downside range break was also positive but had fewer observations (49 Futures / 67 Spot). The BUY-side counterparts of these families did not show a reliable positive result in this sample.
+
+These are three different *candidate start types*, not yet three approved engines. Their event windows can overlap, so their counts must not be added as independent trades. The entry-timing study has so far been run only after the failed-upside-sweep family; the range-break and compression-release families still need their own 5m/15m entry comparison. The strict filter also remains regime-sensitive, particularly in August/September.
+
+
 ### The early-start clue: momentum is still bullish at the bearish 4h reversal
 
 A feature check on the strict 4h SELL candidate found a particularly important pattern:

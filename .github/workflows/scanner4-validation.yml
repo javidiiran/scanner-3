@@ -7,6 +7,7 @@ on:
       - scanner4-three-baskets-two-motors
       - scanner4-basket-controls-and-direction
       - scanner4-signal-report-motor-labels
+      - scanner4-status-six-timeframe-circles
       - main
     paths:
       - "scanner4_engine.py"

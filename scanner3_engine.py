@@ -623,7 +623,8 @@ def run_scanner3(manual_report=False):
     btc_ratings=s.fetch_btc_reporting_technical_ratings(btc,btcdata,ratings.get(btc,{}))
     report_date,report_number=s._next_report_number(st)
     message=s.build_report(report_number,btc,btcdata,ordered,btcdata.get("rsi_1h"),btc_ratings,
-        include_signal_technical_details=True,xaut_symbol=s.XAUT_SYMBOL,xaut_data=bundles.get(s.XAUT_SYMBOL,{}))
+        include_signal_technical_details=True,xaut_symbol=s.XAUT_SYMBOL,xaut_data=bundles.get(s.XAUT_SYMBOL,{}),
+        market_phases=phases)
     message=message.replace("Scanner 7.97","Scanner 3")
     message+=(f"\n\n🌐 پوشش همین چرخه: Futures {len(futures_symbols)} نماد | Spot {len(spot_symbols)} نماد | مجموع {len(symbols)}")
     if manual_report:

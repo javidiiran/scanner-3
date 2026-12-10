@@ -1,4 +1,4 @@
-name: Scanner 4 Build Validation # validates basket, three MACD motors, and per-motor filter diagnostics
+name: Scanner 4 Build Validation # validates basket, three MACD motors, per-motor filter diagnostics, and pass/fail factor counts
 
 on:
   push:

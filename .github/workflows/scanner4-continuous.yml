@@ -12,7 +12,7 @@ on:
       - ".github/workflows/scanner4-continuous.yml"
       - "requirements.txt"
   schedule:
-    - cron: "0 */6 * * *"
+    - cron: "0 */5 * * *"
 
 permissions:
   contents: write
@@ -20,7 +20,7 @@ permissions:
 
 concurrency:
   group: scanner4-continuous
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   scan:
@@ -50,110 +50,6 @@ jobs:
           python -u scanner4_engine.py
           python -u scanner4_runner.py --self-test
           python -u scanner4_continuous.py --self-test
-
-      - name: Delete older Scanner 4 workflow runs
-        uses: actions/github-script@v7
-        with:
-          script: |
-            const owner = context.repo.owner;
-            const repo = context.repo.repo;
-            const workflow_id = "scanner4-continuous.yml";
-            const oldRuns = [];
-            let page = 1;
-
-            // Read every page: completed, failed, cancelled, queued and running.
-            while (true) {
-              const response = await github.rest.actions.listWorkflowRuns({
-                owner, repo, workflow_id, per_page: 100, page
-              });
-              const runs = response.data.workflow_runs || [];
-              oldRuns.push(...runs);
-              if (runs.length < 100) break;
-              page += 1;
-            }
-
-            const targets = oldRuns.filter(run => run.id !== context.runId);
-            core.info("Found " + targets.length + " older Scanner 4 workflow runs.");
-
-            // GitHub requires a run to be completed before it can be deleted.
-            const activeRuns = targets.filter(run =>
-              run.status === "queued" || run.status === "in_progress"
-            );
-
-            for (const run of activeRuns) {
-              try {
-                await github.rest.actions.cancelWorkflowRun({
-                  owner, repo, run_id: run.id
-                });
-                core.info("Cancelled older run " + run.id + "; waiting for completion.");
-              } catch (error) {
-                core.warning("Could not cancel run " + run.id + ": " + error.message);
-              }
-            }
-
-            // Give cancelled runs time to reach a deletable completed state.
-            for (const run of activeRuns) {
-              let completed = false;
-              for (let attempt = 0; attempt < 30; attempt++) {
-                await new Promise(resolve => setTimeout(resolve, 2000));
-                try {
-                  const current = await github.rest.actions.getWorkflowRun({
-                    owner, repo, run_id: run.id
-                  });
-                  if (current.data.status === "completed") {
-                    completed = true;
-                    break;
-                  }
-                } catch (error) {
-                  core.warning("Could not recheck run " + run.id + ": " + error.message);
-                  break;
-                }
-              }
-              if (!completed) {
-                core.warning("Run " + run.id + " did not complete within 60 seconds; it will not be force-deleted.");
-              }
-            }
-
-            for (const run of targets) {
-              try {
-                const current = await github.rest.actions.getWorkflowRun({
-                  owner, repo, run_id: run.id
-                });
-                if (current.data.status !== "completed") {
-                  core.warning("Skipping run " + run.id + " because its status is " + current.data.status + ".");
-                  continue;
-                }
-                await github.rest.actions.deleteWorkflowRun({
-                  owner, repo, run_id: run.id
-                });
-                core.info("Deleted older Scanner 4 run " + run.id + ".");
-              } catch (error) {
-                core.warning("Could not delete Scanner 4 run " + run.id + ": " + error.message);
-              }
-            }
-
-      - name: Stop competing Scanner 3 sessions
-        uses: actions/github-script@v7
-        with:
-          script: |
-            const owner = context.repo.owner;
-            const repo = context.repo.repo;
-            for (const workflow_id of ["scan.yml", "scanner3-continuous.yml"]) {
-              for (const status of ["queued", "in_progress"]) {
-                const response = await github.rest.actions.listWorkflowRuns({
-                  owner, repo, workflow_id, status, per_page: 100
-                });
-                for (const run of response.data.workflow_runs) {
-                  if (run.id === context.runId) continue;
-                  try {
-                    await github.rest.actions.cancelWorkflowRun({owner, repo, run_id: run.id});
-                    core.info("Cancelled competing Scanner 3 run " + run.id + " (" + status + ")");
-                  } catch (error) {
-                    core.warning("Could not cancel Scanner 3 run " + run.id + ": " + error.message);
-                  }
-                }
-              }
-            }
 
       - name: Run Scanner 4
         env:

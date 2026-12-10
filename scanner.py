@@ -1248,6 +1248,78 @@ def _fetch_latest_closed_1m_price(symbol: str) -> tuple[str, float | None]:
         LOG.warning("Current 1m price unavailable for manual report %s: %s", symbol, exc)
         return symbol, None
 
+
+def send_manual_report_from_saved_state() -> int:
+    """Send the combined manual report immediately from persisted state; do not launch a market scan."""
+    state = load_state()
+    data = state.get(STATE_KEY, {})
+    if not isinstance(data, dict):
+        data = {}
+    today = datetime.now(REPORT_TIMEZONE).date().isoformat()
+    history = data.get("daily_signal_history", [])
+    if data.get("daily_signal_history_date_tehran") != today or not isinstance(history, list):
+        history = []
+    history = [item for item in history if isinstance(item, dict)]
+    symbols = sorted({str(item.get("symbol", "")).strip().upper()
+                      for item in history if str(item.get("symbol", "")).strip()})
+    prices: dict[str, float | None] = {}
+    with ThreadPoolExecutor(max_workers=min(WORKERS, max(1, len(symbols)))) as pool:
+        jobs = {pool.submit(_fetch_latest_closed_1m_price, symbol): symbol for symbol in symbols}
+        for future in as_completed(jobs):
+            try:
+                symbol, price = future.result()
+                prices[symbol] = price
+            except Exception:
+                prices[jobs[future]] = None
+
+    counts = data.get("last_cycle_filter_rejections", {})
+    if not isinstance(counts, dict):
+        counts = {}
+    checked = data.get("last_cycle_filter_rejections_at_ms")
+    try:
+        checked_label = (datetime.fromtimestamp(float(checked) / 1000, tz=timezone.utc)
+                         .astimezone(REPORT_TIMEZONE).strftime("%Y-%m-%d %H:%M:%S")
+                         if checked else "هنوز چرخه‌ای ثبت نشده")
+    except (TypeError, ValueError, OverflowError, OSError):
+        checked_label = "نامشخص"
+
+    labels = {
+        "symbols_scanned": "کل نمادهای اسکن‌شده",
+        "futures_symbols_scanned": "نمادهای Futures",
+        "spot_symbols_scanned": "نمادهای Spot",
+        "daily_rank_coverage": "پوشش رتبه ADX/ER روزانه",
+        "data_errors": "خطاهای داده",
+        "all_market_pending_1m": "در انتظار تأیید 1m",
+        "all_market_candidates": "نامزدهای سیگنال",
+        "all_market_signals": "سیگنال‌های نهایی",
+    }
+    lines = [
+        "📋 گزارش دستی Scanner 3",
+        f"تاریخ گزارش (تهران): {today}",
+        f"زمان آخرین چرخه اسکن: {checked_label}",
+        "",
+        "📊 آمار چرخه و فیلترها",
+    ]
+    if counts:
+        lines.extend(f"{labels.get(key, key)}: {value}" for key, value in sorted(counts.items()))
+    else:
+        lines.append("هنوز آمار چرخه‌ای در state ذخیره نشده است.")
+    rejection_rows = [
+        f"{key.removeprefix('all_market_')}: {value}"
+        for key, value in sorted(counts.items())
+        if key.startswith("all_market_")
+        and key not in {"all_market_pending_1m", "all_market_candidates", "all_market_signals"}
+    ]
+    lines.extend(["", "مراحل رد فیلترها:", *(rejection_rows or ["در این چرخه موردی رد نشده است."]),
+                  "", _daily_signal_history_text(history, prices)])
+    message = "\n".join(lines)
+    delivered = send_telegram_report_with_images(message, [])
+    if not delivered:
+        LOG.error("Combined manual report was not confirmed delivered to Telegram")
+        return 1
+    LOG.info("Combined manual report delivered from saved state: %d daily signals", len(history))
+    return 0
+
 def stale_data_report(stale_symbols: list[str]) -> str:
     shown = ", ".join(stale_symbols[:20])
     if len(stale_symbols) > 20:
@@ -1346,7 +1418,6 @@ def send_telegram(message: str) -> bool:
             {"text": "■ STOP SCAN", "callback_data": "scanner3_stop"},
         ],
         [{"text": "📋 MANUAL REPORT", "callback_data": "scanner3_manual_report"}],
-        [{"text": "🧰 FILTER REPORT", "callback_data": "scanner3_filter_report"}],
     ]
     reply_markup = {"inline_keyboard": keyboard}
     try:
@@ -2596,6 +2667,8 @@ if __name__ == "__main__":
         _self_test()
     else:
         try:
+            if "--manual-report-only" in sys.argv:
+                sys.exit(send_manual_report_from_saved_state())
             sys.exit(run(manual_report="--manual-report" in sys.argv))
         except Exception:
             LOG.exception("Scanner 3 failed")

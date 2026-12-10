@@ -1401,7 +1401,10 @@ def _self_test():
     assert _rolling_24h_change(hourly_fixture, now_ms=25 * TIMEFRAMES["1h"]) == 10.0
     assert _rolling_24h_change(hourly_fixture, now_ms=24 * TIMEFRAMES["1h"]) is None
     assert _rolling_24h_change(hourly_fixture[1:], now_ms=25 * TIMEFRAMES["1h"]) is None
-    gap_fixture = hourly_fixture[:25]
+    gap_fixture = [
+        type("GapCandleFixture", (), {"time": c.time, "close": c.close, "volume": c.volume})()
+        for c in hourly_fixture[:25]
+    ]
     gap_fixture[10].time += 60_000
     assert _rolling_24h_change(gap_fixture, now_ms=25 * TIMEFRAMES["1h"]) is None
     assert _rolling_24h_volume_growth(hourly_fixture, now_ms=48 * TIMEFRAMES["1h"]) == 100.0

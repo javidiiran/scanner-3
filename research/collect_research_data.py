@@ -60,14 +60,14 @@ def main():
     sample=sorted(sample,key=lambda x:x["rank"])
     if len(sample)<a.count: raise RuntimeError("Not enough Kraken-listed assets; do not lower sample silently")
     manifest={"created_utc":datetime.now(timezone.utc).isoformat(),"seed":a.seed,"count":len(sample),
-              "futures_history_days":a.days,"rank_snapshot":"CoinGecko USD market cap ranks, frozen now",
+              "futures_history_days":a.days,"lower_timeframe_lookbacks_days":{"15m":30,"5m":14,"1m":3},"rank_snapshot":"CoinGecko USD market cap ranks, frozen now",
               "assets":sample,"coverage":[]}
     now=int(time.time())
     for i,asset in enumerate(sample,1):
         print("[%d/%d] %s rank=%s"%(i,len(sample),asset["symbol"],asset["rank"]),flush=True)
         for contract in asset["futures"]:
-            for tf,mins in (("1h",60),("4h",240),("1d",1440)):
-                start=now-a.days*86400; rows=[]
+            for tf,mins,lookback in (("1h",60,a.days),("4h",240,a.days),("1d",1440,a.days),("15m",15,30),("5m",5,14),("1m",1,3)):
+                start=now-lookback*86400; rows=[]
                 while start<now:
                     end=min(now,start+mins*60*400)
                     url="https://futures.kraken.com/api/charts/v1/trade/%s/%s?from=%d&to=%d"%(contract,tf,start,end)
@@ -90,7 +90,7 @@ def main():
                 try:
                     d=get("https://api.kraken.com/0/public/OHLC?pair=%s&interval=%d"%(urllib.parse.quote(pair),interval))
                     key=next(k for k in d["result"] if k!="last")
-                    rows=[[int(float(c[0])*1000,*c[1:7])] for c in d["result"][key]]
+                    rows=[[int(float(c[0])*1000),*c[1:7]] for c in d["result"][key]]
                     rel="spot/%s_%s.csv.gz"%(asset["symbol"],tf); path=out/rel; path.parent.mkdir(parents=True,exist_ok=True)
                     with gzip.open(path,"wt",newline="") as f:
                         w=csv.writer(f); w.writerow(["timestamp_ms","open","high","low","close","vwap","volume","count"]); w.writerows(rows)

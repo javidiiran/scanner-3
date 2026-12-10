@@ -194,6 +194,21 @@ However, these thresholds were selected after inspecting this same 100-asset sam
 Important count caveat: the structural report's 69,721 "deduplicated" total is a sum of per-family de-duplication, not the number of unique market episodes across different families. Per-family metrics are valid for their own comparison, but cross-family counts must not be interpreted as independent events. The reporting code will be corrected to publish unique directional episodes separately.
 
 
+
+## Entry timing after the 4h structural start — first replay
+
+The first lower-timeframe replay after the filtered 4h structural SELL event completed (run 48513431592, artifact 16387093047). It used only the available Futures lower-timeframe window (30 days of 5m and 90 days of 15m), so event counts are small:
+
+- Core daily-bearish + ATR-rank <=25% variant: immediate next-5m entry, 1.5 ATR stop: 15 trades, 66.7% wins, +0.367R net10 / +0.068R net20.
+- Adding ADX-not-rising: immediate next-5m entry, 1.5 ATR stop: 11 trades, 72.7% wins, +0.552R net10 / +0.286R net20.
+- Adding ADX-not-rising and volume ratio <4: immediate next-5m entry, 1.5 ATR stop: 9 trades, 77.8% wins, +0.675R net10 / +0.405R net20.
+- The strongest pullback-style result was a 15m EMA20 pullback followed by a 5m SQZMOM trigger: 9 trades in the ADX-not-rising variant, 7 wins, +0.694R net10 / +0.444R net20. The stricter volume variant had 8 trades, +0.606R net10 / +0.337R net20.
+- A 5m SQZMOM trigger with 15m SQZMOM color agreement (stop 2 ATR) had 9 trades and +0.429R net10 / +0.192R net20 in the strict variant. The 15m Impulse agreement variant was weaker.
+- SMC fresh-break/retest was absent in all nine pullback-SQZMOM trades; the nearest recorded SMC distance was beyond 2 ATR. SMC should not be mandatory for this setup.
+
+This suggests the practical sequence to test is **4h structural SELL start → wait for a controlled 15m EMA20 pullback → 5m SQZMOM re-acceleration**. An immediate 5m entry is a valid baseline. The 15m Impulse filter did not show incremental value in this tiny sample; 15m SQZMOM color is worth testing separately. These are exploratory results, not approval: fewer than 15 trades per method, lower-timeframe history was only 30/90 days, and the 180-day Futures collection is still running.
+
+
 ## Next mandatory data acquisition
 
 Before the next 4h entry comparison, extend lower-timeframe coverage so 4h start events and execution bars overlap across the same historical window:

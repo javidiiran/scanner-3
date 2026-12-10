@@ -13,6 +13,8 @@ def main():
     p.add_argument("--count",type=int,default=100)
     p.add_argument("--days",type=int,default=180)
     p.add_argument("--seed",type=int,default=3972026)
+    p.add_argument("--sample-symbols-file",default=None,
+                   help="Freeze the exact research sample symbols instead of reselecting by current ranks")
     p.add_argument("--out",default="scanner3_research_data")
     a=p.parse_args()
     out=Path(a.out); out.mkdir(parents=True,exist_ok=True)
@@ -46,27 +48,39 @@ def main():
         if s not in sp and s not in fu: continue
         eligible.append({"id":c["id"],"name":c["name"],"symbol":s,"rank":c["market_cap_rank"],
                          "market_cap":c.get("market_cap"),"spot_pairs":sp.get(s,[]),"futures":sorted(fu.get(s,[]),key=lambda x:(not x.startswith("PF_"),x))[:1]})
-    rng=random.Random(a.seed)
-    bands=[(1,50),(51,150),(151,300),(301,500)]
-    sample=[]
-    for lo,hi in bands:
-        group=[x for x in eligible if x["rank"] and lo<=x["rank"]<=hi]
-        rng.shuffle(group); sample.extend(group[:a.count//4])
-    have={x["symbol"] for x in sample}
-    rest=[x for x in eligible if x["symbol"] not in have]
-    rng.shuffle(rest); sample.extend(rest[:a.count-len(sample)])
-    btc=next((x for x in eligible if x["symbol"]=="BTC"),None)
-    if btc and "BTC" not in {x["symbol"] for x in sample}: sample[-1]=btc
-    sample=sorted(sample,key=lambda x:x["rank"])
+    if a.sample_symbols_file:
+        frozen_symbols=[x.strip().upper() for x in Path(a.sample_symbols_file).read_text().splitlines() if x.strip()]
+        if len(frozen_symbols)!=a.count or len(set(frozen_symbols))!=a.count:
+            raise RuntimeError("Frozen symbol file must contain exactly --count unique symbols")
+        by_symbol={x["symbol"]:x for x in eligible}
+        missing=[symbol for symbol in frozen_symbols if symbol not in by_symbol]
+        if missing:
+            raise RuntimeError("Frozen sample symbols no longer eligible on Kraken/CoinGecko: "+",".join(missing))
+        sample=[by_symbol[symbol] for symbol in frozen_symbols]
+    else:
+        rng=random.Random(a.seed)
+        bands=[(1,50),(51,150),(151,300),(301,500)]
+        sample=[]
+        for lo,hi in bands:
+            group=[x for x in eligible if x["rank"] and lo<=x["rank"]<=hi]
+            rng.shuffle(group); sample.extend(group[:a.count//4])
+        have={x["symbol"] for x in sample}
+        rest=[x for x in eligible if x["symbol"] not in have]
+        rng.shuffle(rest); sample.extend(rest[:a.count-len(sample)])
+        btc=next((x for x in eligible if x["symbol"]=="BTC"),None)
+        if btc and "BTC" not in {x["symbol"] for x in sample}: sample[-1]=btc
+        sample=sorted(sample,key=lambda x:x["rank"])
     if len(sample)<a.count: raise RuntimeError("Not enough Kraken-listed assets; do not lower sample silently")
     manifest={"created_utc":datetime.now(timezone.utc).isoformat(),"seed":a.seed,"count":len(sample),
-              "futures_history_days":a.days,"lower_timeframe_lookbacks_days":{"15m":30,"5m":14,"1m":3},"rank_snapshot":"CoinGecko USD market cap ranks, frozen now",
+              "futures_history_days":a.days,"lower_timeframe_lookbacks_days":{"15m":90,"5m":30,"1m":7},
+              "sample_symbols_frozen":bool(a.sample_symbols_file),
+              "rank_snapshot":"CoinGecko USD market cap ranks; original 100-symbol research sample frozen" if a.sample_symbols_file else "CoinGecko USD market cap ranks, frozen now",
               "assets":sample,"coverage":[]}
     now=int(time.time())
     for i,asset in enumerate(sample,1):
         print("[%d/%d] %s rank=%s"%(i,len(sample),asset["symbol"],asset["rank"]),flush=True)
         for contract in asset["futures"]:
-            for tf,mins,lookback in (("1h",60,a.days),("4h",240,a.days),("1d",1440,a.days),("15m",15,30),("5m",5,14),("1m",1,3)):
+            for tf,mins,lookback in (("1h",60,a.days),("4h",240,a.days),("1d",1440,a.days),("15m",15,90),("5m",5,30),("1m",1,7)):
                 start=now-lookback*86400; rows=[]
                 while start<now:
                     end=min(now,start+mins*60*400)

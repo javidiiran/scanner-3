@@ -7,12 +7,22 @@ controlled replacement is explicitly approved.
 
 ## Market baskets
 
-1. Build the 20-member Kraken Futures basket first, ranked by daily ADX+ER.
-2. Build the 20-member Kraken Spot basket second, skipping every underlying
-   asset already selected for Futures and continuing down the Spot ranking
-   until 20 unique Spot assets have been selected.
-3. The scanner universe is exactly those selected basket members (up to 40
-   where Kraken has enough valid daily data). No BTC/XAUT symbol is force-added.
+1. **Basket 1:** the 20 highest-ranked Kraken Futures assets by daily ADX+ER.
+2. **Basket 2:** the 20 highest-ranked Kraken Spot assets by daily ADX+ER,
+   excluding every underlying asset already present in Basket 1. Continue down
+   the Spot ranking until 20 distinct non-overlapping assets are selected.
+3. **Basket 3:** the 10 largest positive daily percentage movers and the 10
+   largest negative daily percentage movers on Kraken Futures (20 total).
+4. BTC (PF_XBTUSD) and gold (PF_XAUTUSD) are always scanned by both motors,
+   even when absent from all three baskets. If either is already in a basket,
+   it is not scanned a second time under an extra always-watch membership.
+   When neither is in a basket, signal provenance is recorded as
+   `always_watch` (permanent BTC/gold monitoring). Their current status is
+   included in the initial/automatic signal reports and a compact update is
+   sent at least once per UTC hour.
+5. The scan universe is the union of the three baskets and any BTC/XAUT assets
+   not already represented in a basket. Basket overlap between Basket 1 and
+   Basket 2 is forbidden; Basket 3 may overlap either ranked basket.
 4. Daily strength score matches the existing Scanner 3 daily ranking formula:
    \`(clamp(ADX_1d, 0, 100) + 100 * clamp(ER_1d, 0, 1)) / 2\`.
    ER is Kaufman's 14-change efficiency ratio over contiguous closed daily
@@ -77,6 +87,9 @@ close-based structure breaks, and high/low mitigation.
 - \`scanner4_continuous.py\`: 350-minute GitHub Actions session, 1-minute scan
   cadence, Telegram START/STOP/MANUAL REPORT/clear controls and per-member
   basket removal controls.
+- Each signal explicitly identifies its basket and originating motor. The
+  same asset can be independently evaluated in Basket 3 and a ranked basket;
+  its signal record preserves that basket provenance.
 - Automated reports include six-timeframe Technical Ratings and Impulse MACD
   status for each signal (5m, 15m, 30m, 1h, 4h, 1d). Manual reports omit those
   six-timeframe details and instead show all today's signals with issue price,

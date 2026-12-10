@@ -11,6 +11,10 @@ on:
         description: "Frozen 100-asset data artifact ID"
         required: true
         default: "16377447163"
+      spot_artifact_id:
+        description: "Latest Spot 5m/15m supplement artifact ID"
+        required: true
+        default: "16384700876"
 permissions:
   contents: read
   actions: read
@@ -24,6 +28,7 @@ jobs:
     env:
       PYTHONUNBUFFERED: "1"
       ARTIFACT_ID: ${{ github.event.inputs.artifact_id || '16377447163' }}
+      SPOT_ARTIFACT_ID: ${{ github.event.inputs.spot_artifact_id || '16384700876' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -45,6 +50,36 @@ jobs:
           mkdir scanner3_research_data
           unzip -q scanner3_research_data.zip -d scanner3_research_data
           test -s scanner3_research_data/manifest.json
+      - name: Merge latest Spot 5m/15m supplement
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          curl --fail --location --retry 3 \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$SPOT_ARTIFACT_ID/zip" \
+            --output scanner3_spot_entry_data.zip
+          mkdir scanner3_spot_entry_data
+          unzip -q scanner3_spot_entry_data.zip -d scanner3_spot_entry_data
+          cp scanner3_spot_entry_data/spot/*.csv.gz scanner3_research_data/spot/
+          cp scanner3_spot_entry_data/spot_entry_manifest.json scanner3_research_data/
+          python - <<'PY'
+          import csv
+          from pathlib import Path
+          path=Path("scanner3_research_data/coverage.csv")
+          with path.open(newline="",encoding="utf-8") as f:
+              reader=csv.DictReader(f); fields=reader.fieldnames; rows=list(reader)
+          seen={(r["symbol"],r["venue"],r["timeframe"]) for r in rows}
+          with open("scanner3_spot_entry_data/spot_entry_coverage.csv",newline="",encoding="utf-8") as f:
+              for item in csv.DictReader(f):
+                  key=(item["symbol"],item["venue"],item["timeframe"])
+                  if item.get("file") and int(item.get("rows") or 0)>0 and key not in seen:
+                      rows.append({k:item.get(k,"") for k in fields})
+                      seen.add(key)
+          with path.open("w",newline="",encoding="utf-8") as f:
+              writer=csv.DictWriter(f,fieldnames=fields);writer.writeheader();writer.writerows(rows)
+          print("Merged Spot entry coverage rows:",sum(1 for r in rows if r["venue"]=="spot" and r["timeframe"] in ("5m","15m")))
+          PY
       - name: Replay 1h and 4h crosses with SQZMOM entry families
         run: |
           python -u research/trend_cross_entry_replay.py \

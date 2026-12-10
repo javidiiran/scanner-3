@@ -615,13 +615,15 @@ def _self_test() -> None:
         aligned_15m_order_block_breakout = lambda *args, **kwargs: {
             "direction": "BUY", "ob_kind": "internal", "ob_low": 10.0, "ob_high": 11.0
         }
+        post_trigger_state = dict(trigger.state)
+        post_trigger_state["trigger_confirmed_at_ms"] = 900_000
         waiting5 = advance_motor_candidate(
-            trigger.state, motor_id="motor1", symbol="TEST", basket_id="futures_adxer",
+            post_trigger_state, motor_id="motor1", symbol="TEST", basket_id="futures_adxer",
             allowed_direction="BUY", now_ms=1_000_000,
             trigger_line=[0, -1, 0.5], trigger_bar_time_ms=60_000,
             trigger_interval_ms=3_600_000, alignment_lines=aligned,
             fifteen_minute_line=[0, 1], five_minute_line=[0, 1],
-            one_minute_line=[0, -1], five_minute_bar_time_ms=900_000,
+            one_minute_line=[0, -1], five_minute_bar_time_ms=1_800_000,
             one_minute_candles=[], fifteen_minute_candles=[{"time": 900_000}],
         )
         assert waiting5.state and waiting5.state["stage"] == "WAIT_5M"

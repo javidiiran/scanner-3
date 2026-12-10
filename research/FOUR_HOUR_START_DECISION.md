@@ -291,3 +291,11 @@ Before the next 4h entry comparison, extend lower-timeframe coverage so 4h start
 ## Current status
 
 No production change is approved. Keep main unchanged and keep Scanner 7.97 isolated. Continue on this research branch only.
+
+## Research-branch engine update — 2026-12-10
+
+The shared live signal core on `research/50-asset-start-study` now receives closed 4h and daily context. A candidate is rejected when neither timeframe has a directional bias matching the candidate. It deliberately does **not** require 4h and daily to agree: the strongest bearish structural reversal candidates often occur while 4h momentum/EMA structure is still temporarily bullish inside a bearish daily regime. Pending 1m candidates revalidate the same context.
+
+This corrects the earlier implementation gap where `higher_context` existed as an argument but was not populated by the active engine. The exact-engine replay has been extended to load historical 4h candles and is being rerun against the frozen Futures sample.
+
+This is still a context gate on the existing 1h start/continuation core, not yet the independent 4h structural start motor. The three 4h families remain research-only until the full lower-timeframe entry comparison, cost sensitivity, asset/time holdouts and forward shadow evaluation are complete. Production `main` and Scanner 7.97 remain unchanged.

@@ -902,70 +902,131 @@ def _send_basket_with_delete_controls(data):
 
 
 def _create_scanner4_1h_chart(symbol: str, output_dir: str, filename: str) -> str:
-    """Render the actual Scanner 4 MD histogram bars and their connected endpoints."""
+    """Render 50 closed 1h candles, 15m SMC boxes, 1h Impulse MD/Signal and 1h RSI/EMA signal."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
+    from matplotlib.patches import Rectangle
+
     candles_all = _fetch_cached_candles(symbol, "1h", TIMEFRAMES["1h"])
-    if len(candles_all) < 50 + engine.DEFAULT_LENGTH_MA:
+    candles15 = _fetch_cached_candles(symbol, "15m", TIMEFRAMES["15m"])
+    warmup = market.IMPULSE_LENGTH + market.IMPULSE_SIGNAL_LENGTH + 20
+    if len(candles_all) < max(50, warmup):
         raise RuntimeError(f"Insufficient closed 1h candles for Scanner 4 chart: {len(candles_all)}")
-    endpoints_all = _line(candles_all)
+    if len(candles15) < max(market.SMC_OB_ATR_LENGTH, market.SMC_SWING_LENGTH) + 2:
+        raise RuntimeError(f"Insufficient closed 15m SMC history for {symbol}: {len(candles15)}")
+
+    md_all, md_signal_all = market.impulse_macd_series(candles_all)
+    rsi_all = market.rsi_values([float(bar.close) for bar in candles_all], 14)
+    valid_rsi = [float(value) for value in rsi_all if value is not None]
+    rsi_ema = market.ema(valid_rsi, 9)
+    rsi_signal_all = [None] * (len(rsi_all) - len(valid_rsi)) + rsi_ema
+
     candles = candles_all[-50:]
-    endpoints = endpoints_all[-50:]
-    if len(endpoints) != 50 or any(value is None for value in endpoints):
-        raise RuntimeError("Could not calculate 50 complete MD histogram endpoint values")
+    md = md_all[-50:]
+    md_signal = md_signal_all[-50:]
+    rsi = rsi_all[-50:]
+    rsi_signal = rsi_signal_all[-50:]
+    if any(value is None for series in (md, md_signal, rsi, rsi_signal) for value in series):
+        raise RuntimeError(f"Could not calculate complete 1h indicators for {symbol}")
 
     plt.rcParams.update({"font.size": 9, "axes.grid": True, "grid.alpha": 0.22})
-    fig, (price_ax, macd_ax) = plt.subplots(
-        2, 1, figsize=(13, 8), sharex=True,
-        gridspec_kw={"height_ratios": [3, 1.25]}, constrained_layout=True,
+    fig, (price_ax, macd_ax, rsi_ax) = plt.subplots(
+        3, 1, figsize=(14, 11), sharex=True,
+        gridspec_kw={"height_ratios": [3.2, 1.5, 1.35]}, constrained_layout=True,
     )
     market._draw_candles(price_ax, candles)
+    visible_low = min(bar.low for bar in candles)
+    visible_high = max(bar.high for bar in candles)
+    price_span = max(visible_high - visible_low, abs(visible_high) * 0.001)
+    y_min, y_max = visible_low - price_span * 0.08, visible_high + price_span * 0.08
+
+    # Calculate Order Blocks exclusively from closed 15m candles, then project their
+    # source timestamps onto the 1h price chart; the displayed candles remain 1h.
+    smc_boxes = market._smc_build_all_boxes(candles15)
+    first_1h_time = int(candles[0].time)
+    last_1h_time = int(candles[-1].time)
+    box_count = 0
+    for kind, ob in smc_boxes:
+        lo, hi = market._smc_price_bounds(ob)
+        if not (math.isfinite(lo) and math.isfinite(hi) and hi > y_min and lo < y_max):
+            continue
+        if ob.source_index < 0 or ob.source_index >= len(candles15):
+            continue
+        source_time = int(candles15[ob.source_index].time)
+        if source_time > last_1h_time + TIMEFRAMES["1h"]:
+            continue
+        left = max(0.0, (source_time - first_1h_time) / TIMEFRAMES["1h"])
+        if left > 49:
+            continue
+        color = market.SMC_COLORS.get((kind, ob.bias), "#9CA3AF")
+        price_ax.add_patch(Rectangle(
+            (left - 0.42, lo), 49.75 - (left - 0.42), hi - lo,
+            facecolor=color, edgecolor=color, alpha=0.25, linewidth=1.1, zorder=1,
+        ))
+        price_ax.text(49.4, (lo + hi) / 2,
+                      f"15m {kind.upper()} {'BULL' if ob.bias == 1 else 'BEAR'}",
+                      color=color, fontsize=7, ha="right", va="center",
+                      bbox={"facecolor": "#111827", "edgecolor": "none", "alpha": 0.72, "pad": 1.1},
+                      zorder=5)
+        box_count += 1
+
     price_ax.set_title(
-        f"{symbol} | 1h | 50 closed candles | MD histogram endpoint slope",
+        f"{symbol} | 1h price (50 closed candles) | SMC Order Blocks from 15m ({box_count})",
         fontsize=12, weight="bold",
     )
     price_ax.set_ylabel("Price")
-
     x = list(range(50))
-    values = [float(value) for value in endpoints]
-    slope_colors = []
-    for index, value in enumerate(values):
-        previous = values[index - 1] if index else value
-        slope_colors.append("#00A86B" if value > previous else "#D64545" if value < previous else "#9E9E9E")
-    macd_ax.bar(x, values, width=0.66, color=slope_colors, alpha=0.38, label="Impulse MD histogram")
-    macd_ax.plot(
-        x, values, color="#2962FF", linewidth=1.6, marker="o", markersize=2.8,
-        label="Connected bar endpoints — Scanner 4 slope criterion",
-    )
+    md_values = [float(value) for value in md]
+    md_signal_values = [float(value) for value in md_signal]
+    macd_ax.plot(x, md_values, color="#2962FF", linewidth=1.6, label="Impulse MACD Line (MD)")
+    macd_ax.plot(x, md_signal_values, color="#FF6D00", linewidth=1.5, label="Impulse Signal")
     macd_ax.axhline(0, color="#888888", linewidth=0.8, alpha=0.8)
-    macd_ax.set_ylabel("MD histogram")
-    macd_ax.legend(loc="upper left", frameon=False)
-    market._format_chart_time_axis(macd_ax, candles)
+    macd_ax.set_ylabel("Impulse MACD")
+    macd_ax.legend(loc="upper left", ncol=2, frameon=False)
+
+    rsi_values = [float(value) for value in rsi]
+    rsi_signal_values = [float(value) for value in rsi_signal]
+    rsi_ax.plot(x, rsi_values, color="#7E57C2", linewidth=1.6, label="RSI (14)")
+    rsi_ax.plot(x, rsi_signal_values, color="#FBC02D", linewidth=1.5, label="RSI Signal (EMA 9)")
+    rsi_ax.axhline(70, color="#EF5350", linestyle="--", linewidth=0.8, alpha=0.8)
+    rsi_ax.axhline(50, color="#888888", linestyle=":", linewidth=0.8, alpha=0.8)
+    rsi_ax.axhline(30, color="#26A69A", linestyle="--", linewidth=0.8, alpha=0.8)
+    rsi_ax.set_ylim(0, 100)
+    rsi_ax.set_ylabel("RSI")
+    rsi_ax.legend(loc="upper left", ncol=2, frameon=False)
+    market._format_chart_time_axis(rsi_ax, candles)
 
     path = str(Path(output_dir) / filename)
-    fig.savefig(path, dpi=120, bbox_inches="tight")
+    fig.savefig(path, dpi=130, bbox_inches="tight")
     plt.close(fig)
     return path
 
 
 def _send_chart_images(signals):
-    # Charts are supplemental: the complete text report is always sent first.
+    # Signal-symbol charts first; BTC and gold are always appended after every report.
     import tempfile
     images = []
-    with tempfile.TemporaryDirectory(prefix="scanner4-charts-") as directory:
-        seen_symbols = set()
-        for item in signals:
-            symbol = item["symbol"]
-            if symbol in seen_symbols:
-                continue
+    chart_symbols = []
+    seen_symbols = set()
+    for item in signals or []:
+        symbol = item["symbol"]
+        if symbol not in seen_symbols:
             seen_symbols.add(symbol)
+            chart_symbols.append(symbol)
+    for symbol in ALWAYS_WATCH_SYMBOLS:
+        if symbol not in seen_symbols:
+            seen_symbols.add(symbol)
+            chart_symbols.append(symbol)
+
+    with tempfile.TemporaryDirectory(prefix="scanner4-charts-") as directory:
+        for symbol in chart_symbols:
             try:
                 path = _create_scanner4_1h_chart(symbol, directory, symbol.replace(":", "_") + "_1h.png")
                 if Path(path).is_file() and Path(path).stat().st_size > 1000:
                     with Path(path).open("rb") as handle:
-                        if handle.read(8) == b"\x89PNG\r\n\x1a\n":
-                            images.append((path, symbol + " | 1h"))
+                        if handle.read(8) == b"\\x89PNG\\r\\n\\x1a\\n":
+                            images.append((path, symbol + " | 1h price + 15m SMC + Impulse MACD + RSI"))
             except Exception as exc:
                 LOG.warning("Scanner 4 chart failed for %s: %s", symbol, exc)
         for path, caption in images:
@@ -977,14 +1038,13 @@ def _send_chart_images(signals):
             except Exception as exc:
                 LOG.warning("Scanner 4 photo delivery failed for %s: %s", caption, exc)
 
-
 def send_report(signals: list[dict[str, Any]], state: dict[str, Any], manual=False) -> bool:
     data = state[STATE_KEY]
     delivered = send_control_panel()
     # Basket names and per-symbol delete controls belong only in the manual report.
     message = _manual_report_text(data) if manual else _signal_text(signals, data, manual=False)
     delivered = _send_text(message) and delivered
-    if delivered and signals and not manual:
+    if delivered:
         _send_chart_images(signals)
     return delivered
 
@@ -1498,14 +1558,18 @@ def _self_test():
     assert _slope_label(None) == "N/A"
     original_fetch_cached = _fetch_cached_candles
     try:
-        chart_fixture = []
-        for i in range(100):
-            close = 100.0 + i * 0.1 + ((i % 5) - 2) * 0.03
-            chart_fixture.append(market.Candle(
-                time=i * TIMEFRAMES["1h"], open=close - 0.05,
-                high=close + 0.4, low=close - 0.4, close=close, volume=100.0,
-            ))
-        _fetch_cached_candles = lambda symbol, timeframe, interval: chart_fixture
+        chart_fixture = {}
+        for timeframe, count, interval in (("1h", 100, TIMEFRAMES["1h"]),
+                                           ("15m", 320, TIMEFRAMES["15m"])):
+            rows = []
+            for i in range(count):
+                close = 100.0 + i * 0.1 + ((i % 5) - 2) * 0.03
+                rows.append(market.Candle(
+                    time=i * interval, open=close - 0.05,
+                    high=close + 0.4, low=close - 0.4, close=close, volume=100.0,
+                ))
+            chart_fixture[timeframe] = rows
+        _fetch_cached_candles = lambda symbol, timeframe, interval: chart_fixture[timeframe]
         with tempfile.TemporaryDirectory(prefix="scanner4-chart-test-") as directory:
             chart_path = _create_scanner4_1h_chart("PF_TESTUSD", directory, "test.png")
             assert Path(chart_path).is_file() and Path(chart_path).stat().st_size > 1000

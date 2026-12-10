@@ -75,3 +75,31 @@ The current `backtest_scanner3.py` is a six-symbol Kraken Futures replay, not th
 - [ ] Production changes proposed and independently validated.
 
 No production signal code was changed by this audit.
+
+
+## Observed latest main-branch backtest run (10 Dec 2026)
+
+Inspected GitHub Actions run [48490912879](https://github.com/javidiiran/scanner-3/actions/runs/48490912879), commit `9c9dcc1d316565c07d74d62b82665ecaf598eb52`. The workflow completed successfully and its compile/self-test steps passed. That only proves the current six-symbol script ran; it does not validate the requested study.
+
+Observed data counts printed by the run for each of the six Futures symbols were approximately:
+- 1m: 20,142 candles
+- 5m: 4,428 candles
+- 15m: 1,999 candles
+- 1h: 1,243 candles
+- 1d: 95 candles
+
+The requested evaluation window was 30 days, but the available 1m/5m/15m data counts are substantially below a full 30-day series. Since the live candidate requires 1m confirmation and the replay requires lower-timeframe candles, the effective evaluated period is not a fully covered 30-day sample. The report must use per-timeframe first/last timestamps and effective evaluation coverage, not just the requested `--days 30` value.
+
+Observed signal outcomes:
+- Unified combined engine: 6 signals, 6 resolved, 1 win, 5 losses, 16.67% win rate, average realized result -0.5833R.
+- The report's `engine_1` and `engine_2` buckets both show zero signals because the current candidate engine label is `ENGINE_ALL_MARKETS`, while the stats code still filters for the old labels `ENGINE_1_GENERAL` and `ENGINE_2_TREND_HUNTER`. Those two subtotals are therefore invalid/misleading; only the combined count is meaningful in this run.
+- Independent SMC-only breakout events: 221, 95 wins, 126 losses, 42.99% win rate, average +0.0747R before costs. This is a weak gross edge, not proof of a tradable strategy; fees/spread/slippage could erase it, and event clustering reduces the effective independent sample size.
+- SMC active-OB confluence did not improve the aggregate six-signal result: all six engine signals already had an active OB direction match. Only one signal matched a fresh OB breakout in the preceding three 15m bars, and that one trade won; one observation is not enough to accept the condition.
+- OB retest-hold group had zero observations in the six signal sample.
+
+### My interpretation
+
+The current replay does not justify keeping the current rules as proven, nor replacing them with a new hard rule. The most useful finding is diagnostic: the current signal engine produced very few trades and most were stopped, while its 24h MFE/MAE values are distorted by measuring beyond the simulated exit. The separate SMC breakout sample has only a small gross average return despite a 42.99% win rate. This points to testing entry timing, stop placement/volatility normalization, and post-breakout retest behavior separately—not simply tightening more filters.
+
+The next valid experiment must first fix data coverage and label consistency, then compare (a) pre-cross early impulse, (b) cross + OB breakout, (c) first OB/structure pullback, (d) 15m MACD-line turn between hourly crosses, and (e) 4h start with 1d context. Report event capture and trade P&L separately. Do not select rules from the six-signal outcome.
+

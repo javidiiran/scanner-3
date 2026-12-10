@@ -519,7 +519,6 @@ def _signal_text(signals: list[dict[str, Any]], data: dict[str, Any], manual=Fal
             lines.append("")
     else:
         lines.extend(["", "━━ وضعیت چرخه ━━", "در این چرخه سیگنال نهایی صادر نشد."])
-    lines.extend(["", _always_watch_status_text(data)])
     removed = set(data.get("removed_until_rebuild", []))
     lines.extend(["", _always_watch_status_text(data)])
     lines.append(f"\nسبد ۱ Futures ADX+ER: {len(data.get('futures_basket', []))}/20 | سبد ۲ Spot ADX+ER: {len(data.get('spot_basket', []))}/20 | سبد ۳ Futures Movers: {len(data.get('movers_basket', []))}/20")

@@ -477,7 +477,7 @@ def entry_family_replay(data_dir, coverage, events):
                         **activity,**smc,**result})
     return records,debug
 
-def summarize_rows(rows):
+def summarize_basic(rows):
     if not rows:
         return {"signals":0}
     wins=sum(r["outcome"]=="WIN" for r in rows)
@@ -491,7 +491,16 @@ def summarize_rows(rows):
         "median_risk_pct":statistics.median(r["risk_pct"] for r in rows),
         "median_delay_minutes":statistics.median(r["entry_delay_minutes"] for r in rows),
         "daily_aligned_share":statistics.mean(bool(r["daily_aligned"]) for r in rows),
+        "btc_daily_aligned_share":statistics.mean(bool(r["btc_daily_aligned"]) for r in rows),
     }
+
+def summarize_rows(rows):
+    result=summarize_basic(rows)
+    result["by_direction"]={
+        side:summarize_basic([r for r in rows if r["direction"]==side])
+        for side in ("BUY","SELL")
+    }
+    return result
 
 def summarize_entries(records):
     out={}

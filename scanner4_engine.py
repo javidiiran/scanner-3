@@ -183,7 +183,8 @@ def advance_candidate(
             current["last_1h_checked_bar_time_ms"] = hour_bar
             if slope_turn(one_hour_line, allowed_direction):
                 current["stage"] = "WAIT_15M_5M_OB"
-                current["one_hour_turn_bar_time_ms"] = hour_bar
+                # Order Blocks must be formed after the confirming 1h candle has CLOSED.
+                current["one_hour_turn_bar_time_ms"] = hour_bar + 60 * 60 * 1000
                 return CandidateResult(current, reason="one_hour_turn_confirmed")
         return CandidateResult(current, reason="waiting_one_hour_turn")
 
@@ -494,6 +495,36 @@ def _self_test() -> None:
         one_hour_bar_time_ms=1000, fifteen_minute_candles=[],
     )
     assert state.state and state.state["stage"] == "WAIT_15M_5M_OB"
+    assert state.state["one_hour_turn_bar_time_ms"] == 1000 + 60 * 60 * 1000
+
+    # A one-hour turn whose candle closed before the 4h trigger is not eligible.
+    old_hour = advance_candidate(
+        {"symbol":"TEST","direction":"BUY","stage":"WAIT_1H_TURN",
+         "created_at_ms":3_700_000,"trigger_detected_at_ms":3_700_000,
+         "last_4h_trigger_bar_time_ms":900,"last_1h_checked_bar_time_ms":-1},
+        symbol="TEST", allowed_direction="BUY", now_ms=3_800_000,
+        four_hour_line=[0,-1,-0.5], one_hour_line=[0,-1,0.5],
+        fifteen_minute_line=[0,1], five_minute_line=[0,1],
+        one_minute_line=[0,-1], four_hour_bar_time_ms=900,
+        one_hour_bar_time_ms=0,
+    )
+    assert old_hour.state and old_hour.state["stage"] == "WAIT_1H_TURN"
+
+    # Stage 2 replays closed 1m candles so a turn is not lost between scans.
+    replay = advance_candidate(
+        {"symbol":"TEST","direction":"BUY","stage":"WAIT_1M_TURN",
+         "created_at_ms":1,"stage2_at_ms":120_000,"last_1m_slope":-1,
+         "last_4h_trigger_bar_time_ms":900},
+        symbol="TEST", allowed_direction="BUY", now_ms=240_000,
+        four_hour_line=[0,-1,-0.5], one_hour_line=[0,-1,0.5],
+        fifteen_minute_line=[0,1], five_minute_line=[0,1],
+        one_minute_line=[0,-1,0,1],
+        one_minute_candles=[
+            {"time":0},{"time":60_000},{"time":120_000},{"time":180_000}
+        ],
+        four_hour_bar_time_ms=900,
+    )
+    assert replay.emitted and replay.reason == "one_minute_slope_turn"
 
     # Stage 1 also expires while waiting for the 15m/5m/OB gate.
     expired_ob = advance_candidate(

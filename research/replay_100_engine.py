@@ -170,13 +170,10 @@ def main():
     bt.stats = cost_aware_stats
 
     reason_counts=Counter()
-    pending_templates=[]
     original_engine_one=engine._engine_one
     def traced_engine_one(symbol,bundle,asof_ms=None):
         candidate,reason,template=original_engine_one(symbol,bundle,asof_ms=asof_ms)
         reason_counts[reason or ("confirmed" if candidate else "no_reason")]+=1
-        if reason=="one_minute_pending" and template:
-            pending_templates.append({"symbol":symbol,"asof_ms":int(asof_ms or 0),"template":dict(template)})
         return candidate,reason,template
     engine._engine_one=traced_engine_one
 
@@ -265,8 +262,6 @@ def main():
 
     combined = summary.get("combined", {})
     smc_only = summary.get("smc_confluence", {}).get("smc_only_breakout_events", {})
-    pending = summary.get("one_minute_pending_analysis", {})
-    no_gate = pending.get("no_1m_gate_counterfactual", {})
     md = [
         "# Scanner 3 — exact production engine replay",
         "",

@@ -18,6 +18,23 @@ jobs:
     timeout-minutes: 360
 
     steps:
+      - name: Delete previous GitHub Actions runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          echo "Deleting all completed workflow runs from previous executions in this repository..."
+          gh api --paginate --jq '.workflow_runs[].id' \\
+            "repos/${GITHUB_REPOSITORY}/actions/runs?status=completed&per_page=100" |
+          while IFS= read -r run_id; do
+            [ -n "$run_id" ] || continue
+            if [ "$run_id" = "$GITHUB_RUN_ID" ]; then
+              continue
+            fi
+            gh api --method DELETE "repos/${GITHUB_REPOSITORY}/actions/runs/$run_id"
+            echo "Deleted previous workflow run: $run_id"
+          done
+
       - name: Checkout repository
         uses: actions/checkout@v4
         with:

@@ -310,7 +310,7 @@ def _unique_market_rank(metrics: dict[str, dict[str, Any]], kind: str) -> list[d
 
 
 def select_baskets(metrics: dict[str, dict[str, Any]]) -> tuple[list[str], list[str], list[str]]:
-    """Independent Futures/Spot ADX+ER baskets and top/bottom daily Futures movers."""
+    """Futures/Spot ADX+ER baskets and independent top/bottom rolling-24h Futures movers."""
     futures_ranked = _unique_market_rank(metrics, "FUTURES")
     spot_ranked = _unique_market_rank(metrics, "SPOT")
     futures_selected = futures_ranked[:20]
@@ -1119,6 +1119,7 @@ def _self_test():
     hourly_fixture = [type("CandleFixture", (), {"time": i * TIMEFRAMES["1h"], "close": 100.0 + (10.0 if i == 24 else 0.0)})()
                       for i in range(25)]
     assert _rolling_24h_change(hourly_fixture, now_ms=25 * TIMEFRAMES["1h"]) == 10.0
+    assert _rolling_24h_change(hourly_fixture, now_ms=24 * TIMEFRAMES["1h"]) is None
     sample = {}
     for i in range(25):
         sample[f"PF_F{i}USD"] = {"market_type":"FUTURES","asset_key":f"F{i}","daily_score":100-i,

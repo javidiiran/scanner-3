@@ -34,7 +34,7 @@ Therefore, the live full-market Spot + Futures path exists in code. The actual c
 - For new starts, 15m and 5m entry scores are combined; the current minimum is 55, not the 70 stated in the `scanner.py` module header.
 - Both setup paths are subject to a final 1m Impulse MACD direction/freshness confirmation. This may delay or miss early moves and must be ablated.
 - The shared core now receives closed 4h and daily context from each symbol bundle. The signal gate requires at least one of those two timeframes to have a direction matching the candidate; it does not require both to agree, so a daily-aligned early reversal can still pass while 4h EMA slope is temporarily opposed.
-- Pending 1m candidates revalidate the same 4h/daily directional context before confirmation.
+- The 1m Impulse direction is now informational rather than blocking: signals are issued on the closed 5m bar and evaluated at the next 5m open; 1m aligned/opposed/unavailable status is retained in the report.
 - The code still has no independent 4h structural trend-start discovery path. The three 4h structural families remain research candidates until lower-timeframe entry tests and a forward shadow period pass.
 - The daily direction/ADX/ER context is carried from the hourly cached daily-rank pass; the 4h context is fetched in the per-symbol bundle. This avoids repeating the daily OHLC request for every scan cycle. The exact engine replay now includes 4h candles so the context gate is tested causally.
 

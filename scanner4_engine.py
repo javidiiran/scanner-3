@@ -174,13 +174,18 @@ def _advance_downstream_candidate(
     if stage == "WAIT_15M_5M_OB":
         fifteen_ok = latest_slope_matches(fifteen_minute_line, allowed_direction)
         five_ok = latest_slope_matches(five_minute_line, allowed_direction)
-        failed = []
-        if not fifteen_ok:
-            failed.append("waiting_15m_slope")
-        if not five_ok:
-            failed.append("waiting_5m_slope")
-        if failed:
-            return CandidateResult(current, reason=failed[0], reasons=tuple(failed))
+        checks = []
+        if fifteen_ok:
+            checks.append("fifteen_minute_slope_confirmed")
+        else:
+            checks.append("waiting_15m_slope")
+        if five_ok:
+            checks.append("five_minute_slope_confirmed")
+        else:
+            checks.append("waiting_5m_slope")
+        if not fifteen_ok or not five_ok:
+            failures = [item for item in checks if item.startswith("waiting_")]
+            return CandidateResult(current, reason=failures[0], reasons=tuple(checks))
         candles15 = list(fifteen_minute_candles)
         after_ms = int(current.get("downstream_after_ms", current.get("one_hour_turn_bar_time_ms", 0)))
         min_ob_index = next((i for i, row in enumerate(candles15)
@@ -189,13 +194,15 @@ def _advance_downstream_candidate(
             candles15, allowed_direction, min_ob_index
         )
         if ob is None:
-            return CandidateResult(current, reason=smc_reason, reasons=(smc_reason,))
+            checks.append(smc_reason)
+            return CandidateResult(current, reason=smc_reason, reasons=tuple(checks))
         minute_slopes = slope_values(one_minute_line)
         current["stage"] = "WAIT_1M_TURN"
         current["stage2_at_ms"] = now_ms
         current["last_1m_slope"] = minute_slopes[-1] if minute_slopes else 0
         current["smc_order_block"] = ob
-        return CandidateResult(current, reason="smc_confirmed", reasons=("smc_confirmed",))
+        checks.append("smc_confirmed")
+        return CandidateResult(current, reason="smc_confirmed", reasons=tuple(checks))
     if stage == "WAIT_1M_TURN":
         minute_values = list(one_minute_line)
         minute_slopes = slope_values(minute_values)
@@ -259,21 +266,25 @@ def advance_candidate(
     bar_time = int(one_hour_bar_time_ms or 0)
     fresh_bar = bar_time > consumed
     turned = fresh_bar and slope_turn(one_hour_line, allowed_direction)
-    failures = []
-    if not aligned_4h:
-        failures.append("four_hour_alignment_failed")
-    if not turned:
-        failures.append("waiting_1h_trigger")
-    if failures:
-        return CandidateResult(current or {"stage": "IDLE"}, reason=failures[0], reasons=tuple(failures))
+    checks = []
+    if aligned_4h:
+        checks.append("four_hour_alignment_confirmed")
+    else:
+        checks.append("four_hour_alignment_failed")
+    if turned:
+        checks.append("one_hour_trigger_confirmed")
+    else:
+        checks.append("waiting_1h_trigger")
+    if not aligned_4h or not turned:
+        failures = [item for item in checks if item.endswith("_failed") or item.startswith("waiting_")]
+        return CandidateResult(current or {"stage": "IDLE"}, reason=failures[0], reasons=tuple(checks))
     created = {
         "symbol": symbol, "direction": allowed_direction, "stage": "WAIT_15M_5M_OB",
         "created_at_ms": now_ms, "motor": 1,
         "last_1h_trigger_bar_time_ms": bar_time,
         "downstream_after_ms": bar_time + 60 * 60 * 1000,
     }
-    return CandidateResult(created, reason="one_hour_trigger_confirmed",
-                           reasons=("one_hour_trigger_confirmed",))
+    return CandidateResult(created, reason="one_hour_trigger_confirmed", reasons=tuple(checks))
 
 
 def advance_candidate_second_motor(
@@ -307,23 +318,20 @@ def advance_candidate_second_motor(
     aligned_1h = latest_slope_matches(one_hour_line, allowed_direction)
     fresh_bar = int(thirty_minute_bar_time_ms) > consumed
     turned = fresh_bar and slope_turn(thirty_minute_line, allowed_direction)
-    failures = []
-    if not aligned_4h:
-        failures.append("four_hour_alignment_failed")
-    if not aligned_1h:
-        failures.append("one_hour_alignment_failed")
-    if not turned:
-        failures.append("waiting_30m_trigger")
+    checks = []
+    checks.append("four_hour_alignment_confirmed" if aligned_4h else "four_hour_alignment_failed")
+    checks.append("one_hour_alignment_confirmed" if aligned_1h else "one_hour_alignment_failed")
+    checks.append("thirty_minute_trigger_confirmed" if turned else "waiting_30m_trigger")
+    failures = [item for item in checks if item.endswith("_failed") or item.startswith("waiting_")]
     if failures:
-        return CandidateResult(current or {"stage": "IDLE"}, reason=failures[0], reasons=tuple(failures))
+        return CandidateResult(current or {"stage": "IDLE"}, reason=failures[0], reasons=tuple(checks))
     created = {
         "symbol": symbol, "direction": allowed_direction, "stage": "WAIT_15M_5M_OB",
         "created_at_ms": now_ms, "motor": 2,
         "last_30m_trigger_bar_time_ms": int(thirty_minute_bar_time_ms),
         "downstream_after_ms": int(thirty_minute_bar_time_ms) + 30 * 60 * 1000,
     }
-    return CandidateResult(created, reason="thirty_minute_trigger_confirmed",
-                           reasons=("thirty_minute_trigger_confirmed",))
+    return CandidateResult(created, reason="thirty_minute_trigger_confirmed", reasons=tuple(checks))
 
 
 def advance_candidate_third_motor(
@@ -358,25 +366,21 @@ def advance_candidate_third_motor(
     aligned_30m = latest_slope_matches(thirty_minute_line, allowed_direction)
     fresh_bar = int(fifteen_minute_bar_time_ms) > consumed
     turned = fresh_bar and slope_turn(fifteen_minute_line, allowed_direction)
-    failures = []
-    if not aligned_4h:
-        failures.append("four_hour_alignment_failed")
-    if not aligned_1h:
-        failures.append("one_hour_alignment_failed")
-    if not aligned_30m:
-        failures.append("thirty_minute_alignment_failed")
-    if not turned:
-        failures.append("waiting_15m_trigger")
+    checks = []
+    checks.append("four_hour_alignment_confirmed" if aligned_4h else "four_hour_alignment_failed")
+    checks.append("one_hour_alignment_confirmed" if aligned_1h else "one_hour_alignment_failed")
+    checks.append("thirty_minute_alignment_confirmed" if aligned_30m else "thirty_minute_alignment_failed")
+    checks.append("fifteen_minute_trigger_confirmed" if turned else "waiting_15m_trigger")
+    failures = [item for item in checks if item.endswith("_failed") or item.startswith("waiting_")]
     if failures:
-        return CandidateResult(current or {"stage": "IDLE"}, reason=failures[0], reasons=tuple(failures))
+        return CandidateResult(current or {"stage": "IDLE"}, reason=failures[0], reasons=tuple(checks))
     created = {
         "symbol": symbol, "direction": allowed_direction, "stage": "WAIT_15M_5M_OB",
         "created_at_ms": now_ms, "motor": 3,
         "last_15m_trigger_bar_time_ms": int(fifteen_minute_bar_time_ms),
         "downstream_after_ms": int(fifteen_minute_bar_time_ms) + 15 * 60 * 1000,
     }
-    return CandidateResult(created, reason="fifteen_minute_trigger_confirmed",
-                           reasons=("fifteen_minute_trigger_confirmed",))
+    return CandidateResult(created, reason="fifteen_minute_trigger_confirmed", reasons=tuple(checks))
 
 
 # Exact Scanner 3 / Scanner 10.3 LuxAlgo SMC Order Block port (15m).

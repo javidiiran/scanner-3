@@ -1,0 +1,87 @@
+# Scanner 3 — Four-hour trend-start research decision
+
+Date: 2026-12-10  
+Scope: research branch only. This document does not authorize a production change.
+
+## Decision
+
+Use the **4h timeframe as the primary trend-start hypothesis** for the next research iteration. Do not hard-code a 4h-only gate yet. Retain a separate 1h early-detection path as a candidate, but it may not override a failed 4h setup unless its own out-of-sample results demonstrate independent value.
+
+This is a research priority, not a production approval.
+
+## Why 4h is the leading hypothesis
+
+The existing 100-asset cross/entry replay found:
+
+- 1h Futures entry families tested so far were negative after the 10 bps round-trip sensitivity. The 1h cross is not a suitable standalone entry.
+- The leading 4h exploratory family is a 4h Impulse-MACD transition followed by the first 5m SQZMOM trigger, with 15m Impulse direction agreement.
+- In the asset-daily-aligned 4h subset, the 1 ATR stop configuration had 20 observations, 15 wins, +0.875R gross mean and +0.435R net mean at 10 bps. This is promising but far too small to approve.
+- The diagnostic holdout had only 19 test trades across five folds and mixed fold results. It is not an untouched final test.
+- The exact current unified production engine replay over six days reported 85 signals, 47.06% wins, +0.1765R gross mean, but -0.13073R net mean at 10 bps. At a 24h de-duplication interval it reported 50 signals and -0.18353R net mean. The current engine has no independent 4h start path.
+
+These results argue for researching a 4h-led design, not for shipping one.
+
+## Trend-start definition to test
+
+A trend start must be identified causally from closed candles and distinguished from an already mature trend.
+
+For each asset and venue, test these stages without forcing all of them to be simultaneous hard gates:
+
+1. **Context (1d):** broad direction, volatility regime, relative strength versus BTC, and whether the daily structure is supportive, neutral, or opposed. Daily opposition is a measured context variable, not an automatic veto.
+2. **Pre-expansion (4h):** volatility/range compression, declining overlap or tightening range, followed by expansion in true range and directional close location. Measure ADX and ER levels and slopes rather than imposing a single high threshold.
+3. **Structural initiation (4h):** close beyond a prior swing/range boundary, change of character or break of structure, with no look-ahead and with the level fixed before the break. SMC order blocks are contextual evidence, not a mandatory filter.
+4. **Impulse confirmation (4h):** exact Scanner LazyBear Impulse-MACD state and transition, histogram slope/acceleration, and SQZMOM state. Compare first transition, early persistence, and pre-cross lead time.
+5. **Early warning (1h):** detect an emerging move before 4h confirmation. Keep it as a distinct early-warning candidate; measure how often it leads, coincides with, or falsely anticipates a 4h start.
+6. **Entry timing (15m/5m/1m):** compare first SQZMOM turn, 15m Impulse alignment, first pullback/reclaim, and structural break/retest. The 1m series is execution refinement only, not a trend-direction authority.
+
+## Required experiment matrix
+
+Evaluate BUY and SELL separately, Spot and Futures separately, and asset-daily/BTC-relative context as separate cohorts.
+
+Compare at least:
+- 4h primary start, entry immediately after confirmed 4h close;
+- 4h primary start, first 15m confirmation;
+- 4h primary start, first 5m SQZMOM trigger;
+- 4h primary start, first orderly pullback/reclaim;
+- 1h early-warning start before 4h confirmation;
+- 1h early-warning plus subsequent 4h confirmation;
+- 4h start with and without daily alignment;
+- 4h start with and without BTC-relative strength alignment.
+
+Test risk placement from structural invalidation and ATR-based stops (including 1.0, 1.5 and 2.0 ATR sensitivities), not just one fixed stop. Use realistic next-bar fills, fee tier, spread and slippage. Stop MFE/MAE at the simulated exit; separately report the full event's future excursion.
+
+## Labels and statistics
+
+Do not define a trend solely by an Impulse-MACD cross or a single ATR barrier. Build independent, causal labels for:
+- sustained directional expansion;
+- structural higher-high/higher-low or lower-low/lower-high progression;
+- first pullback that preserves the new structure;
+- continuation versus failed breakout / reversal;
+- trend already mature at detection versus genuinely early start.
+
+Cluster overlapping events by asset, venue, direction and time. Report unique event counts, BUY/SELL, venue, asset, regime, time period, win rate, expectancy, median R, drawdown, MFE/MAE, missed starts, late starts and false starts. Use purged chronological splits and an untouched final period after freezing the candidate. A candidate with too few independent clusters is inconclusive, even if its win rate is high.
+
+## Data validity gates
+
+- Actual candle timestamps, not requested API lookback, determine coverage.
+- Missing lower-timeframe overlap is UNAVAILABLE, never a zero-signal or failed strategy result.
+- Preserve missing-trade intervals: no synthetic zero-volume candles may be treated as executable fills.
+- Report Spot and Futures independently; do not silently substitute one venue for the other.
+- Correct stale Markdown summaries when they disagree with JSON; the two formats must be generated from the same payload and cross-checked before publication.
+
+## Acceptance criteria before any production change
+
+A 4h-led candidate is eligible for shadow testing only after:
+1. complete and verified overlapping 4h/1h/15m/5m data for the evaluation window;
+2. reproducible outputs and consistent JSON/Markdown/CSV totals;
+3. no look-ahead, duplicate-event or forward-label leakage;
+4. positive net expectancy after realistic costs in the untouched final period;
+5. evidence across multiple assets, both directions, and more than one market regime;
+6. stable results under reasonable stop, target, fee and slippage sensitivities;
+7. a live shadow period confirming timing and data availability.
+
+If those conditions fail, keep researching; do not lower standards to force a positive result.
+
+## Current status
+
+No production change is approved. Keep main unchanged and keep Scanner 7.97 isolated. Continue on this research branch only.

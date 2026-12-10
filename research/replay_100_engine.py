@@ -6,16 +6,19 @@ and receives only historical, fully closed candles from the downloaded artifact.
 """
 from __future__ import annotations
 import argparse
+import bisect
 import csv
 import gzip
 import json
 import math
+from collections import Counter
 from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import backtest_scanner3 as bt
 import scanner as s
+import scanner3_engine as engine
 
 DATA = None
 CONTRACT_TO_ASSET = {}
@@ -166,8 +169,20 @@ def main():
         return result
     bt.stats = cost_aware_stats
 
+    reason_counts=Counter()
+    pending_templates=[]
+    original_engine_one=engine._engine_one
+    def traced_engine_one(symbol,bundle,asof_ms=None):
+        candidate,reason,template=original_engine_one(symbol,bundle,asof_ms=asof_ms)
+        reason_counts[reason or ("confirmed" if candidate else "no_reason")]+=1
+        if reason=="one_minute_pending" and template:
+            pending_templates.append({"symbol":symbol,"asof_ms":int(asof_ms or 0),"template":dict(template)})
+        return candidate,reason,template
+    engine._engine_one=traced_engine_one
+
     output = str(Path(args.output).resolve())
     report = bt.run(days=args.days, output=output)
+    engine._engine_one=original_engine_one
     payload = json.loads(Path(output).read_text(encoding="utf-8"))
     assets = manifest.get("assets", [])
     spot_assets = sum(1 for item in assets if item.get("spot_pairs"))
@@ -220,6 +235,74 @@ def main():
                 kept.append(row)
                 last_seen[key] = stamp
         return kept
+
+    summary["engine_rejection_reasons"]={k:int(v) for k,v in reason_counts.items()}
+
+    # Research-only counterfactual: evaluate the first pre-1m candidate as a
+    # next-5m-open entry, then check whether the live 1m gate later confirmed it.
+    confirmed_times={}
+    for row in payload.get("signals",[]):
+        confirmed_times.setdefault((row.get("asset"),row.get("direction")),[]).append(int(row.get("signal_time_ms",0)))
+    c5_cache={}; c1_cache={}; atr_cache={}; close_cache={}
+    pending_rows=[]; last_pending={}
+    pending_subtypes=Counter()
+    for item in sorted(pending_templates,key=lambda x:x["asof_ms"]):
+        label=item["symbol"]; direction=item["template"].get("direction"); stamp=item["asof_ms"]
+        if label not in targets or direction not in ("BUY","SELL"): continue
+        key=(label,direction)
+        if stamp-last_pending.get(key,-10**30)<60*60*1000: continue
+        last_pending[key]=stamp
+        contract=targets[label]; asset=label.removesuffix("_RESEARCH")
+        if asset not in c5_cache:
+            p5=DATA/"futures"/f"{asset}_{contract}_5m.csv.gz"
+            p1=DATA/"futures"/f"{asset}_{contract}_1m.csv.gz"
+            c5_cache[asset]=read_candles(p5) if p5.exists() else []
+            c1_cache[asset]=read_candles(p1) if p1.exists() else []
+            atr_cache[asset]=s.atr_values(c5_cache[asset],14)
+            close_cache[asset]=[x.time+bt.TF_MS["5m"] for x in c5_cache[asset]]
+        c5=c5_cache[asset]; c1=c1_cache[asset]; atrs=atr_cache[asset]
+        idx=bisect.bisect_right(close_cache[asset],stamp)-1
+        if idx<0 or idx>=len(c5) or idx>=len(atrs): continue
+        if c5[idx].time+bt.TF_MS["5m"]!=stamp: continue
+        outcome=corrected_trade_outcome(c5,idx,direction,atrs[idx])
+        if not outcome: continue
+        closed1=[x for x in c1 if x.time+60_000<=stamp]
+        one_dir=engine._direction(closed1) if len(closed1)>=45 else None
+        stale=(not closed1 or s.candle_is_stale(closed1[-1],60_000,now_ms=stamp))
+        def active_share(seq,n):
+            part=seq[-n:]
+            return (sum(1 for x in part if float(x.volume)>0)/len(part)) if part else None
+        share15=active_share(closed1,15); share60=active_share(closed1,60)
+        if len(closed1)<45 or stale: subtype="one_minute_missing_or_stale"
+        elif one_dir!=direction: subtype="one_minute_direction_mismatch"
+        else: subtype="one_minute_gate_would_confirm"
+        pending_subtypes[subtype]+=1
+        future_confirm=[t for t in confirmed_times.get(key,[]) if stamp<=t<=stamp+4*60*60*1000]
+        confirmed=bool(future_confirm)
+        pending_rows.append({
+            "asset":label,"direction":direction,"signal_time_ms":stamp,
+            "score":item["template"].get("score"),"setup_type":item["template"].get("setup_type"),
+            "one_minute_direction":one_dir,"one_minute_stale":stale,
+            "one_minute_active_share_15m":share15,"one_minute_active_share_1h":share60,
+            "eventually_confirmed_within_4h":confirmed,
+            "confirm_delay_minutes":round((min(future_confirm)-stamp)/60000,2) if future_confirm else None,
+            **outcome,
+        })
+    pending_confirmed=[x for x in pending_rows if x["eventually_confirmed_within_4h"]]
+    pending_unconfirmed=[x for x in pending_rows if not x["eventually_confirmed_within_4h"]]
+    summary["one_minute_pending_analysis"]={
+        "raw_pending_calls":len(pending_templates),
+        "deduplicated_matured_candidates":len(pending_rows),
+        "confirmed_within_4h":len(pending_confirmed),
+        "not_confirmed_within_4h":len(pending_unconfirmed),
+        "mean_confirmation_delay_minutes":round(sum(x["confirm_delay_minutes"] for x in pending_confirmed)/len(pending_confirmed),2) if pending_confirmed else None,
+        "pending_1m_subtypes":dict(pending_subtypes),
+        "all_candidate_outcomes":cost_aware_stats(pending_rows) if pending_rows else {"signals":0},
+        "eventually_confirmed_outcomes":cost_aware_stats(pending_confirmed) if pending_confirmed else {"signals":0},
+        "not_confirmed_outcomes":cost_aware_stats(pending_unconfirmed) if pending_unconfirmed else {"signals":0},
+        "sample_candidates":pending_rows[:25],
+        "note":"Counterfactual entries use the next 5m open before 1m confirmation; this is a research diagnostic, not a production signal or fill assumption.",
+    }
 
     summary["dedupe_sensitivity"] = {
         "unified_engine": {

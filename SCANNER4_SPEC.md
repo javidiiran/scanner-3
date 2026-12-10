@@ -40,11 +40,13 @@ controlled replacement is explicitly approved.
 ## Direction label
 
 - Display weekly, daily, and hourly percentage changes alongside each symbol.
-- The allowed signal direction is determined by the colors of the latest
-  three CLOSED daily candles: at least two green candles => BUY; at least two
-  red candles => SELL. If neither side has a majority (including doji
-  combinations), there is no allowed direction.
-- No signal may be emitted against the allowed direction.
+- For Baskets 1 and 2, the allowed signal direction is determined by the colors
+  of the latest three CLOSED daily candles: at least two green candles => BUY;
+  at least two red candles => SELL. If neither side has a majority, there is no
+  allowed direction.
+- Basket 3 is exempt from the daily direction gate. Each motor is evaluated
+  independently for BUY and SELL; its own 4h/1h/30m/15m/5m/SMC/1m conditions
+  determine whether that direction is valid.
 - A change in the allowed daily direction invalidates an opposite pending
   candidate, including a candidate in Stage 2.
 
@@ -85,8 +87,9 @@ close-based structure breaks, and high/low mitigation.
   It imports Scanner 3's market transport/report indicator helpers only; it
   does not call or import Scanner 3's signal engine.
 - \`scanner4_continuous.py\`: 350-minute GitHub Actions session, 1-minute scan
-  cadence, Telegram START/STOP/MANUAL REPORT/clear controls and per-member
-  basket removal controls.
+  cadence, Telegram START/STOP/MANUAL REPORT/clear controls, a dedicated «لیست ارزها»
+  button, and basket-specific per-member removal controls with immediate
+  ranked replacement.
 - Each signal explicitly identifies its basket and originating motor. The
   same asset can be independently evaluated in Basket 3 and a ranked basket;
   its signal record preserves that basket provenance.

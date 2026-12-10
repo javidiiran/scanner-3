@@ -44,6 +44,7 @@ class TelegramScanControl:
         self.lock = threading.Lock()
         self.stop_event = threading.Event()
         self.manual_report_requested = threading.Event()
+        self.manual_report_process: subprocess.Popen | None = None
         self.offset = 0
         self.thread: threading.Thread | None = None
 
@@ -88,8 +89,6 @@ class TelegramScanControl:
                     {"text": "■ STOP SCAN", "callback_data": "scanner3_stop"},
                 ], [
                     {"text": "📋 MANUAL REPORT", "callback_data": "scanner3_manual_report"},
-                ], [
-                    {"text": "🧰 FILTER REPORT", "callback_data": "scanner3_filter_report"},
                 ]]
             },
         })
@@ -191,17 +190,23 @@ class TelegramScanControl:
             else:
                 LOG.info("START SCAN received; scanning is already enabled")
                 answer = "Scanning is already enabled."
-        elif action == "scanner3_manual_report":
-            self.manual_report_requested.set()
-            LOG.info("Manual no-signal-capable report requested; queued for the next scan cycle")
-            answer = "Manual report queued. It will be sent after the next scan cycle, even if there are no signals."
-        elif action == "scanner3_filter_report":
+        elif action in ("scanner3_manual_report", "scanner3_filter_report"):
+            # Old FILTER REPORT buttons remain compatible, but now open the same
+            # combined report. This runs independently of the active scan cycle.
             try:
-                self.send_filter_report()
-                answer = "Filter report sent."
+                if self.manual_report_process is not None and self.manual_report_process.poll() is None:
+                    answer = "Manual report is already being prepared."
+                else:
+                    self.manual_report_process = subprocess.Popen(
+                        [sys.executable, "-u", str(SCANNER_PATH), "--manual-report-only"],
+                        cwd=str(SCANNER_PATH.parent),
+                    )
+                    LOG.info("Immediate combined manual report launched from saved state (pid=%s)",
+                             self.manual_report_process.pid)
+                    answer = "Combined manual report is being prepared and will be sent shortly."
             except Exception:
-                LOG.exception("Could not send Scanner 3 filter report")
-                answer = "Could not send the filter report; check Telegram delivery."
+                LOG.exception("Could not launch immediate Scanner 3 manual report")
+                answer = "Could not start the manual report; check the Scanner 3 action logs."
 
         else:
             return

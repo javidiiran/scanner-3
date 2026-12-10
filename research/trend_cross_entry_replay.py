@@ -334,6 +334,9 @@ def smc_confluence_metrics(smc_snapshots,c15,c15_close_times,atr15,asof_ms,direc
 
 def entry_family_replay(data_dir, coverage, events):
     records=[]
+    debug={venue:{tf:{"assets_with_lower_tf":0,"events_total":0,"events_in_5m_history":0,
+                      "events_with_24h_outcome":0,"event_time_min":None,"event_time_max":None}
+                  for tf in ("1h","4h")} for venue in ("futures","spot")}
     now_ms=max(int(r["last"]) for r in coverage.values() if r.get("last"))
     for asset in sorted({k[0] for k in coverage}):
       for venue in ("futures","spot"):
@@ -341,6 +344,8 @@ def entry_family_replay(data_dir, coverage, events):
         c5=load_candles(data_dir,coverage.get((asset,venue,"5m")))
         c15=load_candles(data_dir,coverage.get((asset,venue,"15m")))
         if len(c5)<400 or len(c15)<200: continue
+        debug[venue]["1h"]["assets_with_lower_tf"]+=1
+        debug[venue]["4h"]["assets_with_lower_tf"]+=1
         c5_times=[x.time for x in c5]
         c15_close_times=[x.time+TF_MS["15m"] for x in c15]
         hist5=s.sqzmom_histogram(c5); colors5=s.histogram_colors(hist5)
@@ -350,10 +355,19 @@ def entry_family_replay(data_dir, coverage, events):
         smc_tracker=bt.SMCReplay()
         smc_snapshots=[smc_tracker.add(x) for x in c15]
         atr5=s.atr_values(c5,14)
-        for event in [r for r in events if r["asset"]==asset and r["venue"]==venue and r["timeframe"] in ("1h","4h")]:
+        asset_events=[r for r in events if r["asset"]==asset and r["venue"]==venue and r["timeframe"] in ("1h","4h")]
+        for event in asset_events:
             cross_ms=int(event["event_time_ms"]); direction=event["direction"]; tf=event["timeframe"]
-            if cross_ms < c5[0].time+TF_MS["5m"] or cross_ms > now_ms-24*60*60*1000:
+            dbg=debug[venue][tf]
+            dbg["events_total"]+=1
+            if dbg["event_time_min"] is None or cross_ms<dbg["event_time_min"]: dbg["event_time_min"]=cross_ms
+            if dbg["event_time_max"] is None or cross_ms>dbg["event_time_max"]: dbg["event_time_max"]=cross_ms
+            if cross_ms < c5[0].time+TF_MS["5m"] or cross_ms > c5[-1].time+TF_MS["5m"]:
                 continue
+            dbg["events_in_5m_history"]+=1
+            if cross_ms > now_ms-24*60*60*1000:
+                continue
+            dbg["events_with_24h_outcome"]+=1
             start=bisect.bisect_left(c5_times,cross_ms)
             if start<=0 or start>=len(c5)-MAX_HOLD_BARS-1: continue
             window_bars=48 if tf=="1h" else 96
@@ -460,7 +474,7 @@ def entry_family_replay(data_dir, coverage, events):
                         "btc_daily_aligned":event["btc_daily_direction"]==direction,
                         "daily_and_btc_aligned":event["daily_direction"]==direction and event["btc_daily_direction"]==direction,
                         **activity,**smc,**result})
-    return records
+    return records,debug
 
 def summarize_rows(rows):
     if not rows:
@@ -550,7 +564,7 @@ def main():
     events=discover_cross_events(data_dir,coverage)
     cross_rules=evaluate_cross_rules(events)
     oos=oos_cross_rules(events)
-    entries=entry_family_replay(data_dir,coverage,events)
+    entries,entry_debug=entry_family_replay(data_dir,coverage,events)
     maturity_debug={}
     for tf in ("1h","4h"):
         subset=[r for r in events if r["timeframe"]==tf]
@@ -575,6 +589,7 @@ def main():
         "maturity_debug":maturity_debug,
         "cross_rules":cross_rules,"cross_oos":oos,
         "entry_family_summary":summarize_entries(entries),
+        "entry_replay_debug":entry_debug,
         "entry_asset_time_holdout":entry_asset_time_holdout(entries),
         "entry_records":entries,
         "limitations":[

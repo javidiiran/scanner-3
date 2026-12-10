@@ -55,6 +55,9 @@ jobs:
             --frozen-assets-file frozen_sample/manifest.json \
             --source-artifact-id 16377447163 \
             --out scanner3_research_data
+      - name: Enforce data integrity before upload
+        run: |
+          python -u research/audit_research_data.py --data-dir scanner3_research_data --expected-assets "$ASSET_COUNT"
       - name: Upload dataset and coverage manifest
         uses: actions/upload-artifact@v4
         with:

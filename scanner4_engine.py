@@ -331,11 +331,11 @@ def advance_motor_candidate(
         # cycle must not miss a valid confirmation that happened between scans.
         if rows5 and len(rows5) == len(line5):
             slopes5 = slope_values(line5)
-            for candle_index in range(1, len(rows5)):
+            for candle_index in range(2, len(rows5)):
                 closed_at = int(rows5[candle_index].get("time", 0)) + 5 * 60 * 1000
                 if closed_at <= smc_time or closed_at > deadline or closed_at > now_ms:
                     continue
-                if slopes5[candle_index - 1] == target:
+                if slopes5[candle_index - 2] != target and slopes5[candle_index - 1] == target:
                     five_confirmed_at = closed_at
                     break
         else:

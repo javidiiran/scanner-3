@@ -1,6 +1,6 @@
-"""Scanner 3 — shared signal engine with Futures baskets and Spot+Futures discovery.
+"""Scanner 3 — unified full-market signal engine for all tradable Spot and Futures symbols.
 
-Engine 1 scans independent daily-mover and ADX+ER baskets in both directions.
+The unified engine scans every active Spot and Futures instrument in both directions.
 Engine 2 hunts daily-aligned multi-day trend starts after a fresh 1h wave/rest.
 Both engines use a weighted, closed-candle entry score: 15m trend context (45)
 and 5m timing/trigger (55), with a 70/100 minimum. Technical Rating is a
@@ -1360,7 +1360,7 @@ def send_telegram(message: str) -> bool:
             }
             # Telegram renders text_url entities in link blue without changing
             # the report's plain-text formatting. Apply only to Scanner 3
-            # final-signal symbol names, not basket rows or other scanners.
+            # final-signal symbol names, not other scanner sections.
             if "Scanner 3" in chunk and "━━ FINAL SIGNALS ━━" in chunk:
                 entities = []
                 for match in re.finditer(r"(?m)^[🟢🔴] ([A-Z0-9_]+) \| (?:BUY|SELL) \|", chunk):

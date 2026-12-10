@@ -501,6 +501,8 @@ def _signal_text(signals: list[dict[str, Any]], data: dict[str, Any], manual=Fal
             lines.append(f"{icon} {item['symbol']} | {direction} | {basket_labels.get(item.get('basket_id'), item.get('basket_id','نامشخص'))} | {motor_label} | MARKET: {market_name} | قیمت صدور: {market._format_price(item.get('signal_price'))}")
             if item.get("basket_id") == "futures_movers":
                 rank_text = f"رتبه رشد/افت: {metrics.get('movers_rank','N/A')}/10 ({metrics.get('movers_side','N/A')}) | تغییر روزانه: {_fmt(metrics.get('change1d'))}"
+            elif item.get("basket_id") == "always_watch":
+                rank_text = "پایش دائمی BTC/طلا؛ خارج از سهمیهٔ سه سبد"
             else:
                 rank_text = f"رتبه ADX/ER روزانه: {metrics.get('daily_rank','N/A')}/{metrics.get('daily_rank_total','N/A')} | ADX: {metrics.get('adx_1d','N/A')} | ER: {metrics.get('er_1d','N/A')} | امتیاز: {metrics.get('daily_score','N/A')}"
             lines.append(rank_text)
@@ -658,16 +660,25 @@ def run_cycle(manual_report=False) -> int:
             try:
                 daily = _fetch_cached_candles(symbol, "1d", TIMEFRAMES["1d"])
                 hourly = _fetch_cached_candles(symbol, "1h", TIMEFRAMES["1h"])
-                return symbol, daily, hourly
+                minute = _fetch_cached_candles(symbol, "1m", TIMEFRAMES["1m"]) if symbol in ALWAYS_WATCH_SYMBOLS else []
+                return symbol, daily, hourly, minute
             except Exception:
-                return symbol, [], []
+                return symbol, [], [], []
         with ThreadPoolExecutor(max_workers=WORKERS) as pool:
             jobs = [pool.submit(display_one, symbol) for symbol in active]
             for future in as_completed(jobs):
-                symbol, daily, hourly = future.result()
+                symbol, daily, hourly, minute = future.result()
                 metrics = data.setdefault("basket_metrics", {}).setdefault(symbol, {})
-                metrics.update(_market_metrics(symbol, daily, hourly))
+                changes = _market_metrics(symbol, daily, hourly)
+                metrics.update(changes)
                 metrics["daily_direction"] = engine.daily_allowed_direction(_closed_dicts(daily))
+                if symbol in ALWAYS_WATCH_SYMBOLS:
+                    data.setdefault("always_watch_status", {})[symbol] = {
+                        "price": float(minute[-1].close) if minute and not market.candle_is_stale(minute[-1], TIMEFRAMES["1m"]) else None,
+                        "direction": metrics["daily_direction"],
+                        **{k: round(float(v), 3) if v is not None else None for k, v in changes.items()},
+                        "updated_at_ms": int(time.time() * 1000),
+                    }
         send_report([], state, manual=True)
         save_state(state)
         return 0

@@ -210,6 +210,7 @@ def main():
         all_events.extend(composite_events)
 
     # Replay every family/variant in one pass so each Futures series is loaded once.
+    all_events.sort(key=lambda e: (e["asset"], e["venue"], int(e["event_time_ms"]), e["direction"], e["family"], e["candidate_variant"]))
     all_records, debug = replay.entry_family_replay(data_dir, coverage, all_events)
     for row in all_records:
         row["start_family"] = row.get("event_family", "unknown")
@@ -225,7 +226,7 @@ def main():
         for group in group_names:
             report[variant][group], diag_report[variant][group] = {}, {}
             for method in METHODS:
-                report[variant][group][method], diag_report[variant][method] = {}, {}
+                report[variant][group][method], diag_report[variant][group][method] = {}, {}
                 for stop in STOPS:
                     subset = [r for r in all_records
                               if r["candidate_variant"] == variant and r["start_family"] == group

@@ -3,13 +3,6 @@ name: Scanner 4 Build Validation # validates the latest Scanner 4 basket and alw
 on:
   push:
     branches:
-      - scanner4-build
-      - scanner4-three-baskets-two-motors
-      - scanner4-basket-controls-and-direction
-      - scanner4-signal-report-motor-labels
-      - scanner4-status-six-timeframe-circles
-      - fix/scanner4-audit-baskets-24h
-      - scanner4-all-directions-volume-basket
       - main
     paths:
       - "scanner4_engine.py"

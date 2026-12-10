@@ -35,6 +35,7 @@ def audit_series(data_dir, item):
         "coverage_rows": int(item.get("rows") or 0),
         "rows": 0, "first": None, "last": None,
         "duplicate_timestamps": 0, "gap_count": 0, "missing_intervals": 0,
+        "large_gap_count": 0, "max_gap_ratio": 0.0, "span_days": 0.0,
         "invalid_ohlc": 0, "negative_volume": 0, "nonfinite": 0,
         "zero_volume_share": None, "error": "",
     }
@@ -79,6 +80,9 @@ def audit_series(data_dir, item):
             deltas = [b-a for a,b in zip(times_sorted,times_sorted[1:])]
             result["gap_count"] = sum(d != interval for d in deltas)
             result["missing_intervals"] = sum(max(0, d//interval-1) for d in deltas if d > interval)
+            result["large_gap_count"] = sum(d > interval * 1.5 for d in deltas)
+            result["max_gap_ratio"] = max(deltas) / interval if deltas else 0.0
+            result["span_days"] = (times_sorted[-1] - times_sorted[0]) / 86_400_000
         if volumes:
             result["zero_volume_share"] = sum(v <= 0 for v in volumes) / len(volumes)
         if result["rows"] != result["coverage_rows"]:
@@ -106,6 +110,15 @@ def main():
             if row.get(key):
                 critical.append({"symbol":row["symbol"],"venue":row["venue"],
                                  "timeframe":row["timeframe"],"issue":key,"value":row[key]})
+        if row.get("venue") == "futures" and row.get("timeframe") in ("5m", "15m", "1h", "4h", "1d"):
+            if row.get("large_gap_count", 0):
+                critical.append({"symbol":row["symbol"],"venue":row["venue"],
+                                 "timeframe":row["timeframe"],"issue":"large_time_gaps",
+                                 "value":row["large_gap_count"],"max_gap_ratio":row.get("max_gap_ratio")})
+            if row.get("span_days", 0) < 170:
+                critical.append({"symbol":row["symbol"],"venue":row["venue"],
+                                 "timeframe":row["timeframe"],"issue":"history_span_under_170_days",
+                                 "value":row.get("span_days")})
     asset_count = len({x.get("symbol") for x in assets})
     if asset_count != args.expected_assets:
         critical.append({"issue":"asset_count","value":asset_count,"expected":args.expected_assets})
@@ -124,6 +137,9 @@ def main():
             "rows_median":statistics.median(x["rows"] for x in valid) if valid else 0,
             "rows_max":max((x["rows"] for x in valid),default=0),
             "gap_series":sum(x["gap_count"]>0 for x in valid),
+            "large_gap_series":sum(x["large_gap_count"]>0 for x in valid),
+            "max_gap_ratio":max((x["max_gap_ratio"] for x in valid),default=0.0),
+            "span_days_min":min((x["span_days"] for x in valid),default=0.0),
             "missing_intervals":sum(x["missing_intervals"] for x in valid),
             "median_zero_volume_share":statistics.median(z) if z else None,
         }
@@ -139,11 +155,11 @@ def main():
         f"- Frozen assets: {asset_count}/{args.expected_assets}",
         f"- Coverage rows: {len(coverage)}; audited files: {len(results)}",
         f"- Critical issues: {len(critical)}","",
-        "| Venue/TF | Series | Rows total | Rows min/median/max | Gap series | Missing intervals | Median zero-volume |",
-        "|---|---:|---:|---:|---:|---:|---:|"]
+        "| Venue/TF | Series | Rows total | Rows min/median/max | Gap series | Large-gap series | Max gap ratio | Min span days | Missing intervals | Median zero-volume |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
     for key,x in summary.items():
         z="—" if x["median_zero_volume_share"] is None else f'{x["median_zero_volume_share"]:.1%}'
-        lines.append(f'| {key} | {x["series_with_data"]}/{x["series"]} | {x["rows_total"]} | {x["rows_min"]}/{x["rows_median"]}/{x["rows_max"]} | {x["gap_series"]} | {x["missing_intervals"]} | {z} |')
+        lines.append(f'| {key} | {x["series_with_data"]}/{x["series"]} | {x["rows_total"]} | {x["rows_min"]}/{x["rows_median"]}/{x["rows_max"]} | {x["gap_series"]} | {x["large_gap_series"]} | {x["max_gap_ratio"]:.2f}x | {x["span_days_min"]:.1f} | {x["missing_intervals"]} | {z} |')
     if critical:
         lines += ["","## Critical issues",""]
         for x in critical[:100]:

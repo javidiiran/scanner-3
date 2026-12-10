@@ -106,7 +106,7 @@ def load_state() -> dict[str, Any]:
     defaults = _default_state()[STATE_KEY]
     for key, value in defaults.items():
         data.setdefault(key, value)
-    for key in ("futures_basket", "spot_basket", "movers_basket", "removed_until_rebuild", "removed_memberships_until_rebuild", "daily_signal_history"):
+    for key in ("futures_basket", "spot_basket", "movers_basket", "volume_growth_basket", "removed_until_rebuild", "removed_memberships_until_rebuild", "daily_signal_history"):
         if not isinstance(data.get(key), list):
             data[key] = []
     for key in ("basket_metrics", "candidates", "last_cycle_filter_rejections", "always_watch_status"):
@@ -153,7 +153,7 @@ def save_state(state: dict[str, Any]) -> None:
                 # If the persisted state has a deletion the running cycle has not seen,
                 # retain the already-replaced persisted basket lists.
                 if old_memberships - local_memberships:
-                    for basket_key in ("futures_basket", "spot_basket", "movers_basket"):
+                    for basket_key in ("futures_basket", "spot_basket", "movers_basket", "volume_growth_basket"):
                         if basket_key in old:
                             current[basket_key] = old[basket_key]
                 removed_memberships = old_memberships | local_memberships

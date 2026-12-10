@@ -47,7 +47,7 @@ Therefore, the live full-market Spot + Futures path exists in code. The actual c
 ## Backtest audit — legacy replay versus the new 100-asset research pipeline
 
 The legacy `backtest_scanner3.py` remains a six-symbol Kraken Futures replay. Its timeframe map now includes 4h, and it is used as the execution harness for the exact-engine research replay; by itself it is still not the full-universe study:
-- Its legacy target map remains WLFI, STRK, ENA, LDO, WIF, and ZRO (with WLFI/WLF aliases).
+- Its legacy target map remains WLFI, STRK, ENA, LDO, WIF, and ZRO (with WLFI/WLF aliases). Its chart fetcher now also respects the Kraken ~2,000-candle response ceiling by requesting 1,900 bars per window.
 - The separate frozen research pipeline now covers 100 assets, 95 Spot pair mappings, and 51 Futures contracts, with 1h/4h/1d trend discovery and separate 5m/15m entry-family experiments.
 - `research/replay_100_engine.py` runs the exact unified engine over all Futures contracts in the frozen sample. It uses next-5m-open fills, conservative same-bar stop handling, trade-lifetime MFE/MAE, and 5/10/20 bps cost sensitivity.
 - `research/structural_trend_start_study.py` compares 4h and 1h structural/momentum start families; `research/structural_entry_timing_replay.py` tests causal lower-timeframe entries after 4h starts.

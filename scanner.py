@@ -2696,7 +2696,7 @@ def _self_test() -> None:
             _telegram_posts.append(json)
             return _FakeTelegramResponse()
         SESSION.post = _fake_post
-        _signal_message = "Scanner 3\\n━━ FINAL SIGNALS ━━\\n🟢 PF_TESTUSD | BUY | test"
+        _signal_message = "Scanner 3\n━━ FINAL SIGNALS ━━\n🟢 PF_TESTUSD | BUY | test"
         assert send_telegram(_signal_message) is True
         assert len(_telegram_posts) == 2
         assert _telegram_posts[1]["entities"][0]["url"].endswith("/PF_TESTUSD")

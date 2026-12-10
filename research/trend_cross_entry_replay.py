@@ -1,0 +1,380 @@
+#!/usr/bin/env python3
+"""Causal 1h/4h Impulse-MACD cross and SQZMOM entry-family replay.
+
+Runs only on the frozen Kraken research artifact. All indicator inputs are closed
+candles; event labels use future candles only as outcomes, never as features.
+"""
+from __future__ import annotations
+import argparse, bisect, csv, gzip, json, math, sys
+from collections import defaultdict
+from pathlib import Path
+import statistics
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+import scanner as s
+
+TF_MS = {"5m":300000,"15m":900000,"1h":3600000,"4h":14400000,"1d":86400000}
+HORIZONS = {"1h":48,"4h":42}
+BARRIERS = {"1h":3.0,"4h":4.0}
+STOP_R, TARGET_R, MAX_HOLD_BARS = 1.0, 1.5, 288
+
+def load_coverage(data_dir):
+    with (data_dir/"coverage.csv").open(newline="",encoding="utf-8") as f:
+        return {(r["symbol"],r["venue"],r["timeframe"]):r for r in csv.DictReader(f)}
+
+def load_candles(data_dir, coverage_row):
+    if not coverage_row:
+        return []
+    path=data_dir/coverage_row["file"]
+    if not path.exists():
+        return []
+    out=[]
+    with gzip.open(path,"rt",newline="",encoding="utf-8") as f:
+        for r in csv.DictReader(f):
+            try:
+                out.append(s.Candle(
+                    time=int(float(r["timestamp_ms"])),
+                    open=float(r["open"]),high=float(r["high"]),
+                    low=float(r["low"]),close=float(r["close"]),
+                    volume=float(r.get("volume") or 0.0)))
+            except (TypeError,ValueError,KeyError,OverflowError):
+                continue
+    out.sort(key=lambda x:x.time)
+    by_time={x.time:x for x in out}
+    return [by_time[k] for k in sorted(by_time)]
+
+def first_barrier_label(candles, index, timeframe, atr_values):
+    horizon=HORIZONS[timeframe]; barrier=BARRIERS[timeframe]
+    if index+horizon>=len(candles) or index>=len(atr_values):
+        return 0, None
+    atr=atr_values[index]
+    if atr is None or not math.isfinite(float(atr)) or atr<=0:
+        return 0, None
+    close=float(candles[index].close)
+    upper=close+barrier*float(atr); lower=close-barrier*float(atr)
+    for j in range(index+1,index+horizon+1):
+        up=candles[j].high>=upper; down=candles[j].low<=lower
+        if up and down: return 0,j-index
+        if up: return 1,j-index
+        if down: return -1,j-index
+    return 0,None
+
+def daily_context(daily, event_close_ms):
+    close_times=[x.time+TF_MS["1d"] for x in daily]
+    k=bisect.bisect_right(close_times,event_close_ms)-1
+    if k<0:
+        return {"daily_direction":None,"daily_adx":None,"daily_er":None}
+    closed=daily[:k+1]
+    direction=s.impulse_macd_direction(closed)
+    adx=s.adx_values(closed,14)
+    er=s._daily_efficiency_ratio(closed,14)
+    return {"daily_direction":direction,
+            "daily_adx":float(adx[-1]) if adx and adx[-1] is not None else None,
+            "daily_er":float(er) if er is not None else None}
+
+def event_features(candles, index, timeframe, md, signal, atr, adx):
+    close=float(candles[index].close)
+    atr_now=atr[index] if index<len(atr) else None
+    adx_now=adx[index] if index<len(adx) else None
+    adx_prev=adx[index-3] if index>=3 and index-3<len(adx) else None
+    er=s._timeframe_efficiency_ratio(candles[:index+1],14)
+    ema=s.ema([float(x.close) for x in candles[:index+1]],20)
+    ema_slope=(float(ema[-1])-float(ema[-4]))/float(atr_now) if len(ema)>=4 and ema[-1] is not None and ema[-4] is not None and atr_now else None
+    avg_vol=sum(max(0.0,float(x.volume)) for x in candles[max(0,index-20):index])/max(1,min(20,index))
+    vol_ratio=float(candles[index].volume)/avg_vol if avg_vol>0 else None
+    rng=max(0.0,float(candles[index].high)-float(candles[index].low))
+    clv=(float(candles[index].close)-float(candles[index].low))/rng if rng>0 else .5
+    hist=(float(md[index])-float(signal[index])) if md[index] is not None and signal[index] is not None else None
+    hist_prev=(float(md[index-3])-float(signal[index-3])) if index>=3 and md[index-3] is not None and signal[index-3] is not None else None
+    roc3=(close/float(candles[index-3].close)-1.0) if index>=3 and candles[index-3].close else None
+    return {
+        "atr_pct":float(atr_now)/close if atr_now and close else None,
+        "adx":float(adx_now) if adx_now is not None else None,
+        "adx_rising":bool(adx_now is not None and adx_prev is not None and adx_now>adx_prev),
+        "er":float(er) if er is not None else None,
+        "ema20_slope_atr":ema_slope,
+        "volume_ratio":vol_ratio,
+        "close_location":clv,
+        "macd_hist_atr":hist/float(atr_now) if hist is not None and atr_now else None,
+        "macd_hist_change3_atr":(hist-hist_prev)/float(atr_now) if hist is not None and hist_prev is not None and atr_now else None,
+        "roc3":roc3,
+    }
+
+def discover_cross_events(data_dir, coverage):
+    events=[]
+    assets=sorted({key[0] for key in coverage})
+    for asset in assets:
+        for venue in ("spot","futures"):
+            daily=load_candles(data_dir,coverage.get((asset,venue,"1d")))
+            if not daily: continue
+            for tf in ("1h","4h"):
+                candles=load_candles(data_dir,coverage.get((asset,venue,tf)))
+                if len(candles)<80: continue
+                md,signal=s.impulse_macd_series(candles)
+                transitions=s.impulse_macd_transition_markers(md,signal)
+                atr=s.atr_values(candles,14); adx=s.adx_values(candles,14)
+                last_seen={"BUY":-10**30,"SELL":-10**30}
+                for index,direction in transitions:
+                    if index<60: continue
+                    event_ms=int(candles[index].time)+TF_MS[tf]
+                    cooldown=HORIZONS[tf]*TF_MS[tf]
+                    if event_ms-last_seen[direction]<cooldown:
+                        continue
+                    last_seen[direction]=event_ms
+                    label,bars=first_barrier_label(candles,index,tf,atr)
+                    context=daily_context(daily,event_ms)
+                    features=event_features(candles,index,tf,md,signal,atr,adx)
+                    events.append({
+                        "asset":asset,"venue":venue,"timeframe":tf,
+                        "direction":direction,"event_index":index,
+                        "event_time_ms":event_ms,"event_label":label,
+                        "bars_to_barrier":bars,**context,**features,
+                    })
+    return events
+
+def rule_metrics(rows, side=None):
+    if side:
+        rows=[r for r in rows if r["direction"]==side]
+    n=len(rows)
+    if not n:
+        return {"signals":0,"precision":None,"base_rate":None,"recall":None}
+    sign=1 if side=="BUY" else -1 if side=="SELL" else None
+    if sign is None:
+        correct=sum(1 for r in rows if r["event_label"]==(1 if r["direction"]=="BUY" else -1))
+        base=sum(1 for r in rows if r["event_label"]!=0)
+        denom=sum(1 for r in rows if r["event_label"]==(1 if r["direction"]=="BUY" else -1))
+        return {"signals":n,"correct":correct,"precision":correct/n,
+                "directional_label_share":base/n,"recall":correct/denom if denom else None}
+    correct=sum(1 for r in rows if r["event_label"]==sign)
+    base=sum(1 for r in rows if r["event_label"]==sign)
+    return {"signals":n,"correct":correct,"precision":correct/n,
+            "base_rate":sum(1 for r in rows if r["event_label"]==sign)/n,
+            "recall":correct/base if base else None}
+
+def evaluate_cross_rules(events):
+    rules={
+        "cross_only":lambda r:True,
+        "daily_aligned":lambda r:r["daily_direction"]==r["direction"],
+        "daily_not_opposed":lambda r:r["daily_direction"] in (None,r["direction"]),
+        "adx_rising":lambda r:r["adx_rising"],
+        "er_ge_0_20":lambda r:r["er"] is not None and r["er"]>=.20,
+        "volume_ratio_ge_1_2":lambda r:r["volume_ratio"] is not None and r["volume_ratio"]>=1.2,
+        "adx_rising_and_er":lambda r:r["adx_rising"] and r["er"] is not None and r["er"]>=.20,
+        "daily_aligned_adx_er":lambda r:r["daily_direction"]==r["direction"] and r["adx_rising"] and r["er"] is not None and r["er"]>=.20,
+    }
+    out={}
+    for tf in ("1h","4h"):
+        subset=[r for r in events if r["timeframe"]==tf]
+        out[tf]={"all_events":len(subset),"buy_events":sum(r["direction"]=="BUY" for r in subset),
+                 "sell_events":sum(r["direction"]=="SELL" for r in subset),"rules":{}}
+        for name,fn in rules.items():
+            selected=[r for r in subset if fn(r)]
+            out[tf]["rules"][name]={
+                "all":rule_metrics(selected),
+                "BUY":rule_metrics(selected,"BUY"),
+                "SELL":rule_metrics(selected,"SELL"),
+            }
+    return out
+
+def oos_cross_rules(events):
+    out={}
+    for tf in ("1h","4h"):
+        all_tf=[r for r in events if r["timeframe"]==tf]
+        assets=sorted({r["asset"] for r in all_tf})
+        folds=[]
+        for fold in range(5):
+            held=set(assets[fold::5])
+            cutoff=sorted(r["event_time_ms"] for r in all_tf)[int(.70*len(all_tf))] if all_tf else 0
+            test=[r for r in all_tf if r["asset"] in held and r["event_time_ms"]>cutoff]
+            if not test: continue
+            fold_result={"fold":fold,"test_events":len(test),"test_assets":len({r["asset"] for r in test}),"rules":{}}
+            for name,fn in {
+                "cross_only":lambda r:True,
+                "daily_aligned":lambda r:r["daily_direction"]==r["direction"],
+                "daily_not_opposed":lambda r:r["daily_direction"] in (None,r["direction"]),
+                "adx_rising_er":lambda r:r["adx_rising"] and r["er"] is not None and r["er"]>=.20,
+                "daily_aligned_adx_er":lambda r:r["daily_direction"]==r["direction"] and r["adx_rising"] and r["er"] is not None and r["er"]>=.20,
+            }.items():
+                sel=[r for r in test if fn(r)]
+                fold_result["rules"][name]={"all":rule_metrics(sel),"BUY":rule_metrics(sel,"BUY"),"SELL":rule_metrics(sel,"SELL")}
+            folds.append(fold_result)
+        out[tf]=folds
+    return out
+
+def trade_outcome(c5, signal_index, direction, atr_value):
+    if signal_index+1>=len(c5) or c5[signal_index+1].time!=c5[signal_index].time+TF_MS["5m"]:
+        return None
+    if atr_value is None or not math.isfinite(float(atr_value)) or atr_value<=0:
+        return None
+    end=min(len(c5)-1,signal_index+MAX_HOLD_BARS)
+    if end-signal_index!=MAX_HOLD_BARS: return None
+    entry=float(c5[signal_index+1].open); risk=float(atr_value)*STOP_R
+    sign=1 if direction=="BUY" else -1
+    stop=entry-sign*risk; target=entry+sign*risk*TARGET_R
+    outcome="TIMEOUT"; exit_price=float(c5[end].close); exit_idx=end
+    for j in range(signal_index+1,end+1):
+        bar=c5[j]
+        stop_hit=bar.low<=stop if direction=="BUY" else bar.high>=stop
+        target_hit=bar.high>=target if direction=="BUY" else bar.low<=target
+        if stop_hit and target_hit:
+            outcome="LOSS_SAME_BAR_CONSERVATIVE";exit_price=stop;exit_idx=j;break
+        if stop_hit: outcome="LOSS";exit_price=stop;exit_idx=j;break
+        if target_hit: outcome="WIN";exit_price=target;exit_idx=j;break
+    life=c5[signal_index+1:exit_idx]
+    highs=[entry,exit_price]+[float(x.high) for x in life]
+    lows=[entry,exit_price]+[float(x.low) for x in life]
+    mfe=(max(highs)-entry)/risk if direction=="BUY" else (entry-min(lows))/risk
+    mae=(min(lows)-entry)/risk if direction=="BUY" else (entry-max(highs))/risk
+    gross=((exit_price-entry)/risk)*sign
+    return {"outcome":outcome,"gross_r":gross,"mfe_r":mfe,"mae_r":mae,
+            "net_r_5bps":gross-(entry*.0005/risk),
+            "net_r_10bps":gross-(entry*.0010/risk),
+            "net_r_20bps":gross-(entry*.0020/risk),"entry_price":entry,
+            "exit_price":exit_price}
+
+def entry_family_replay(data_dir, coverage, events):
+    records=[]
+    now_ms=max(int(r["last"]) for r in coverage.values() if r.get("last"))
+    for asset in sorted({k[0] for k in coverage}):
+        c5=load_candles(data_dir,coverage.get((asset,"futures","5m")))
+        c15=load_candles(data_dir,coverage.get((asset,"futures","15m")))
+        if len(c5)<400 or len(c15)<200: continue
+        c5_times=[x.time for x in c5]
+        c15_close_times=[x.time+TF_MS["15m"] for x in c15]
+        hist5=s.sqzmom_histogram(c5); colors5=s.histogram_colors(hist5)
+        hist15=s.sqzmom_histogram(c15); colors15=s.histogram_colors(hist15)
+        md15,sg15=s.impulse_macd_series(c15)
+        ema15=s.ema([float(x.close) for x in c15],20); atr15=s.atr_values(c15,14)
+        atr5=s.atr_values(c5,14)
+        for event in [r for r in events if r["asset"]==asset and r["venue"]=="futures" and r["timeframe"] in ("1h","4h")]:
+            cross_ms=int(event["event_time_ms"]); direction=event["direction"]; tf=event["timeframe"]
+            if cross_ms < c5[0].time+TF_MS["5m"] or cross_ms > now_ms-24*60*60*1000:
+                continue
+            start=bisect.bisect_left(c5_times,cross_ms)
+            if start<=0 or start>=len(c5)-MAX_HOLD_BARS-1: continue
+            window_bars=48 if tf=="1h" else 96
+            end=min(len(c5)-MAX_HOLD_BARS-1,start+window_bars)
+            # Entry on first 5m open after the higher-timeframe cross.
+            immediate_signal=start-1
+            if c5[immediate_signal].time+TF_MS["5m"]==c5[start].time:
+                result=trade_outcome(c5,immediate_signal,direction,atr5[immediate_signal])
+                if result:
+                    records.append({"asset":asset,"venue":"futures","timeframe":tf,"direction":direction,
+                        "method":"immediate_5m","signal_time_ms":cross_ms,"entry_delay_minutes":0.0,
+                        "daily_aligned":event["daily_direction"]==direction,**result})
+            first_sqz=None; first_sqz_color=None; first_sqz_impulse=None
+            pullback_seen=False; pullback_index=None; first_pullback_sqz=None
+            for j in range(max(2,start-1),end):
+                if j+1>=len(c5) or atr5[j] is None: continue
+                asof=c5[j].time+TF_MS["5m"]
+                k=bisect.bisect_right(c15_close_times,asof)-1
+                if k<0: continue
+                # A confirmed 15m EMA20 retest/reclaim, measured only from the last closed 15m candle.
+                if ema15[k] is not None and atr15[k] is not None and atr15[k]>0:
+                    if direction=="BUY":
+                        touched=c5[j].low<=float(ema15[k])+.20*float(atr15[k]) and c5[j].close>=float(ema15[k])
+                    else:
+                        touched=c5[j].high>=float(ema15[k])-.20*float(atr15[k]) and c5[j].close<=float(ema15[k])
+                    if touched:
+                        pullback_seen=True; pullback_index=j
+                if j<2 or any(x is None for x in colors5[j-2:j+1]): continue
+                trigger=s.sqzmom_direction_from_colors(colors5[j-2:j+1])
+                if trigger!=direction: continue
+                if first_sqz is None: first_sqz=j
+                color_ok=s._sqzmom_15m_confirms(colors15[k],direction) if colors15[k] is not None else False
+                if color_ok and first_sqz_color is None: first_sqz_color=j
+                impulse_dir=s.impulse_direction_from_values(md15[:k+1],sg15[:k+1],c15[k].close) if md15[k] is not None and sg15[k] is not None else None
+                if impulse_dir==direction and first_sqz_impulse is None: first_sqz_impulse=j
+                if pullback_seen and pullback_index is not None and j-pullback_index<=12 and first_pullback_sqz is None:
+                    first_pullback_sqz=j
+            methods={"sqzmom5":first_sqz,"sqzmom5_15m_color":first_sqz_color,
+                     "sqzmom5_15m_impulse":first_sqz_impulse,"pullback_sqzmom5":first_pullback_sqz}
+            for method,j in methods.items():
+                if j is None or j+1>=len(c5) or atr5[j] is None: continue
+                result=trade_outcome(c5,j,direction,atr5[j])
+                if not result: continue
+                records.append({"asset":asset,"venue":"futures","timeframe":tf,"direction":direction,
+                    "method":method,"signal_time_ms":c5[j].time+TF_MS["5m"],
+                    "entry_delay_minutes":round((c5[j].time+TF_MS["5m"]-cross_ms)/60000,2),
+                    "daily_aligned":event["daily_direction"]==direction,**result})
+    return records
+
+def summarize_entries(records):
+    out={}
+    for tf in ("1h","4h"):
+        out[tf]={}
+        for method in ("immediate_5m","sqzmom5","sqzmom5_15m_color","sqzmom5_15m_impulse","pullback_sqzmom5"):
+            rows=[r for r in records if r["timeframe"]==tf and r["method"]==method]
+            if not rows:
+                out[tf][method]={"signals":0};continue
+            wins=sum(r["outcome"]=="WIN" for r in rows)
+            out[tf][method]={
+                "signals":len(rows),"wins":wins,"losses":len(rows)-wins,
+                "win_rate":wins/len(rows),"avg_gross_r":statistics.mean(r["gross_r"] for r in rows),
+                "avg_net_r_5bps":statistics.mean(r["net_r_5bps"] for r in rows),
+                "avg_net_r_10bps":statistics.mean(r["net_r_10bps"] for r in rows),
+                "avg_net_r_20bps":statistics.mean(r["net_r_20bps"] for r in rows),
+                "median_delay_minutes":statistics.median(r["entry_delay_minutes"] for r in rows),
+                "daily_aligned_share":statistics.mean(bool(r["daily_aligned"]) for r in rows),
+            }
+    return out
+
+def main():
+    ap=argparse.ArgumentParser()
+    ap.add_argument("--data",default="scanner3_research_data")
+    ap.add_argument("--output",default="scanner3_trend_cross_entry_replay.json")
+    args=ap.parse_args()
+    data_dir=Path(args.data);coverage=load_coverage(data_dir)
+    events=discover_cross_events(data_dir,coverage)
+    cross_rules=evaluate_cross_rules(events)
+    oos=oos_cross_rules(events)
+    entries=entry_family_replay(data_dir,coverage,events)
+    payload={
+        "dataset":{"assets":len({k[0] for k in coverage}),"coverage_rows":len(coverage),
+                   "spot_assets":len({k[0] for k in coverage if k[1]=="spot"}),
+                   "futures_assets":len({k[0] for k in coverage if k[1]=="futures"})},
+        "label_definition":{"1h":"first +/-3 ATR touch within 48 closed 1h bars",
+                            "4h":"first +/-4 ATR touch within 42 closed 4h bars",
+                            "same_bar_both_touched":"neutral","no_touch":"neutral"},
+        "cross_event_count":len(events),
+        "cross_rules":cross_rules,"cross_oos":oos,
+        "entry_family_summary":summarize_entries(entries),
+        "entry_records":entries,
+        "limitations":[
+            "Exact Scanner LazyBear Impulse MACD and SQZMOM implementations are used.",
+            "Entry-family timing replay is Futures-only because Spot 5m/15m candles are absent.",
+            "1m confirmation is not included in these entry-family variants; the separate exact-engine replay measures the current 1m-gated engine.",
+            "The 4h start path is experimental and not part of the production engine.",
+            "SMC OB retest variants are not included in this pass; the exact production engine and SMC-only breakout control are measured separately.",
+            "No historical order-book, funding, open-interest, or liquidation series is available.",
+        ],
+    }
+    out=Path(args.output)
+    out.write_text(json.dumps(payload,indent=2,allow_nan=False),encoding="utf-8")
+    pd_rows=entries
+    if pd_rows:
+        with out.with_suffix(".csv").open("w",newline="",encoding="utf-8") as f:
+            w=csv.DictWriter(f,fieldnames=list(pd_rows[0].keys()));w.writeheader();w.writerows(pd_rows)
+    md=[
+        "# Scanner 3 — 1h/4h cross and entry-family replay","",
+        f"- Frozen assets: {payload['dataset']['assets']}; cross events: {len(events)}.",
+        "- Trend-start candidates use the exact Scanner LazyBear Impulse MACD transition markers.",
+        "- Outcomes use symmetric volatility barriers; future candles are labels only.",
+        "- Entry timing uses the exact Scanner SQZMOM histogram/color implementation.",
+        "- Entries: immediate after cross, first 5m SQZMOM, 5m SQZMOM with 15m color confirmation, 5m SQZMOM with 15m Impulse MACD alignment, and first 15m EMA20 pullback/reclaim followed by 5m SQZMOM.",
+        "",
+        "## Entry family results","",
+    ]
+    for tf,methods in payload["entry_family_summary"].items():
+        md += [f"### {tf}",""]
+        for name,x in methods.items():
+            md.append(f"- {name}: n={x.get('signals',0)}, win rate={x.get('win_rate')}, gross R={x.get('avg_gross_r')}, net R 5/10/20 bps={x.get('avg_net_r_5bps')}/{x.get('avg_net_r_10bps')}/{x.get('avg_net_r_20bps')}, median delay={x.get('median_delay_minutes')} min.")
+        md.append("")
+    md += ["## Limitations",""]+["- "+x for x in payload["limitations"]]
+    out.with_suffix(".md").write_text("\n".join(md)+"\n",encoding="utf-8")
+    print(json.dumps({"cross_event_count":len(events),"cross_rules":cross_rules,
+                      "entry_family_summary":payload["entry_family_summary"]},indent=2,allow_nan=False))
+
+if __name__=="__main__":
+    main()

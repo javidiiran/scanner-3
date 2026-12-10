@@ -91,3 +91,58 @@ Interpretation:
 ## 7. Decision
 
 No production rule changes are approved from this first pass. Continue research on the isolated branch. Main and Scanner 7.97 remain untouched. The next decision depends on the exact-engine replay results and the 4h/entry-path experiments.
+
+
+## 8. Lower-timeframe activity audit — important data qualification
+
+The structural OHLC audit found no malformed candles or negative volume, but zero-volume bars are common in the Futures lower-timeframe data. These are no-trade/stale bars, not necessarily corrupt records; they must not be treated as evidence of active liquidity.
+
+Median zero-volume share across the 51 Futures contracts:
+- 1m: 71.5% (median active-bar share 28.5%).
+- 5m: 28.5% (median active-bar share 71.5%).
+- 15m: 6.6% (median active-bar share 93.4%).
+- 1h: 1.9%.
+- 4h: 0.0%.
+
+The worst contracts have over 90% zero-volume 1m or 5m bars. A preliminary activity screen of 5m active share >=50% and 15m active share >=70% retains 31 of 51 Futures contracts. Adding 1m active share >=20% retains 28 of 51. These are research screens, not yet approved live thresholds.
+
+The first exact-engine replay produced 14 signals over two matured days:
+- BUY: 6 signals, 4 wins; gross average +0.667R and net average +0.297R at 10 bps.
+- SELL: 8 signals, 2 wins; gross average -0.375R and net average -0.952R at 10 bps.
+- Combined: 6 wins / 8 losses; gross average +0.071R; net average -0.417R at 10 bps.
+- A 4-hour same-asset/same-direction de-clustering leaves 10 signals, 5 wins / 5 losses; gross average +0.250R but net average -0.259R at 10 bps.
+- The SMC-only breakout control remains negative after costs: with a 24-hour same-asset/direction cooldown it has 174 events, 75 wins, 99 losses, gross average +0.078R and net average -0.574R at 10 bps.
+
+This is too small to conclude that the production engine is invalid, but it exposes a direction asymmetry that must be investigated: the current SELL route is materially weaker than BUY in this short replay. The 1m confirmation path also needs a causal no-trade/liquidity check.
+
+## 9. Early entry-family experiment — exploratory only
+
+On the original 14-day 5m / 30-day 15m Futures history, an entry-family comparison was run around exact Scanner Impulse MACD crosses. Results below use a 1 ATR 5m stop and 1.5R target, 24-hour holding cap, conservative same-bar stop handling, and an exploratory liquidity subset of 31 Futures assets (5m active share >=50%, 15m active share >=70%). These figures are not out-of-sample and are not production evidence.
+
+The strongest preliminary candidate was the 4h cross followed by a 5m SQZMOM trigger with 15m Impulse MACD direction aligned:
+- 55 liquid-subset entries; 34 wins / 21 losses (61.8%).
+- Gross average +0.545R; net average +0.344R at 5 bps, +0.142R at 10 bps, and -0.261R at 20 bps.
+- Median delay from the 4h cross: 82.5 minutes.
+
+For comparison, in the same liquid subset:
+- 4h immediate entry: 69 entries, 52.2% wins, gross +0.304R, net -0.315R at 10 bps.
+- 4h 5m SQZMOM alone: 70 entries, 54.3% wins, gross +0.357R, net -0.195R at 10 bps.
+- 4h first EMA20 pullback then SQZMOM: 49 entries, 32.7% wins, gross -0.184R, net -0.611R at 10 bps.
+- The tested 1h entry families did not show positive net expectancy at 10 bps in this short sample.
+
+This makes the 4h + 5m SQZMOM + 15m Impulse alignment the next candidate to test, not an accepted rule. It still needs longer history, asset/time holdout, stop-distance sensitivity, and SMC order-block retest comparison.
+
+## 10. Causal higher-timeframe cross validation
+
+Using exact Scanner Impulse MACD transition markers and mature symmetric barrier labels, the cross study has 7,076 mature 1h events and 3,214 mature 4h events across Spot and Futures. A five-fold held-out-asset / latest-time-window test was used.
+
+- 1h cross-only precision by fold: 44.9%, 45.1%, 40.0%, 49.6%, 40.6%.
+- 1h daily-aligned precision by fold: 52.0%, 49.4%, 45.5%, 54.9%, 44.7%.
+- 4h cross-only precision by fold: 25.5%, 36.8%, 33.5%, 32.1%, 36.7%.
+- 4h daily-aligned precision by fold: 40.9%, 52.7%, 45.0%, 43.2%, 48.0%.
+
+Daily alignment lifts total 4h cross precision in all five folds, but side-level results show much of the gain comes from excluding countertrend BUY events in the sampled bearish regime; SELL precision itself improves much less. For 1h, the gain is smaller and direction-dependent. Therefore daily context should initially be a score or asymmetric context modifier, not a hard universal gate. Bull-market and neutral-market periods still need validation.
+
+## 11. Expanded lower-timeframe collection
+
+To reduce the small entry sample and improve the exact-engine replay, a new collector run is using the exact same frozen 100-asset manifest and original Spot/Futures contract mappings, with Futures history extended to 1m = 7 days, 5m = 30 days, and 15m = 90 days. The collection workflow now retries transient 408/429/5xx/network failures. This run is separate from production and does not change main.

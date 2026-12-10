@@ -446,18 +446,27 @@ def _check_pending_one_minute(template):
 
 
 
-def _rank_market_daily_metrics(metrics):
-    """Assign ordinal ADX+ER ranks independently inside Spot and Futures."""
-    for market in ("SPOT","FUTURES"):
-        ranked=sorted(((symbol,data) for symbol,data in metrics.items()
-            if data.get("market_type")==market and data.get("daily_score") is not None),
-            key=lambda item:(-float(item[1]["daily_score"]),item[0]))
-        total=len(ranked)
-        for position,(symbol,data) in enumerate(ranked,1):
-            data["daily_rank"]=position
-            data["daily_rank_total"]=total
-    return metrics
 
+def _rank_market_daily_metrics(metrics):
+    """Rank unique underlying assets separately inside Spot and Futures."""
+    for market in ("SPOT","FUTURES"):
+        groups={}
+        for symbol,data in metrics.items():
+            if data.get("market_type")!=market or data.get("daily_score") is None:
+                continue
+            asset=str(data.get("asset_key") or symbol).upper()
+            current=groups.get(asset)
+            if current is None or float(data["daily_score"])>float(current["daily_score"]):
+                groups[asset]=data
+        ranked=sorted(groups.items(),key=lambda item:(-float(item[1]["daily_score"]),item[0]))
+        total=len(ranked)
+        positions={asset:position for position,(asset,_) in enumerate(ranked,1)}
+        for symbol,data in metrics.items():
+            if data.get("market_type")==market:
+                asset=str(data.get("asset_key") or symbol).upper()
+                data["daily_rank"]=positions.get(asset)
+                data["daily_rank_total"]=total
+    return metrics
 
 def _build_market_daily_ranks(symbols, tickers):
     """Calculate daily ADX+ER for every symbol and rank separately by market."""
@@ -473,10 +482,14 @@ def _build_market_daily_ranks(symbols, tickers):
             if adx is None or er is None:
                 return symbol,None
             market="SPOT" if str(symbol).upper().startswith("SPOT:") else "FUTURES"
-            change=s.ticker_change_24h(tickers.get(symbol)) if market=="FUTURES" else None
+            ticker=tickers.get(symbol) or {}
+            pair=str(ticker.get("pair") or symbol).upper()
+            asset_key=pair.split(":",1)[0].split("/",1)[0]
+            if asset_key.startswith("SPOT:"): asset_key=asset_key.split(":",1)[1]
+            change=s.ticker_change_24h(ticker) if market=="FUTURES" else None
             if market=="SPOT" and candles[-2].close>0:
                 change=(float(candles[-1].close)/float(candles[-2].close)-1.0)*100.0
-            return symbol,{"market_type":market,"adx_1d":round(float(adx),2),
+            return symbol,{"market_type":market,"asset_key":asset_key,"adx_1d":round(float(adx),2),
                 "er_1d":round(float(er),3),
                 "daily_score":round(float(s._daily_strength_score(float(adx),float(er))),2),
                 "change24h":round(float(change),2) if change is not None else None}

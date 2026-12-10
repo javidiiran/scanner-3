@@ -80,11 +80,18 @@ jobs:
               writer=csv.DictWriter(f,fieldnames=fields);writer.writeheader();writer.writerows(rows)
           print("Merged Spot entry coverage rows:",sum(1 for r in rows if r["venue"]=="spot" and r["timeframe"] in ("5m","15m")))
           PY
+      - name: Audit merged 100-asset dataset
+        run: |
+          python -u research/audit_research_data.py --data-dir scanner3_research_data --expected-assets 100
       - name: Replay 1h and 4h crosses with SQZMOM entry families
         run: |
           python -u research/trend_cross_entry_replay.py \
             --data scanner3_research_data \
             --output scanner3_trend_cross_entry_replay.json
+      - name: Copy data quality audit into replay artifact
+        run: |
+          cp scanner3_research_data/data_quality_audit.json .
+          cp scanner3_research_data/data_quality_audit.md .
       - name: Upload trend and entry research outputs
         uses: actions/upload-artifact@v4
         with:
@@ -93,5 +100,7 @@ jobs:
             scanner3_trend_cross_entry_replay.json
             scanner3_trend_cross_entry_replay.csv
             scanner3_trend_cross_entry_replay.md
+            data_quality_audit.json
+            data_quality_audit.md
           if-no-files-found: warn
           retention-days: 30

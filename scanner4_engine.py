@@ -175,7 +175,10 @@ def advance_candidate(
             return CandidateResult({"stage": "IDLE", "last_4h_trigger_bar_time_ms": last_4h},
                                    reason="stage1_expired")
         hour_bar = int(one_hour_bar_time_ms or 0)
-        if hour_bar > int(current.get("last_1h_checked_bar_time_ms", -1)):
+        trigger_detected_at = int(current.get("trigger_detected_at_ms", current["created_at_ms"]))
+        # The hourly reversal must be confirmed by a candle that CLOSED after
+        # the 4h trigger was detected, not by an already-existing 1h turn.
+        if hour_bar + 60 * 60 * 1000 > trigger_detected_at and hour_bar > int(current.get("last_1h_checked_bar_time_ms", -1)):
             current["last_1h_checked_bar_time_ms"] = hour_bar
             if slope_turn(one_hour_line, allowed_direction):
                 current["stage"] = "WAIT_15M_5M_OB"
@@ -184,6 +187,9 @@ def advance_candidate(
         return CandidateResult(current, reason="waiting_one_hour_turn")
 
     if stage == "WAIT_15M_5M_OB":
+        if now_ms - int(current["created_at_ms"]) >= FOUR_HOURS_MS:
+            return CandidateResult({"stage": "IDLE", "last_4h_trigger_bar_time_ms": last_4h},
+                                   reason="stage1_expired")
         fifteen = list(fifteen_minute_line)
         five = list(five_minute_line)
         # 15m and 5m slopes must be aligned on the same scan evaluation.
@@ -219,6 +225,7 @@ def advance_candidate(
         return CandidateResult({
             "symbol": symbol, "direction": allowed_direction,
             "stage": "WAIT_1H_TURN", "created_at_ms": now_ms,
+            "trigger_detected_at_ms": now_ms,
             "trigger_bar_time_ms": four_hour_bar_time_ms,
             "last_4h_trigger_bar_time_ms": four_hour_bar_time_ms,
             "last_1h_checked_bar_time_ms": -1,
@@ -470,6 +477,18 @@ def _self_test() -> None:
         one_hour_bar_time_ms=1000, fifteen_minute_candles=[],
     )
     assert state.state and state.state["stage"] == "WAIT_15M_5M_OB"
+
+    # Stage 1 also expires while waiting for the 15m/5m/OB gate.
+    expired_ob = advance_candidate(
+        {"symbol": "TEST", "direction": "BUY", "stage": "WAIT_15M_5M_OB",
+         "created_at_ms": 1, "last_4h_trigger_bar_time_ms": 900,
+         "one_hour_turn_bar_time_ms": 1000},
+        symbol="TEST", allowed_direction="BUY", now_ms=FOUR_HOURS_MS + 2,
+        four_hour_line=[0, -1, -0.5], one_hour_line=[0, -1, 0.5],
+        fifteen_minute_line=[0, 0], five_minute_line=[0, 0],
+        one_minute_line=[0, 0], four_hour_bar_time_ms=900,
+    )
+    assert expired_ob.state and expired_ob.state["stage"] == "IDLE" and expired_ob.reason == "stage1_expired"
 
     # Stage 1 expires after four hours.
     expired = advance_candidate(

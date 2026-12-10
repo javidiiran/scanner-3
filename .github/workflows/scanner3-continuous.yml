@@ -72,22 +72,3 @@ jobs:
           else
             echo "No state or scan-control changes to persist."
           fi
-
-      # Queue the next run after this session, including while scan is paused.
-      # The persisted scan_control.json keeps it paused across Actions sessions.
-      - name: Queue the next Scanner 3 session
-        if: ${{ success() }}
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TARGET_REF: ${{ github.ref_name }}
-        run: |
-          for attempt in 1 2 3; do
-            if gh workflow run scanner3-continuous.yml --ref "$TARGET_REF"; then
-              echo "Next Scanner 3 session queued."
-              exit 0
-            fi
-            echo "Dispatch attempt $attempt failed; retrying..."
-            sleep 10
-          done
-          echo "Could not queue the next session after 3 attempts." >&2
-          exit 1

@@ -61,9 +61,9 @@ def make_events(rows, family_name, variant_name):
         "direction": r["direction"], "event_time_ms": int(r["signal_time_ms"]),
         "daily_direction": r.get("daily_direction"),
         "btc_daily_direction": r.get("btc_daily_direction"),
-        "start_family": family_name, "candidate_variant": variant_name,
+        "family": family_name, "families": [family_name],
+        "candidate_variant": variant_name,
     } for r in rows]
-
 
 def cluster_composite(rows):
     """Keep the earliest same-asset/direction start in each seven-day episode."""
@@ -167,7 +167,7 @@ def main():
     data_dir = Path(args.data)
     coverage = replay.load_coverage(data_dir)
     structural_rows = load_structural_rows(data_dir, coverage)
-    all_records, candidate_counts, debug_counts = [], {}, {}
+    all_events, candidate_counts = [], {}
     family_index = {(name, family, side): [] for name, family, side in FAMILIES}
 
     for name, family, side in FAMILIES:
@@ -187,13 +187,8 @@ def main():
                 "first_event_ms": min((int(r["signal_time_ms"]) for r in selected), default=None),
                 "last_event_ms": max((int(r["signal_time_ms"]) for r in selected), default=None),
             }
-            events = make_events(selected, name, variant)
-            records, debug = replay_group(data_dir, coverage, events, name, variant)
-            all_records.extend(records)
-            debug_counts[f"{variant}/{name}"] = debug.get("futures", {}).get("4h", {})
-            selected_for_composite.extend([
-                {**r, "family": name} for r in selected
-            ])
+            all_events.extend(make_events(selected, name, variant))
+            selected_for_composite.extend([{**r, "family": name} for r in selected])
 
         clustered = cluster_composite(selected_for_composite)
         composite_events = [{
@@ -201,6 +196,8 @@ def main():
             "direction": r["direction"], "event_time_ms": int(r["signal_time_ms"]),
             "daily_direction": r.get("daily_direction"),
             "btc_daily_direction": r.get("btc_daily_direction"),
+            "family": "three_family_composite", "families": r["families"],
+            "candidate_variant": variant,
         } for r in clustered]
         candidate_counts[f"{variant}/three_family_composite"] = {
             "events": len(composite_events),
@@ -210,9 +207,16 @@ def main():
                 for side in ("BUY", "SELL")
             },
         }
-        records, debug = replay_group(data_dir, coverage, composite_events, "three_family_composite", variant)
-        all_records.extend(records)
-        debug_counts[f"{variant}/three_family_composite"] = debug.get("futures", {}).get("4h", {})
+        all_events.extend(composite_events)
+
+    # Replay every family/variant in one pass so each Futures series is loaded once.
+    all_records, debug = replay.entry_family_replay(data_dir, coverage, all_events)
+    for row in all_records:
+        row["start_family"] = row.get("event_family", "unknown")
+        row["start_families"] = row.get("event_families") or [row["start_family"]]
+        row["start_time_ms"] = int(row.get("start_time_ms") or (
+            row["signal_time_ms"] - row["entry_delay_minutes"] * 60_000
+        ))
 
     report, diag_report = {}, {}
     group_names = [x[0] for x in FAMILIES] + ["three_family_composite"]
@@ -221,7 +225,7 @@ def main():
         for group in group_names:
             report[variant][group], diag_report[variant][group] = {}, {}
             for method in METHODS:
-                report[variant][group][method], diag_report[variant][group][method] = {}, {}
+                report[variant][group][method], diag_report[variant][method] = {}, {}
                 for stop in STOPS:
                     subset = [r for r in all_records
                               if r["candidate_variant"] == variant and r["start_family"] == group
@@ -242,7 +246,7 @@ def main():
         "families": [{"name": n, "family": f, "direction": d} for n, f, d in FAMILIES],
         "context_variants": list(VARIANTS),
         "candidate_event_counts": candidate_counts,
-        "entry_debug": debug_counts,
+        "entry_debug": debug,
         "summary": report,
         "diagnostics": diag_report,
         "records": all_records,
@@ -285,7 +289,6 @@ def main():
     md += ["## Limitations", ""] + ["- " + item for item in payload["limitations"]]
     output.with_suffix(".md").write_text("\n".join(md) + "\n", encoding="utf-8")
     print(json.dumps({"dataset": payload["dataset"], "candidate_event_counts": candidate_counts}, indent=2), flush=True)
-
 
 if __name__ == "__main__":
     main()

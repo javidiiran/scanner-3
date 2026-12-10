@@ -15,6 +15,7 @@ import json
 import logging
 import math
 import os
+import re
 import sys
 import time
 import tempfile
@@ -2677,6 +2678,40 @@ def _self_test() -> None:
     assert not scanner3._hourly_phase_blocks_signal({"regime":"روند صعودی","phase":"ابتدای روند"})
     assert entry_reason is None and entry_result["rating"] == "N/A"
     assert 0 <= entry_result["score"] <= 45
+    # Telegram delivery regression: signal links must be generated without live credentials.
+    class _FakeTelegramResponse:
+        def raise_for_status(self):
+            return None
+        def json(self):
+            return {"ok": True}
+
+    _telegram_posts = []
+    _original_post = SESSION.post
+    _old_token = os.environ.get("TELEGRAM_BOT_TOKEN")
+    _old_chat = os.environ.get("TELEGRAM_CHAT_ID")
+    try:
+        os.environ["TELEGRAM_BOT_TOKEN"] = "self-test-token"
+        os.environ["TELEGRAM_CHAT_ID"] = "self-test-chat"
+        def _fake_post(url, json, timeout):
+            _telegram_posts.append(json)
+            return _FakeTelegramResponse()
+        SESSION.post = _fake_post
+        _signal_message = "Scanner 3\\n━━ FINAL SIGNALS ━━\\n🟢 PF_TESTUSD | BUY | test"
+        assert send_telegram(_signal_message) is True
+        assert len(_telegram_posts) == 2
+        assert _telegram_posts[1]["entities"][0]["url"].endswith("/PF_TESTUSD")
+        assert _telegram_posts[1]["entities"][0]["type"] == "text_link"
+    finally:
+        SESSION.post = _original_post
+        if _old_token is None:
+            os.environ.pop("TELEGRAM_BOT_TOKEN", None)
+        else:
+            os.environ["TELEGRAM_BOT_TOKEN"] = _old_token
+        if _old_chat is None:
+            os.environ.pop("TELEGRAM_CHAT_ID", None)
+        else:
+            os.environ["TELEGRAM_CHAT_ID"] = _old_chat
+
     print("Scanner 3 self-tests: OK")
 
 

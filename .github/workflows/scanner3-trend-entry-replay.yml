@@ -10,7 +10,7 @@ on:
       artifact_id:
         description: "Frozen 100-asset data artifact ID"
         required: true
-        default: "16384779761"
+        default: "16385068385"
       spot_artifact_id:
         description: "Latest Spot 5m/15m supplement artifact ID"
         required: true
@@ -27,7 +27,7 @@ jobs:
     timeout-minutes: 300
     env:
       PYTHONUNBUFFERED: "1"
-      ARTIFACT_ID: ${{ github.event.inputs.artifact_id || '16384779761' }}
+      ARTIFACT_ID: ${{ github.event.inputs.artifact_id || '16385068385' }}
       SPOT_ARTIFACT_ID: ${{ github.event.inputs.spot_artifact_id || '16384700876' }}
     steps:
       - uses: actions/checkout@v4

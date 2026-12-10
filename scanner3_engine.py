@@ -654,7 +654,7 @@ def run_scanner3(manual_report=False):
                 if item["symbol"] in {btc,s.XAUT_SYMBOL}: continue
                 try: images.append((s.create_symbol_1h_chart(item["symbol"],directory,item["symbol"]+"_1h.png"),item["symbol"]+" | 1h"))
                 except Exception as exc: LOG.warning("Chart failed for %s: %s",item["symbol"],exc)
-            delivered=s.send_telegram_report_with_images(message,images,[])
+            delivered=s.send_telegram_report_with_images(message,images)
     except Exception as exc:
         LOG.exception("Scanner3 report failed: %s",exc); delivered=False
     if delivered:

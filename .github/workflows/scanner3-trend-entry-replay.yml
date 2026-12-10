@@ -1,0 +1,60 @@
+name: Scanner 3 Trend Cross and Entry-Family Research
+on:
+  pull_request:
+    types: [opened, synchronize]
+    branches: [main]
+    paths:
+      - "research/trend_cross_entry_replay.py"
+      - ".github/workflows/scanner3-trend-entry-replay.yml"
+  workflow_dispatch:
+    inputs:
+      artifact_id:
+        description: "Frozen 100-asset data artifact ID"
+        required: true
+        default: "16377447163"
+permissions:
+  contents: read
+  actions: read
+jobs:
+  entry-family:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      PYTHONUNBUFFERED: "1"
+      ARTIFACT_ID: ${{ github.event.inputs.artifact_id || '16377447163' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: research/50-asset-start-study
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install runtime dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Download frozen research artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          curl --fail --location --retry 3 \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" \
+            --output scanner3_research_data.zip
+          mkdir scanner3_research_data
+          unzip -q scanner3_research_data.zip -d scanner3_research_data
+          test -s scanner3_research_data/manifest.json
+      - name: Replay 1h and 4h crosses with SQZMOM entry families
+        run: |
+          python -u research/trend_cross_entry_replay.py \
+            --data scanner3_research_data \
+            --output scanner3_trend_cross_entry_replay.json
+      - name: Upload trend and entry research outputs
+        uses: actions/upload-artifact@v4
+        with:
+          name: scanner3-trend-entry-replay-${{ github.run_id }}
+          path: |
+            scanner3_trend_cross_entry_replay.json
+            scanner3_trend_cross_entry_replay.csv
+            scanner3_trend_cross_entry_replay.md
+          if-no-files-found: warn
+          retention-days: 30

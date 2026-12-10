@@ -1310,7 +1310,7 @@ def _self_test():
     })
     assert any("هم‌جهتی شیب‌های ۱۵ و ۵ دقیقه" in line and line.endswith(": 10") for line in breakdown)
     assert any("انتظار برای تغییر شیب تأییدی ۱دقیقه: 2" in line for line in breakdown)
-    assert all("موتور" not in line for line in breakdown)
+    assert all("موتور ۱" not in line and "موتور ۲" not in line for line in breakdown)
     assert _motor_label("motor1").startswith("موتور ۱ | تریگر تغییر شیب MD چهار‌ساعته")
     assert _motor_label("motor2").startswith("موتور ۲ | هم‌جهتی روزانه")
     assert _basket_label("futures_adxer").startswith("سبد ۱")

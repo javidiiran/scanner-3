@@ -207,9 +207,10 @@ def advance_motor_candidate(
     # A signal in either direction starts a one-hour cooldown for this
     # symbol+motor, so an opposite-direction pending candidate is cancelled too.
     if int(cooldown_until_ms or 0) > now_ms:
+        blocked_bar = (int(trigger_bar_time_ms) if stage == "IDLE"
+                       else int(current.get("trigger_bar_time_ms", consumed_trigger)))
         return CandidateResult(
-            {"stage": "IDLE", "last_trigger_bar_time_ms": max(
-                consumed_trigger, int(current.get("trigger_bar_time_ms", -1)))},
+            {"stage": "IDLE", "last_trigger_bar_time_ms": max(consumed_trigger, blocked_bar)},
             reason="cooldown_active",
         )
 
@@ -246,6 +247,8 @@ def advance_motor_candidate(
 
         candles15 = list(fifteen_minute_candles)
         trigger_close = int(current.get("trigger_confirmed_at_ms", 0))
+        if not candles15 or int(candles15[-1].get("time", 0)) + 15 * 60 * 1000 <= trigger_close:
+            return CandidateResult(current, reason="waiting_fresh_15m_candle")
         min_ob_index = next(
             (i for i, row in enumerate(candles15)
              if int(row.get("time", 0)) >= trigger_close),
@@ -513,32 +516,29 @@ def aligned_15m_order_block_breakout(candles: Iterable[dict[str, Any]], directio
         if ob.bias != expected_bias or ob.created_index < min_created_index:
             continue
         lo, hi = _smc_price_bounds(ob)
-        if not (hi > lo):
+        if hi > lo:
+            candidates.append((ob.created_index, 0 if kind == "internal" else 1, kind, ob, lo, hi))
+    # Prefer the earliest eligible OB, but do not let an older box that broke
+    # before the latest candle hide a newer box whose breakout is happening now.
+    for created_index, _, kind, ob, lo, hi in sorted(candidates, key=lambda x: (x[0], x[1])):
+        breakout_index = None
+        for i in range(created_index, len(rows)):
+            close = float(rows[i]["close"])
+            if (direction == "BUY" and close > hi) or (direction == "SELL" and close < lo):
+                breakout_index = i
+                break
+        if breakout_index != len(rows) - 1:
             continue
-        candidates.append((ob.created_index, 0 if kind == "internal" else 1, kind, ob, lo, hi))
-    if not candidates:
-        return None
-    created_index, _, kind, ob, lo, hi = min(candidates, key=lambda x: (x[0], x[1]))
-    breakout_index = None
-    for i in range(created_index, len(rows)):
-        close = float(rows[i]["close"])
-        if (direction == "BUY" and close > hi) or (direction == "SELL" and close < lo):
-            breakout_index = i
-            break
-    if breakout_index is None or breakout_index != len(rows) - 1:
-        return None
-    for later in rows[breakout_index + 1:]:
-        if (direction == "BUY" and float(later["low"]) <= hi) or (direction == "SELL" and float(later["high"]) >= lo):
-            return None
-    last_close = float(rows[-1]["close"])
-    if not ((last_close > hi) if direction == "BUY" else (last_close < lo)):
-        return None
-    return {
-        "direction": direction, "ob_kind": kind, "ob_bias": ob.bias,
-        "ob_low": lo, "ob_high": hi, "ob_source_index": ob.source_index,
-        "ob_created_index": created_index, "breakout_index": breakout_index,
-        "breakout_close": float(rows[breakout_index]["close"]),
-    }
+        last_close = float(rows[-1]["close"])
+        if not ((last_close > hi) if direction == "BUY" else (last_close < lo)):
+            continue
+        return {
+            "direction": direction, "ob_kind": kind, "ob_bias": ob.bias,
+            "ob_low": lo, "ob_high": hi, "ob_source_index": ob.source_index,
+            "ob_created_index": created_index, "breakout_index": breakout_index,
+            "breakout_close": last_close,
+        }
+    return None
 
 def _self_test() -> None:
     assert daily_allowed_direction([

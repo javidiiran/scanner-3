@@ -78,6 +78,7 @@ def _default_state() -> dict[str, Any]:
             "always_watch_status": {},
             "last_always_watch_status_report_hour_utc": None,
             "removed_until_rebuild": [],
+            "removed_memberships_until_rebuild": [],
             "candidates": {},
             "daily_signal_history": [],
             "daily_signal_history_date_tehran": None,
@@ -103,7 +104,7 @@ def load_state() -> dict[str, Any]:
     defaults = _default_state()[STATE_KEY]
     for key, value in defaults.items():
         data.setdefault(key, value)
-    for key in ("futures_basket", "spot_basket", "movers_basket", "removed_until_rebuild", "daily_signal_history"):
+    for key in ("futures_basket", "spot_basket", "movers_basket", "removed_until_rebuild", "removed_memberships_until_rebuild", "daily_signal_history"):
         if not isinstance(data.get(key), list):
             data[key] = []
     for key in ("basket_metrics", "candidates", "last_cycle_filter_rejections", "always_watch_status"):
@@ -381,18 +382,18 @@ def _circle(value):
 
 
 def _basket_text(data: dict[str, Any], removed: set[str]) -> tuple[str, list[list[dict[str, str]]]]:
-    futures = [x for x in data.get("futures_basket", []) if x not in removed]
-    spot = [x for x in data.get("spot_basket", []) if x not in removed]
-    movers = [x for x in data.get("movers_basket", []) if x not in removed]
+    futures = list(data.get("futures_basket", []))
+    spot = list(data.get("spot_basket", []))
+    movers = list(data.get("movers_basket", []))
     metrics = data.get("basket_metrics", {})
     lines = ["🧺 سبدهای فعال Scanner 4",
              f"سبد ۱ فیوچرز ADX+ER: {len(futures)}/20",
              f"سبد ۲ اسپات ADX+ER: {len(spot)}/20",
              f"سبد ۳ فیوچرز رشد/افت روزانه: {len(movers)}/20"]
     keyboard = []
-    for market_name, symbols in (("سبد ۱ | FUTURES ADX+ER", futures),
-                                 ("سبد ۲ | SPOT ADX+ER", spot),
-                                 ("سبد ۳ | FUTURES MOVERS", movers)):
+    for basket_id, market_name, symbols in (("futures_adxer", "سبد ۱ | FUTURES ADX+ER", futures),
+                                           ("spot_adxer", "سبد ۲ | SPOT ADX+ER", spot),
+                                           ("futures_movers", "سبد ۳ | FUTURES MOVERS", movers)):
         lines.append("")
         lines.append("━━ " + market_name + " ━━")
         for symbol in symbols:
@@ -401,7 +402,8 @@ def _basket_text(data: dict[str, Any], removed: set[str]) -> tuple[str, list[lis
                           if market_name.startswith("سبد ۳") else
                           f"رتبه ADX/ER {m.get('daily_rank','N/A')}/{m.get('daily_rank_total','N/A')}")
             lines.append(f"{_circle(m.get('change7d'))} {symbol} | روند روزانه: {m.get('daily_direction','N/A')} | 7d {_fmt(m.get('change7d'))} | 1d {_fmt(m.get('change1d'))} | 1h {_fmt(m.get('change1h'))} | ADX {m.get('adx_1d','N/A')} ER {m.get('er_1d','N/A')} | {rank_label}")
-            keyboard.append([{"text": "🗑 " + symbol[:35], "callback_data": "scanner4_remove:" + symbol}])
+            callback = f"scanner4_remove:{basket_id}:{symbol}"
+            keyboard.append([{"text": "🗑 " + symbol[:28], "callback_data": callback}])
     return "\n".join(lines), keyboard
 
 
@@ -452,6 +454,7 @@ def send_control_panel():
             [{"text": "▶ START SCAN", "callback_data": "scanner4_start"},
              {"text": "■ STOP SCAN", "callback_data": "scanner4_stop"}],
             [{"text": "📋 MANUAL REPORT", "callback_data": "scanner4_manual_report"}],
+            [{"text": "🧺 لیست ارزها", "callback_data": "scanner4_basket_list"}],
             [{"text": "🗑 حذف سیگنال های روزانه", "callback_data": "scanner4_clear_daily_signals"}],
         ]
     })
@@ -642,8 +645,6 @@ def send_report(signals: list[dict[str, Any]], state: dict[str, Any], manual=Fal
     data = state[STATE_KEY]
     delivered = send_control_panel()
     # Basket names and per-symbol delete controls belong only in the manual report.
-    if manual:
-        delivered = _send_basket_with_delete_controls(data) and delivered
     message = _manual_report_text(data) if manual else _signal_text(signals, data, manual=False)
     delivered = _send_text(message) and delivered
     if delivered and signals and not manual:
@@ -683,6 +684,8 @@ def run_cycle(manual_report=False) -> int:
         data["daily_metrics_date_utc"] = utc_date if refresh_daily else data.get("daily_metrics_date_utc")
         data["basket_rebuild_hour_utc"] = utc_hour
         data["removed_until_rebuild"] = []
+        data["removed_memberships_until_rebuild"] = []
+        data["removed_memberships_until_rebuild"] = []
 
     if manual_report:
         active = list(dict.fromkeys([x for key in ("futures_basket","spot_basket","movers_basket")
@@ -716,11 +719,13 @@ def run_cycle(manual_report=False) -> int:
         return 0
 
     removed = set(data.get("removed_until_rebuild", []))
+    removed_memberships = set(data.get("removed_memberships_until_rebuild", []))
     basket_memberships = []
     for basket_id, basket_key in (("futures_adxer","futures_basket"),
                                   ("spot_adxer","spot_basket"),
                                   ("futures_movers","movers_basket")):
-        basket_memberships.extend((symbol, basket_id) for symbol in data.get(basket_key, []) if symbol not in removed)
+        basket_memberships.extend((symbol, basket_id) for symbol in data.get(basket_key, [])
+                                  if symbol not in removed and f"{basket_id}|{symbol}" not in removed_memberships)
     # BTC and XAUT are always scanned; do not duplicate them if already in a basket.
     assigned = {symbol for symbol, _ in basket_memberships}
     basket_memberships.extend((symbol, "always_watch") for symbol in ALWAYS_WATCH_SYMBOLS if symbol not in assigned)
@@ -767,17 +772,20 @@ def run_cycle(manual_report=False) -> int:
             reasons["data_unavailable"] = reasons.get("data_unavailable", 0) + 1
             continue
         daily = bundle["c1d"]
-        direction = engine.daily_allowed_direction(_closed_dicts(daily))
+        daily_direction = engine.daily_allowed_direction(_closed_dicts(daily))
         four_hour_line, one_hour_line = _line(bundle["c4h"]), _line(bundle["c1h"])
         fifteen_line, five_line = _line(bundle["c15"]), _line(bundle["c5"])
         minute_line = _line(bundle["c1m"])
         membership_key = f"{basket_id}|{symbol}"
-        for motor_id in ("motor1", "motor2"):
-            candidate_key = f"{membership_key}|{motor_id}"
+        # Basket 3 is two-way and does not inherit the daily direction gate.
+        directions = ("BUY", "SELL") if basket_id == "futures_movers" else ((daily_direction,) if daily_direction else ())
+        for signal_direction in directions:
+          for motor_id in ("motor1", "motor2"):
+            candidate_key = f"{membership_key}|{motor_id}|{signal_direction}" if basket_id == "futures_movers" else f"{membership_key}|{motor_id}"
             candidate_state = candidates.get(candidate_key)
             if motor_id == "motor1":
                 result = engine.advance_candidate(
-                    candidate_state, symbol=symbol, allowed_direction=direction, now_ms=now,
+                    candidate_state, symbol=symbol, allowed_direction=signal_direction, now_ms=now,
                     four_hour_line=four_hour_line, one_hour_line=one_hour_line,
                     fifteen_minute_line=fifteen_line, five_minute_line=five_line,
                     one_minute_line=minute_line, four_hour_bar_time_ms=int(bundle["c4h"][-1].time),
@@ -787,7 +795,7 @@ def run_cycle(manual_report=False) -> int:
                 )
             else:
                 result = engine.advance_candidate_second_motor(
-                    candidate_state, symbol=symbol, allowed_direction=direction, now_ms=now,
+                    candidate_state, symbol=symbol, allowed_direction=signal_direction, now_ms=now,
                     four_hour_line=four_hour_line, one_hour_line=one_hour_line,
                     thirty_minute_line=_line(bundle["c30"]),
                     fifteen_minute_line=fifteen_line, five_minute_line=five_line,
@@ -802,7 +810,7 @@ def run_cycle(manual_report=False) -> int:
             if result.emitted:
                 last = bundle["c1m"][-1]
                 signals.append({
-                    "symbol": symbol, "direction": direction,
+                    "symbol": symbol, "direction": signal_direction,
                     "basket_id": basket_id, "motor_id": motor_id,
                     "signal_price": float(last.close),
                     "confirmed_at": int(last.time) + TIMEFRAMES["1m"],

@@ -240,14 +240,17 @@ def signal_outcome(signal, minute_rows, minute_close_times, hourly, hourly_close
     if not atr or atr <= 0 or not entry:
         return None
     start = bisect.bisect_right(minute_close_times, stamp)
-    future = minute_rows[start:start + 24 * 60]
-    if not future:
+    if start >= len(minute_rows):
         return None
     direction = 1 if signal["direction"] == "BUY" else -1
     horizons = {}
+    parts = {}
     for hours in (4, 12, 24):
-        part = future[:hours * 60]
-        if len(part) < hours * 60:
+        cutoff = stamp + hours * HOUR_MS
+        end = bisect.bisect_right(minute_close_times, cutoff)
+        part = minute_rows[start:end]
+        parts[hours] = part
+        if not part or minute_close_times[end - 1] < cutoff - MINUTE_MS:
             horizons["ret" + str(hours) + "h"] = None
             continue
         close = part[-1]["close"]
@@ -258,7 +261,7 @@ def signal_outcome(signal, minute_rows, minute_close_times, hourly, hourly_close
             horizons["mfe12_atr"] = mfe
             horizons["mae12_atr"] = mae
     barrier = "unresolved"
-    for row in future[:12 * 60]:
+    for row in parts.get(12, []):
         target = row["high"] >= entry + 1.5 * atr if direction == 1 else row["low"] <= entry - 1.5 * atr
         stop = row["low"] <= entry - 1.0 * atr if direction == 1 else row["high"] >= entry + 1.0 * atr
         if target and stop:

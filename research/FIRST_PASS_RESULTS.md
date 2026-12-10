@@ -331,3 +331,15 @@ A few filters improved the 10 bps full-sample result, but none survived the 20 b
 - 4h Futures pre-cross SQZMOM/15m Impulse + BTC-relative ROC alignment: 88 entries, 52.3% wins, +0.017R at 10 bps, -0.272R at 20 bps.
 
 These are screening results, not accepted strategies. The filters were selected after looking at the same sample, and the most promising subsets are now being checked with held-out asset/time folds. No production rule is selected from this screen.
+
+
+## 22. Entry-feature held-out diagnostics
+
+The promising feature subsets were checked on held-out asset/time combinations. The result is not sufficient for acceptance:
+
+- 1h pre-cross SQZMOM + 15m volume ratio ≥1.2: the five test folds contained only 15 entries total (8, 4, 2, 1, 0). Net expectancy varied sharply and was negative in the larger second fold.
+- 1h pre-cross SQZMOM + 5m range expansion ≥1.2 ATR: 31 test entries across folds (15, 6, 6, 2, 2); net results were mixed, with no stable positive cost-adjusted pattern.
+- 1h pre-cross SQZMOM/15m Impulse + range expansion: similarly small and mixed held-out folds.
+- The two 4h feature subsets had only 10 and 10 held-out entries respectively, too few to support a conclusion.
+
+These filters were selected after screening the same dataset, so the folds are diagnostic, not a fully untouched final test. No feature filter currently demonstrates enough sample size, stability across folds, and resilience at 20 bps costs. The next iteration must discover a genuinely different causal entry structure, not keep tuning thresholds on these same candidates.

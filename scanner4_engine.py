@@ -458,6 +458,7 @@ def aligned_15m_order_block_breakout(candles: Iterable[dict[str, Any]], directio
     }
 
 def _self_test() -> None:
+    global aligned_15m_order_block_breakout
     assert daily_allowed_direction([
         {"open": 10, "close": 11},
         {"open": 11, "close": 12},

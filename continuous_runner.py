@@ -329,7 +329,8 @@ if __name__ == "__main__":
         assert SESSION_MINUTES == 350
         assert SCANNER_PATH.name == "scanner.py"
         assert CONTROL_PATH.name == "scan_control.json"
-        assert "scanner3_manual_report" in TelegramScanControl._handle_update.__code__.co_consts
+        assert any("scanner3_manual_report" in str(value) for value in TelegramScanControl._handle_update.__code__.co_consts)
+        assert "--manual-report-only" in TelegramScanControl._handle_update.__code__.co_consts
         print("Scanner 3 Continuous Runner self-tests: OK")
         raise SystemExit(0)
     raise SystemExit(run_session())

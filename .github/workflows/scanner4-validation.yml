@@ -5,6 +5,7 @@ on:
     branches:
       - scanner4-build
       - scanner4-three-baskets-two-motors
+      - scanner4-basket-controls-and-direction
       - main
     paths:
       - "scanner4_engine.py"

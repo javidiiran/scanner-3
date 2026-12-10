@@ -6,6 +6,7 @@ on:
     branches:
       - main
     paths:
+      - "scanner.py"
       - "scanner4_engine.py"
       - "scanner4_runner.py"
       - "scanner4_continuous.py"

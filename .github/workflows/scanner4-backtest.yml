@@ -52,4 +52,4 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-# Research output: per-symbol annotated charts and analyses only; raw candles remain in memory.
+# Research output: three baseline motors, one annotated chart and one analysis per market; no raw candle archive.

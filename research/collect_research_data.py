@@ -4,9 +4,25 @@ from pathlib import Path
 from datetime import datetime, timezone
 
 def get(url):
-    req=urllib.request.Request(url, headers={"User-Agent":"Scanner3Research/1.0"})
-    with urllib.request.urlopen(req, timeout=40) as r:
-        return json.loads(r.read().decode())
+    last_error=None
+    for attempt in range(6):
+        req=urllib.request.Request(url, headers={"User-Agent":"Scanner3Research/1.0"})
+        try:
+            with urllib.request.urlopen(req, timeout=60) as response:
+                return json.loads(response.read().decode())
+        except urllib.error.HTTPError as exc:
+            last_error=exc
+            if exc.code not in (408,429,500,502,503,504) or attempt==5:
+                raise
+            retry_after=exc.headers.get("Retry-After")
+            try: delay=float(retry_after) if retry_after else min(2**attempt,30)
+            except (TypeError,ValueError): delay=min(2**attempt,30)
+            time.sleep(delay+random.random())
+        except (urllib.error.URLError,TimeoutError) as exc:
+            last_error=exc
+            if attempt==5: raise
+            time.sleep(min(2**attempt,30)+random.random())
+    raise RuntimeError(f"Market-data request failed after retries: {url}") from last_error
 
 def main():
     p=argparse.ArgumentParser()

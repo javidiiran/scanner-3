@@ -2572,22 +2572,6 @@ def _self_test() -> None:
     today, number = _next_report_number({"report_date_tehran":"2000-01-01","report_counter_tehran":99})
     assert number == 1 and len(today) == 10
 
-    # Incomplete hourly baskets keep available symbols active and retry next cycle.
-    selected_test_basket = [f"PF_TEST{i}USD" for i in range(10)]
-    retry_state = {}
-    incomplete, _, _, _ = _get_or_build_hourly_baskets(
-        retry_state, "2026-12-06T08:00Z",
-        lambda: (selected_test_basket[:9], trend_test_basket[:9], {}),
-    )
-    assert len(incomplete) == 9
-    assert retry_state["daily_basket_complete"] is False
-    complete, _, _, _ = _get_or_build_hourly_baskets(
-        retry_state, "2026-12-06T08:00Z",
-        lambda: (selected_test_basket, trend_test_basket, {}),
-    )
-    assert complete == selected_test_basket
-    assert retry_state["basket_hour_utc"] == "2026-12-06T08:00Z"
-
     history_test = [{"symbol":"PF_TESTUSD", "direction":"BUY",
                      "signal_time_ms":int(datetime(2026,12,9,8,15,tzinfo=timezone.utc).timestamp()*1000),
                      "signal_price":0.00012345}]

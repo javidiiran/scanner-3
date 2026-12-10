@@ -1,5 +1,10 @@
 name: Scanner 3 Research Engine Replay
 on:
+  push:
+    branches: [research/50-asset-start-study]
+    paths:
+      - "research/replay_100_engine.py"
+      - ".github/workflows/scanner3-research-replay.yml"
   workflow_dispatch:
     inputs:
       artifact_id:

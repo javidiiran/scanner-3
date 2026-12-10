@@ -45,7 +45,7 @@ def read_candles(path: Path):
 def artifact_fetch_asset(contract, eval_start, eval_end, data_end):
     asset = CONTRACT_TO_ASSET[contract]
     out = {}
-    for tf in ("1m", "5m", "15m", "1h", "1d"):
+    for tf in ("1m", "5m", "15m", "1h", "4h", "1d"):
         path = DATA / "futures" / f"{asset}_{contract}_{tf}.csv.gz"
         out[tf] = read_candles(path) if path.exists() else []
     return out

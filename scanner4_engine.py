@@ -133,67 +133,67 @@ def advance_candidate(
     one_minute_line: Iterable[float],
     four_hour_bar_time_ms: int,
 ) -> CandidateResult:
-    """Advance one symbol through 4h trigger -> 4h stage -> unlimited 1m wait.
+    """Advance 4h trigger -> four-hour filter window -> unlimited 1m wait.
 
-    Stage 1 expires after four hours. Stage 2 has no time limit. A daily
-    direction change invalidates the candidate. A 1m slope reversal is checked
-    only on a later update after stage 2 is entered, never on the same update.
+    The IDLE state retains the last consumed 4h trigger timestamp so a single
+    closed 4h candle cannot re-arm on every scan after expiry or signal.
     """
-    if allowed_direction not in ("BUY", "SELL"):
-        return CandidateResult(None, reason="no_daily_majority")
     current = dict(state or {})
-    if current and current.get("direction") != allowed_direction:
-        current = {}
+    last_trigger = int(current.get("last_4h_trigger_bar_time_ms", -1))
+    if allowed_direction not in ("BUY", "SELL"):
+        return CandidateResult({"stage": "IDLE", "last_4h_trigger_bar_time_ms": last_trigger},
+                               reason="no_daily_majority")
+    if current.get("direction") not in (None, allowed_direction):
+        current = {"stage": "IDLE", "last_4h_trigger_bar_time_ms": last_trigger}
 
-    if current.get("stage") == "WAIT_4H_FILTERS":
+    stage = current.get("stage", "IDLE")
+    if stage == "WAIT_4H_FILTERS":
         if now_ms - int(current["created_at_ms"]) >= FOUR_HOURS_MS:
-            current = {}
-            expired_reason = "stage1_expired"
-        else:
-            expired_reason = ""
-        if current:
-            filters_ok = (
-                last_two_slopes_match(one_hour_line, allowed_direction)
-                and latest_slope_matches(fifteen_minute_line, allowed_direction)
-                and latest_slope_matches(five_minute_line, allowed_direction)
+            return CandidateResult(
+                {"stage": "IDLE", "last_4h_trigger_bar_time_ms": last_trigger},
+                reason="stage1_expired",
             )
-            if filters_ok:
-                current["stage"] = "WAIT_1M_TURN"
-                current["stage2_at_ms"] = now_ms
-                current["last_1m_slope"] = (
-                    slope_values(one_minute_line)[-1]
-                    if slope_values(one_minute_line) else 0
-                )
-                return CandidateResult(current, reason="stage2_entered")
-            return CandidateResult(current, reason="waiting_4h_filters")
-        if expired_reason:
-            return CandidateResult(None, reason=expired_reason)
+        filters_ok = (
+            last_two_slopes_match(one_hour_line, allowed_direction)
+            and latest_slope_matches(fifteen_minute_line, allowed_direction)
+            and latest_slope_matches(five_minute_line, allowed_direction)
+        )
+        if filters_ok:
+            minute_slopes = slope_values(one_minute_line)
+            current["stage"] = "WAIT_1M_TURN"
+            current["stage2_at_ms"] = now_ms
+            current["last_1m_slope"] = minute_slopes[-1] if minute_slopes else 0
+            return CandidateResult(current, reason="stage2_entered")
+        return CandidateResult(current, reason="waiting_4h_filters")
 
-    if current.get("stage") == "WAIT_1M_TURN":
-        slopes = slope_values(one_minute_line)
-        latest = slopes[-1] if slopes else 0
+    if stage == "WAIT_1M_TURN":
+        minute_slopes = slope_values(one_minute_line)
+        latest = minute_slopes[-1] if minute_slopes else 0
         target = 1 if allowed_direction == "BUY" else -1
         previous = int(current.get("last_1m_slope", 0))
         current["last_1m_slope"] = latest
         if previous == -target and latest == target:
-            return CandidateResult(None, emitted=True, reason="one_minute_slope_turn")
+            return CandidateResult(
+                {"stage": "IDLE", "last_4h_trigger_bar_time_ms": last_trigger},
+                emitted=True,
+                reason="one_minute_slope_turn",
+            )
         return CandidateResult(current, reason="waiting_1m_turn")
 
-    # New 4h trigger: accept any non-zero reversal; no minimum slope threshold.
-    if four_hour_bar_time_ms > int(current.get("last_4h_trigger_bar_time_ms", -1)):
-        if slope_turn(four_hour_line, allowed_direction):
-            return CandidateResult({
-                "symbol": symbol,
-                "direction": allowed_direction,
-                "stage": "WAIT_4H_FILTERS",
-                "created_at_ms": now_ms,
-                "trigger_bar_time_ms": four_hour_bar_time_ms,
-                "last_4h_trigger_bar_time_ms": four_hour_bar_time_ms,
-            }, reason="four_hour_trigger")
-    if current:
-        return CandidateResult(current, reason="candidate_active")
-    return CandidateResult(None, reason="no_trigger")
-
+    # Any non-zero 4h slope reversal is valid; no minimum magnitude threshold.
+    if four_hour_bar_time_ms > last_trigger and slope_turn(four_hour_line, allowed_direction):
+        return CandidateResult({
+            "symbol": symbol,
+            "direction": allowed_direction,
+            "stage": "WAIT_4H_FILTERS",
+            "created_at_ms": now_ms,
+            "trigger_bar_time_ms": four_hour_bar_time_ms,
+            "last_4h_trigger_bar_time_ms": four_hour_bar_time_ms,
+        }, reason="four_hour_trigger")
+    return CandidateResult(
+        current if current else {"stage": "IDLE", "last_4h_trigger_bar_time_ms": last_trigger},
+        reason="no_trigger",
+    )
 
 def _self_test() -> None:
     assert daily_allowed_direction([
@@ -237,7 +237,7 @@ def _self_test() -> None:
         fifteen_minute_line=[0, 1], five_minute_line=[0, 1],
         one_minute_line=[0, -1, 0], four_hour_bar_time_ms=900,
     )
-    assert state.emitted and state.state is None
+    assert state.emitted and state.state and state.state["stage"] == "IDLE"
 
     # Stage 1 expires after four hours.
     expired = advance_candidate(
@@ -248,7 +248,7 @@ def _self_test() -> None:
         fifteen_minute_line=[0, 0], five_minute_line=[0, 0],
         one_minute_line=[0, 0], four_hour_bar_time_ms=900,
     )
-    assert expired.state is None and expired.reason == "stage1_expired"
+    assert expired.state and expired.state["stage"] == "IDLE" and expired.reason == "stage1_expired"
 
 
 if __name__ == "__main__":

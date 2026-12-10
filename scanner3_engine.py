@@ -445,59 +445,6 @@ def _check_pending_one_minute(template):
 
 
 
-def _engine_two(symbol,bundle,daily_metrics=None,asof_ms=None):
-    """Large-move discovery basket: same two-way signal core as the general baskets."""
-    if bundle.get("reason")!="ok":return None,"bad_data",None
-    higher_context=dict(daily_metrics or {})
-    return _shared_signal_core(symbol,bundle,"ENGINE_2_LARGE_MOVE_DISCOVERY",
-        higher_context=higher_context,asof_ms=asof_ms)
-
-
-
-def _rank_market_daily_metrics(metrics):
-    """Assign ordinal ADX+ER ranks independently inside Spot and Futures."""
-    for market in ("SPOT","FUTURES"):
-        ranked=sorted(((symbol,data) for symbol,data in metrics.items()
-            if data.get("market_type")==market and data.get("daily_score") is not None),
-            key=lambda item:(-float(item[1]["daily_score"]),item[0]))
-        total=len(ranked)
-        for position,(symbol,data) in enumerate(ranked,1):
-            data["daily_rank"]=position
-            data["daily_rank_total"]=total
-    return metrics
-
-def _build_market_daily_ranks(symbols, tickers):
-    """Rank all eligible Spot/Futures instruments separately by daily ADX+ER."""
-    metrics={}
-    def one(symbol):
-        try:
-            candles=s.fetch_candles(symbol,"1d",DAILY_MS)
-            if len(candles)<35 or s.candle_is_stale(candles[-1],DAILY_MS): return symbol,None
-            av=s.adx_values(candles,s.DAILY_STRENGTH_LENGTH)
-            adx=av[-1] if av else None
-            er=s._daily_efficiency_ratio(candles,s.DAILY_STRENGTH_LENGTH)
-            if adx is None or er is None: return symbol,None
-            market="SPOT" if str(symbol).upper().startswith("SPOT:") else "FUTURES"
-            change=s.ticker_change_24h(tickers.get(symbol)) if market=="FUTURES" else None
-            if market=="SPOT" and candles[-2].close>0:
-                change=(float(candles[-1].close)/float(candles[-2].close)-1.0)*100.0
-            return symbol,{"market_type":market,"adx_1d":round(float(adx),2),
-                "er_1d":round(float(er),3),
-                "daily_score":round(float(s._daily_strength_score(float(adx),float(er))),2),
-                "change24h":round(float(change),2) if change is not None else None}
-        except Exception as exc:
-            LOG.debug("Daily ADX+ER rank unavailable for %s: %s",symbol,exc)
-            return symbol,None
-    with ThreadPoolExecutor(max_workers=s.WORKERS) as pool:
-        jobs=[pool.submit(one,symbol) for symbol in symbols]
-        for future in as_completed(jobs):
-            try:
-                symbol,value=future.result()
-                if value: metrics[symbol]=value
-            except Exception: LOG.exception("Daily rank worker failed")
-    return _rank_market_daily_metrics(metrics)
-
-
 def run_scanner3(manual_report=False):
     state=s.load_state()
     st=state[s.STATE_KEY]

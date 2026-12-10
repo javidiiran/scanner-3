@@ -584,7 +584,9 @@ def entry_asset_time_holdout(records):
             out[tf][venue]={}
             for method in ("immediate_5m","sqzmom5","sqzmom5_15m_color","sqzmom5_15m_impulse","pullback_sqzmom5",
                            "smc_fresh_break_sqzmom5","smc_fresh_break_sqzmom5_15m_impulse",
-                           "smc_retest_sqzmom5","smc_retest_sqzmom5_15m_impulse"):
+                           "smc_retest_sqzmom5","smc_retest_sqzmom5_15m_impulse","pre_cross_first_sqzmom5","pre_cross_last_sqzmom5",
+                           "pre_cross_first_sqzmom5_15m_impulse","pre_cross_last_sqzmom5_15m_impulse",
+                           "pre_cross_first_sqzmom5_15m_color","pre_cross_last_sqzmom5_15m_color"):
                 out[tf][venue][method]={}
                 for stop_atr in (1.0,1.5,2.0):
                     rows=[r for r in records if r["timeframe"]==tf and r["venue"]==venue and r["method"]==method

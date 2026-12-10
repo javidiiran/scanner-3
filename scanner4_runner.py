@@ -164,7 +164,7 @@ def save_state(state: dict[str, Any]) -> None:
                         if key.startswith(prefix):
                             current["candidates"].pop(key, None)
                 # A delete callback may have replaced a basket member while a scan was running.
-                for basket_key in ("futures_basket", "spot_basket", "movers_basket"):
+                for basket_key in ("futures_basket", "spot_basket", "movers_basket", "volume_growth_basket"):
                     if basket_key in old:
                         current[basket_key] = old[basket_key]
             fd, temp_name = tempfile.mkstemp(prefix="scanner4-state-", suffix=".tmp", dir=str(STATE_PATH.parent))

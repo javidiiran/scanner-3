@@ -1,0 +1,44 @@
+name: Scanner 3 Research Data Collection
+on:
+  push:
+    branches: [research/50-asset-start-study]
+    paths:
+      - "research/collect_research_data.py"
+      - ".github/workflows/scanner3-research-data.yml"
+  workflow_dispatch:
+    inputs:
+      count:
+        description: "Assets (baseline 100)"
+        required: true
+        default: "100"
+      days:
+        description: "Kraken Futures history days"
+        required: true
+        default: "180"
+permissions:
+  contents: read
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      PYTHONUNBUFFERED: "1"
+      ASSET_COUNT: ${{ github.event.inputs.count || '100' }}
+      HISTORY_DAYS: ${{ github.event.inputs.days || '180' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: research/50-asset-start-study
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Collect frozen sample and Kraken history
+        run: |
+          python -u research/collect_research_data.py --count "$ASSET_COUNT" --days "$HISTORY_DAYS" --out scanner3_research_data
+      - name: Upload dataset and coverage manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: scanner3-research-data-${{ github.run_id }}
+          path: scanner3_research_data/
+          if-no-files-found: error
+          retention-days: 30

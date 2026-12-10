@@ -1111,7 +1111,7 @@ def build_report(report_number: int, btc_symbol: str, btc_data: dict[str, Any],
                 phase.get("range_score") if phase.get("range_score") is not None else "N/A",
                 phase.get("macd_event") or "نامشخص",
                 phase.get("detail") or "داده کافی نیست"))
-    return "\\n".join(lines)
+    return "\n".join(lines)
 
 
 def fmt_num(value: Any) -> str:
@@ -1814,7 +1814,7 @@ def send_telegram_report_with_images(message: str, image_items: list[tuple[str, 
             if not fp.is_file() or fp.stat().st_size < 1000:
                 raise RuntimeError("missing or undersized PNG")
             with fp.open("rb") as handle:
-                if handle.read(8) != b"\\x89PNG\\r\\n\\x1a\\n":
+                if handle.read(8) != b"\x89PNG\r\n\x1a\n":
                     raise RuntimeError("invalid PNG signature")
             valid_images.append((path, caption))
         except Exception as exc:

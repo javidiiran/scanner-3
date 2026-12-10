@@ -20,6 +20,7 @@ on:
       - ".github/workflows/scanner4-validation.yml"
       - ".github/workflows/scanner4-continuous.yml"
       - "requirements.txt"
+      - "scanner4_backtest.py"
   workflow_dispatch:
 
 permissions:
@@ -42,10 +43,39 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
       - name: Compile Scanner 4 modules
-        run: python -m py_compile scanner.py scanner4_engine.py scanner4_runner.py scanner4_continuous.py
+        run: python -m py_compile scanner.py scanner4_engine.py scanner4_runner.py scanner4_continuous.py scanner4_backtest.py
       - name: Run Scanner 4 engine self-tests
         run: python -u scanner4_engine.py
       - name: Run Scanner 4 basket and runner self-tests
         run: python -u scanner4_runner.py --self-test
       - name: Run Scanner 4 continuous control self-tests
         run: python -u scanner4_continuous.py --self-test
+
+  backtest:
+    if: github.ref_name == 'scanner4-manual-persian-filter-breakdown'
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Checkout isolated Scanner 4 research branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install research dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install requests
+      - name: Replay 100 Futures markets over 30 days
+        run: python -u scanner4_backtest.py
+      - name: Upload report only (no raw candles)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: scanner4-100-market-backtest-report
+          path: backtest-report/
+          if-no-files-found: warn
+          retention-days: 14

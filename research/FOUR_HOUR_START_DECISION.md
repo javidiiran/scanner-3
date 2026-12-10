@@ -98,6 +98,21 @@ Within the currently evaluable Futures 4h window:
 The latest replay supersedes the earlier small 20-trade daily-aligned 4h snapshot for candidate selection. Do not combine statistics across artifacts or claim the earlier +0.435R result as current evidence. The 4h timeframe remains the primary *research hypothesis* because the 1h cross families are consistently weak and 4h structure is the intended higher-timeframe context; the actual 4h strategy remains unproven.
 
 
+
+## Exact current-engine replay and the 1m gate
+
+The exact unified production engine was replayed on 51 Futures contracts over six matured days (2026-12-03 through 2026-12-09; run 48511333391, artifact 16387176457). This is the current 1h production engine, not a 4h candidate:
+
+- 85 signals, 40 wins (47.1%), average gross +0.1765R; mean net -0.131R at 10 bps and -0.438R at 20 bps. A 24h cooldown leaves 50 signals at -0.184R net10.
+- BUY: 39 signals, -0.124R net10. SELL: 46 signals, -0.137R net10.
+- Counterfactual without the 1m directional gate: 121 signals, 53.7% wins, +0.343R gross, -0.004R net10. It remains -0.351R net20. The actual gated engine was -0.131R net10.
+- 117 de-duplicated 1m-pending candidates: 74 eventually aligned within 4h (mean confirmation delay 46.35 minutes), while 43 did not. Their mean net10 was +0.014R and -0.042R respectively.
+
+Interpretation: this small six-day replay does not establish that removing the 1m gate creates a profitable strategy, but it does show no evidence that 1m directional agreement improves the current engine's cost-adjusted results. Do not make 1m direction a mandatory 4h trend-start filter; keep 1m as optional execution refinement until a larger untouched test proves incremental value.
+
+The artifact's JSON and Markdown were inconsistent: JSON correctly reported six days and 85 signals, while Markdown retained a stale two-day/14-signal note. The report generator has been corrected to derive those statements from the same payload and include the 1m counterfactual; a fresh replay is queued. Do not use the stale Markdown as evidence.
+
+
 ## Additional entry-family experiment — sweep/reclaim trigger
 
 A subsequent successful replay (run 48511650546, artifact 16385788513) added causal 5m liquidity sweep/reclaim and EMA20 reclaim entry families. The best current exploratory 4h Futures candidate is **4h Impulse transition + 5m sweep/reclaim + 15m Impulse direction agreement**, with a 2 ATR stop and 1.5R target:

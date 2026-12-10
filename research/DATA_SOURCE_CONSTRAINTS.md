@@ -39,3 +39,9 @@ Kraken's official downloadable OHLCVT archive provides 1m, 5m, 15m, 60m, 240m, 7
 Official reference: https://support.kraken.com/articles/360047124832-downloadable-historical-ohlcvt-open-high-low-close-volume-trades-data
 
 This archive has not yet been ingested into this study because it requires downloading and selectively extracting a very large multi-part archive and its latest complete data currently ends before the most recent 70-day period. It remains a potential source for longer historical Spot 5m/15m pattern research. The current research collector continues to use the Kraken REST 720-candle limit for Spot; it does not pretend that Spot lower-timeframe history is complete.
+
+## Futures chart request ceiling correction — 2026-12-10
+
+The first 180-day collector revision used 4,500-candle windows. The Kraken Futures chart endpoint silently returned only about 2,000 rows per request, so advancing by 4,500 intervals left large time gaps. That artifact (run 48517524542 / artifact 16391277974) is invalid and must not be used.
+
+The collector now requests 1,900 candles per window, advances by exactly one interval beyond the requested end, and runs `audit_research_data.py` before artifact upload. The audit fails if any Futures 5m/15m/1h/4h/1d series has a gap larger than 1.5 intervals or less than 170 days of coverage. Only the replacement artifact that passes this audit may be used for 180-day replay.

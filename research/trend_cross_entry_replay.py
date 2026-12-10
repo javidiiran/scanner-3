@@ -344,6 +344,8 @@ def entry_family_replay(data_dir, coverage, events):
     now_ms=max(int(r["last"]) for r in coverage.values() if r.get("last"))
     btc_daily_cache={venue:load_candles(data_dir,coverage.get(("BTC",venue,"1d"))) for venue in ("futures","spot")}
     btc_daily_close_cache={venue:[x.time+TF_MS["1d"] for x in rows] for venue,rows in btc_daily_cache.items()}
+    btc_5m_cache={venue:load_candles(data_dir,coverage.get(("BTC",venue,"5m"))) for venue in ("futures","spot")}
+    btc_5m_close_cache={venue:[x.time+TF_MS["5m"] for x in rows] for venue,rows in btc_5m_cache.items()}
     btc_context_cache={venue:{} for venue in ("futures","spot")}
     assets_by_venue={venue:{asset for asset,v,tf in coverage if v==venue} for venue in ("futures","spot")}
     event_counts={(venue,tf):sum(1 for r in events if r["venue"]==venue and r["timeframe"]==tf)
@@ -385,6 +387,56 @@ def entry_family_replay(data_dir, coverage, events):
         smc_tracker=bt.SMCReplay()
         smc_snapshots=[smc_tracker.add(x) for x in c15]
         atr5=s.atr_values(c5,14)
+        ema5=s.ema([float(x.close) for x in c5],20)
+        md5,sg5=s.impulse_macd_series(c5)
+        def entry_feature_metrics(j,asof_ms,trade_direction):
+            atr=float(atr5[j]) if j<len(atr5) and atr5[j] else None
+            candle=c5[j]
+            rng=max(0.0,float(candle.high)-float(candle.low))
+            clv=(float(candle.close)-float(candle.low))/rng if rng>0 else .5
+            prior5=c5[max(0,j-20):j]
+            avg5=sum(max(0.0,float(x.volume)) for x in prior5)/max(1,len(prior5))
+            vr5=float(candle.volume)/avg5 if avg5>0 else None
+            kk=bisect.bisect_right(c15_close_times,int(asof_ms))-1
+            vr15=None; impulse15=None
+            if kk>=0:
+                prior15=c15[max(0,kk-20):kk]
+                avg15=sum(max(0.0,float(x.volume)) for x in prior15)/max(1,len(prior15))
+                vr15=float(c15[kk].volume)/avg15 if avg15>0 else None
+                if md15[kk] is not None and sg15[kk] is not None:
+                    impulse15=s.impulse_direction_from_values([md15[kk]],[sg15[kk]],c15[kk].close)
+            ema_slope=((float(ema5[j])-float(ema5[j-3]))/atr
+                       if j>=3 and ema5[j] is not None and ema5[j-3] is not None and atr else None)
+            hist_accel=None
+            if j>=3 and md5[j] is not None and sg5[j] is not None and md5[j-3] is not None and sg5[j-3] is not None and atr:
+                hist_accel=((float(md5[j])-float(sg5[j]))-(float(md5[j-3])-float(sg5[j-3])))/atr
+            impulse5=s.impulse_direction_from_values([md5[j]],[sg5[j]],candle.close) if md5[j] is not None and sg5[j] is not None else None
+            roc3=(float(candle.close)/float(c5[j-3].close)-1.0) if j>=3 and c5[j-3].close else None
+            btc_rows=btc_5m_cache[venue]; btc_closes=btc_5m_close_cache[venue]
+            btc_i=bisect.bisect_right(btc_closes,int(asof_ms))-1
+            btc_roc3=(float(btc_rows[btc_i].close)/float(btc_rows[btc_i-3].close)-1.0) if btc_i>=3 and btc_rows[btc_i-3].close else None
+            relroc=(roc3-btc_roc3) if roc3 is not None and btc_roc3 is not None else None
+            sign=1 if trade_direction=="BUY" else -1
+            return {
+                "volume_ratio_5m":vr5,"volume_ratio_15m":vr15,
+                "close_location_5m":clv,
+                "range_atr_5m":rng/atr if atr else None,
+                "body_atr_5m":abs(float(candle.close)-float(candle.open))/atr if atr else None,
+                "ema20_slope_atr_5m":ema_slope,"macd_hist_accel_atr_5m":hist_accel,
+                "impulse5_direction":impulse5,"impulse15_direction":impulse15,
+                "roc3_5m":roc3,"btc_relative_roc3_5m":relroc,
+                "volume_5m_ge_1_2":bool(vr5 is not None and vr5>=1.2),
+                "volume_5m_ge_1_5":bool(vr5 is not None and vr5>=1.5),
+                "volume_15m_ge_1_2":bool(vr15 is not None and vr15>=1.2),
+                "close_location_directional":bool(clv>=.65 if trade_direction=="BUY" else clv<=.35),
+                "ema20_slope_aligned":bool(ema_slope is not None and ema_slope*sign>0),
+                "macd_hist_accel_aligned":bool(hist_accel is not None and hist_accel*sign>0),
+                "impulse5_aligned":bool(impulse5==trade_direction),
+                "impulse15_aligned":bool(impulse15==trade_direction),
+                "btc_relative_roc3_aligned":bool(relroc is not None and relroc*sign>0),
+                "range_expansion_ge_1_2_atr":bool(atr is not None and rng/atr>=1.2),
+                "body_ge_0_5_atr":bool(atr is not None and abs(float(candle.close)-float(candle.open))/atr>=.5),
+            }
         def context_flags(asof_ms,trade_direction):
             ai=bisect.bisect_right(daily_asset_close_times,int(asof_ms))-1
             if ai>=0 and ai not in daily_asset_context_cache:
@@ -438,7 +490,7 @@ def entry_family_replay(data_dir, coverage, events):
                             "method":"immediate_5m","signal_time_ms":cross_ms,"entry_delay_minutes":0.0,
                             "daily_direction_at_cross":event.get("daily_direction"),
                             "btc_daily_direction_at_cross":event.get("btc_daily_direction"),
-                            **context_flags(cross_ms,direction),**activity,**smc,**result})
+                            **context_flags(cross_ms,direction),**entry_feature_metrics(immediate_signal,cross_ms,direction),**activity,**smc,**result})
             first_sqz=None; first_sqz_color=None; first_sqz_impulse=None
             pullback_seen=False; pullback_index=None; first_pullback_sqz=None
             # Find a fresh aligned OB break formed after the higher-timeframe cross,
@@ -552,7 +604,7 @@ def entry_family_replay(data_dir, coverage, events):
                         "entry_delay_minutes":round((signal_ms-cross_ms)/60000,2),
                         "daily_direction_at_cross":event.get("daily_direction"),
                         "btc_daily_direction_at_cross":event.get("btc_daily_direction"),
-                        **context_flags(signal_ms,direction),**activity,**smc,**result})
+                        **context_flags(signal_ms,direction),**entry_feature_metrics(j,signal_ms,direction),**activity,**smc,**result})
     return records,debug
 
 def summarize_basic(rows):
@@ -647,6 +699,40 @@ def entry_asset_time_holdout(records):
                         "note":"asset/time holdout diagnostic; candidate selection used the same initial sample, so this is not an untouched final test"}
     return out
 
+def entry_feature_filter_summary(records):
+    out={}
+    methods=("pre_cross_first_sqzmom5","pre_cross_first_sqzmom5_15m_impulse",
+             "sqzmom5_15m_impulse","smc_fresh_break_sqzmom5")
+    filters={
+        "volume_5m_ge_1_2":lambda r:r["volume_5m_ge_1_2"],
+        "volume_5m_ge_1_5":lambda r:r["volume_5m_ge_1_5"],
+        "volume_15m_ge_1_2":lambda r:r["volume_15m_ge_1_2"],
+        "close_location_directional":lambda r:r["close_location_directional"],
+        "ema20_slope_aligned":lambda r:r["ema20_slope_aligned"],
+        "macd_hist_accel_aligned":lambda r:r["macd_hist_accel_aligned"],
+        "impulse5_aligned":lambda r:r["impulse5_aligned"],
+        "impulse15_aligned":lambda r:r["impulse15_aligned"],
+        "btc_relative_roc3_aligned":lambda r:r["btc_relative_roc3_aligned"],
+        "range_expansion_ge_1_2_atr":lambda r:r["range_expansion_ge_1_2_atr"],
+        "body_ge_0_5_atr":lambda r:r["body_ge_0_5_atr"],
+        "daily_aligned":lambda r:r["daily_aligned"],
+        "daily_and_btc_aligned":lambda r:r["daily_and_btc_aligned"],
+        "daily_btc_plus_volume":lambda r:r["daily_and_btc_aligned"] and r["volume_5m_ge_1_2"],
+        "daily_btc_plus_ema":lambda r:r["daily_and_btc_aligned"] and r["ema20_slope_aligned"],
+    }
+    for tf in ("1h","4h"):
+        out[tf]={}
+        for venue in ("futures","spot"):
+            out[tf][venue]={}
+            for method in methods:
+                base=[r for r in records if r["timeframe"]==tf and r["venue"]==venue
+                      and r["method"]==method and r["stop_atr"]==1.5 and r["liquid_entry"]]
+                out[tf][venue][method]={"base":summarize_rows(base),
+                    "filters":{name:summarize_rows([r for r in base if predicate(r)])
+                               for name,predicate in filters.items()}}
+    return out
+
+
 def main():
     ap=argparse.ArgumentParser()
     ap.add_argument("--data",default="scanner3_research_data")
@@ -697,6 +783,7 @@ def main():
         "cross_oos_by_venue":cross_oos_by_venue,
         "venue_event_summary":venue_event_summary,
         "entry_family_summary":summarize_entries(entries),
+        "entry_feature_filter_summary":entry_feature_filter_summary(entries),
         "entry_replay_debug":entry_debug,
         "entry_asset_time_holdout":entry_asset_time_holdout(entries),
         "entry_records":entries,

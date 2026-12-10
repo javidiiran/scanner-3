@@ -5,6 +5,11 @@ on:
     paths:
       - "research/collect_research_data.py"
       - ".github/workflows/scanner3-research-data.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "research/collect_research_data.py"
+      - ".github/workflows/scanner3-research-data.yml"
   workflow_dispatch:
     inputs:
       count:

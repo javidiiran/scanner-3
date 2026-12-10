@@ -36,7 +36,7 @@ Therefore, the live full-market Spot + Futures path exists in code. The actual c
 - The shared core now receives closed 4h and daily context from each symbol bundle. The signal gate requires at least one of those two timeframes to have a direction matching the candidate; it does not require both to agree, so a daily-aligned early reversal can still pass while 4h EMA slope is temporarily opposed.
 - Pending 1m candidates revalidate the same 4h/daily directional context before confirmation.
 - The code still has no independent 4h structural trend-start discovery path. The three 4h structural families remain research candidates until lower-timeframe entry tests and a forward shadow period pass.
-- The daily context is derived from the cached daily ADX+ER scan; the 4h context is fetched in the per-symbol bundle. The exact engine replay now includes 4h candles so the context gate is tested causally.
+- The daily directional context and the 4h directional context are currently derived from closed candles fetched in the per-symbol bundle; the separate daily ADX+ER ranking pass remains cached hourly. The exact engine replay now includes 4h candles so the context gate is tested causally.
 
 ### Reporting
 - Signals carry market type, daily ADX+ER rank within their market, 1d ADX/ER, hourly phase, and entry details.
@@ -44,17 +44,17 @@ Therefore, the live full-market Spot + Futures path exists in code. The actual c
 - Hourly phase is computed for all symbols, but the normal report renders it for signals and BTC/XAUT; it does not print a complete all-symbol market-status table/list. If the requirement is to show market status for every scanned asset, this is still incomplete.
 - README is stale and still describes the old basket architecture and Futures-only scanning.
 
-## Backtest audit — not adequate for the requested 50-asset study
+## Backtest audit — legacy replay versus the new 100-asset research pipeline
 
-The current `backtest_scanner3.py` is a six-symbol Kraken Futures replay, not the requested 50-asset Spot + Futures event study:
-- Fixed targets are WLFI, STRK, ENA, LDO, WIF, and ZRO (with WLFI/WLF aliases).
-- Timeframe map includes 1m, 5m, 15m, 1h, and 1d; it does not include 4h.
-- No reproducible 50-asset random/stratified sample, frozen market-cap snapshot, or asset/venue manifest exists.
-- It does not compare the requested early pre-cross, first pullback, 4h start, and between-cross second-wave entry families as independent experiments.
-- Execution assumes next 5m open, 1 ATR stop, 1.5 ATR target, and a 24h horizon. Fees, spread, and slippage are explicitly omitted.
-- MFE/MAE are calculated across the full 24h future window even if the simulated trade exits earlier. Those values therefore are not trade-lifetime MFE/MAE and must not be interpreted as such.
-- Same-bar stop/target collision is conservatively counted as a stop.
-- The existing workflow is configured for a 30-day fixed-symbol replay; it does not run the 50-asset study.
+The legacy `backtest_scanner3.py` remains a six-symbol Kraken Futures replay. Its timeframe map now includes 4h, and it is used as the execution harness for the exact-engine research replay; by itself it is still not the full-universe study:
+- Its legacy target map remains WLFI, STRK, ENA, LDO, WIF, and ZRO (with WLFI/WLF aliases).
+- The separate frozen research pipeline now covers 100 assets, 95 Spot pair mappings, and 51 Futures contracts, with 1h/4h/1d trend discovery and separate 5m/15m entry-family experiments.
+- `research/replay_100_engine.py` runs the exact unified engine over all Futures contracts in the frozen sample. It uses next-5m-open fills, conservative same-bar stop handling, trade-lifetime MFE/MAE, and 5/10/20 bps cost sensitivity.
+- `research/structural_trend_start_study.py` compares 4h and 1h structural/momentum start families; `research/structural_entry_timing_replay.py` tests causal lower-timeframe entries after 4h starts.
+- Spot lower-timeframe execution remains incomplete until the official OHLCVT archive is selectively ingested; the current REST supplement covers only recent 5m/15m history.
+- The legacy six-symbol backtest still omits fees/slippage and calculates MFE/MAE over the full 24h future window; do not use those legacy metrics as trade-lifetime measures.
+- Same-bar stop/target collision remains conservatively counted as a stop.
+- The legacy backtest workflow is still a fixed-symbol replay; the separate research workflows own the frozen 100-asset experiments.
 
 ## Research decisions from this audit
 

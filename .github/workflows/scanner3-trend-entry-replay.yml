@@ -1,5 +1,10 @@
 name: Scanner 3 Trend Cross and Entry-Family Research
 on:
+  push:
+    branches: [research/50-asset-start-study]
+    paths:
+      - "research/trend_cross_entry_replay.py"
+      - ".github/workflows/scanner3-trend-entry-replay.yml"
   pull_request:
     types: [opened, synchronize]
     branches: [main]

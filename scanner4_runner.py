@@ -84,6 +84,7 @@ def _default_state() -> dict[str, Any]:
             "candidates": {},
             "signal_cooldowns_until_ms": {},
             "daily_signal_history": [],
+            "pending_signal_delivery": [],
             "daily_signal_history_date_tehran": None,
             "last_cycle_filter_rejections": {},
             "last_cycle_filter_rejections_at_ms": None,
@@ -108,7 +109,7 @@ def load_state() -> dict[str, Any]:
     defaults = _default_state()[STATE_KEY]
     for key, value in defaults.items():
         data.setdefault(key, value)
-    for key in ("futures_basket", "spot_basket", "movers_basket", "volume_growth_basket", "removed_until_rebuild", "removed_memberships_until_rebuild", "daily_signal_history"):
+    for key in ("futures_basket", "spot_basket", "movers_basket", "volume_growth_basket", "removed_until_rebuild", "removed_memberships_until_rebuild", "daily_signal_history", "pending_signal_delivery"):
         if not isinstance(data.get(key), list):
             data[key] = []
     for key in ("basket_metrics", "candidates", "last_cycle_filter_rejections", "always_watch_status", "signal_cooldowns_until_ms"):
@@ -830,7 +831,9 @@ def _manual_report_text(data: dict[str, Any]) -> str:
         "📊 آمار چرخه و فیلترها",
     ]
     lines.extend(f"{key}: {value}" for key, value in sorted(counts.items()))
-    lines.extend(["", _always_watch_status_text(data), "", "━━ سیگنال‌های روزانه ━━"])
+    lines.extend(["", _always_watch_status_text(data),
+                  f"سیگنال‌های منتظر ارسال تلگرام: {len(data.get('pending_signal_delivery', []))}",
+                  "", "━━ سیگنال‌های روزانه ━━"])
     valid_history = []
     for row in history:
         if not isinstance(row, dict):
@@ -1263,6 +1266,19 @@ def run_cycle(manual_report=False) -> int:
             item["report_impulse_macd"] = {tf: "N/A" for tf in ("5m","15m","30m","1h","4h","1d")}
 
     _history_add(data, signals, today)
+    pending_delivery = data.setdefault("pending_signal_delivery", [])
+    pending_keys = {
+        (item.get("symbol"), item.get("direction"), int(item.get("confirmed_at", 0) or 0),
+         item.get("basket_id"), item.get("motor_id"))
+        for item in pending_delivery if isinstance(item, dict)
+    }
+    for item in signals:
+        pending_key = (item.get("symbol"), item.get("direction"), int(item.get("confirmed_at", 0) or 0),
+                       item.get("basket_id"), item.get("motor_id"))
+        if pending_key not in pending_keys:
+            pending_delivery.append(item)
+            pending_keys.add(pending_key)
+
     counts = {
         "symbols_scanned": len(symbols),
         "futures_symbols_scanned": sum(1 for x in symbols if not x.startswith("SPOT:")),
@@ -1278,14 +1294,20 @@ def run_cycle(manual_report=False) -> int:
     data["last_cycle_filter_rejections_at_ms"] = now
     LOG.info("Scanner 4 cycle: symbols=%d data_errors=%d signals=%d pending=%d reasons=%s",
              len(symbols), len(errors), len(signals), counts["candidates_waiting"], reasons)
+    # Persist both the signal history and its delivery queue before Telegram I/O.
     save_state(state)
 
-    if signals or not data.get("initial_status_report_sent"):
-        delivered = send_report(signals, state, manual=False)
+    report_signals = list(data.get("pending_signal_delivery", []))
+    if report_signals or not data.get("initial_status_report_sent"):
+        delivered = send_report(report_signals, state, manual=False)
         if delivered:
+            data["pending_signal_delivery"] = []
             data["initial_status_report_sent"] = True
             data["last_always_watch_status_report_hour_utc"] = utc_hour
             save_state(state)
+        else:
+            LOG.error("Scanner 4 report delivery failed; %d signal(s) remain queued for retry",
+                      len(report_signals))
     elif data.get("last_always_watch_status_report_hour_utc") != utc_hour:
         if _send_text(_always_watch_status_text(data)):
             data["last_always_watch_status_report_hour_utc"] = utc_hour

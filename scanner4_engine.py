@@ -43,11 +43,11 @@ def impulse_macd_line(
     candles: Iterable[dict[str, Any]],
     length_ma: int = DEFAULT_LENGTH_MA,
     length_signal: int = DEFAULT_LENGTH_SIGNAL,
-) -> list[float]:
-    """Return LazyBear-style Impulse MACD main line (MD), not its signal line.
+) -> list[float | None]:
+    """Exact Scanner 3 LazyBear Impulse MACD MD main line (no signal crossover).
 
-    MD = HLC3 - midpoint(highest(high, length_ma), lowest(low, length_ma)).
-    The signal SMA and histogram are deliberately not used for slope events.
+    SMMA(high/low, 34), ZLEMA(HLC3, 34); MD is ZLEMA minus the
+    corresponding SMMA band, or zero while ZLEMA remains inside the bands.
     """
     rows = list(candles)
     if not rows:
@@ -56,26 +56,46 @@ def impulse_macd_line(
         raise ValueError("indicator lengths must be >= 1")
     highs = [float(row["high"]) for row in rows]
     lows = [float(row["low"]) for row in rows]
-    sources = [
-        (float(row["high"]) + float(row["low"]) + float(row["close"])) / 3.0
-        for row in rows
-    ]
-    line: list[float] = []
-    for i, source in enumerate(sources):
-        start = max(0, i - length_ma + 1)
-        highest = max(highs[start : i + 1])
-        lowest = min(lows[start : i + 1])
-        midpoint = (highest + lowest) / 2.0
-        line.append(source - midpoint)
-    return line
+    source = [(float(row["high"]) + float(row["low"]) + float(row["close"])) / 3.0
+              for row in rows]
+
+    def smma(values: list[float]) -> list[float | None]:
+        out: list[float | None] = [None] * len(values)
+        if len(values) < length_ma:
+            return out
+        current = sum(values[:length_ma]) / length_ma
+        out[length_ma - 1] = current
+        for i in range(length_ma, len(values)):
+            current = (current * (length_ma - 1) + values[i]) / length_ma
+            out[i] = current
+        return out
+
+    ema1 = _ema(source, length_ma)
+    ema2 = _ema(ema1, length_ma)
+    zlema = [first + (first - second) for first, second in zip(ema1, ema2)]
+    hi, lo = smma(highs), smma(lows)
+    md: list[float | None] = []
+    for i, value in enumerate(zlema):
+        if hi[i] is None or lo[i] is None:
+            md.append(None)
+        elif value > float(hi[i]):
+            md.append(value - float(hi[i]))
+        elif value < float(lo[i]):
+            md.append(value - float(lo[i]))
+        else:
+            md.append(0.0)
+    return md
 
 
-def slope_values(line: Iterable[float]) -> list[int]:
-    """Encode each closed-candle slope: +1 up, -1 down, 0 flat."""
-    values = [float(value) for value in line]
+def slope_values(line: Iterable[float | None]) -> list[int]:
+    """Encode valid consecutive closed-candle slopes: +1 up, -1 down, 0 flat."""
+    values = list(line)
     result: list[int] = []
     for previous, current in zip(values, values[1:]):
-        delta = current - previous
+        if previous is None or current is None:
+            result.append(0)
+            continue
+        delta = float(current) - float(previous)
         result.append(1 if delta > 0 else (-1 if delta < 0 else 0))
     return result
 

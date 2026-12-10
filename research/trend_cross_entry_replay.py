@@ -211,16 +211,16 @@ def oos_cross_rules(events):
         out[tf]=folds
     return out
 
-def trade_outcome(c5, signal_index, direction, atr_value):
+def trade_outcome(c5, signal_index, direction, atr_value, stop_atr=1.0, target_multiple=1.5):
     if signal_index+1>=len(c5) or c5[signal_index+1].time!=c5[signal_index].time+TF_MS["5m"]:
         return None
     if atr_value is None or not math.isfinite(float(atr_value)) or atr_value<=0:
         return None
     end=min(len(c5)-1,signal_index+MAX_HOLD_BARS)
     if end-signal_index!=MAX_HOLD_BARS: return None
-    entry=float(c5[signal_index+1].open); risk=float(atr_value)*STOP_R
+    entry=float(c5[signal_index+1].open); risk=float(atr_value)*float(stop_atr)
     sign=1 if direction=="BUY" else -1
-    stop=entry-sign*risk; target=entry+sign*risk*TARGET_R
+    stop=entry-sign*risk; target=entry+sign*risk*float(target_multiple)
     outcome="TIMEOUT"; exit_price=float(c5[end].close); exit_idx=end
     for j in range(signal_index+1,end+1):
         bar=c5[j]
@@ -240,12 +240,40 @@ def trade_outcome(c5, signal_index, direction, atr_value):
             "net_r_5bps":gross-(entry*.0005/risk),
             "net_r_10bps":gross-(entry*.0010/risk),
             "net_r_20bps":gross-(entry*.0020/risk),"entry_price":entry,
-            "exit_price":exit_price}
+            "exit_price":exit_price,"stop_atr":float(stop_atr),"target_multiple":float(target_multiple),
+            "risk_pct":100.0*risk/entry if entry else None,
+            "cost_r_5bps":(entry*.0005/risk),"cost_r_10bps":(entry*.0010/risk),"cost_r_20bps":(entry*.0020/risk)}
+
+def activity_ratio(candles, timeframe, asof_ms, lookback_bars):
+    if not candles:
+        return None, 0, 0
+    close_times=[x.time+TF_MS[timeframe] for x in candles]
+    end=bisect.bisect_right(close_times,int(asof_ms))
+    sample=candles[max(0,end-lookback_bars):end]
+    if not sample:
+        return None, 0, 0
+    active=sum(1 for x in sample if float(x.volume)>0)
+    return active/len(sample),active,len(sample)
+
+def entry_liquidity_metrics(c1m,c5,c15,asof_ms):
+    r5,n5,total5=activity_ratio(c5,"5m",asof_ms,12)
+    r15,n15,total15=activity_ratio(c15,"15m",asof_ms,8)
+    r1h,n1h,total1h=activity_ratio(c1m,"1m",asof_ms,60)
+    r15m,n15m,total15m=activity_ratio(c1m,"1m",asof_ms,15)
+    liquid=bool(r5 is not None and r15 is not None and r5>=.50 and r15>=.70)
+    engine_liquid=bool(liquid and r1h is not None and r1h>=.20 and n15m>=3)
+    return {
+        "active5m_last1h":r5,"active15m_last2h":r15,
+        "active1m_last1h":r1h,"active1m_last15m":r15m,
+        "active1m_count_last15m":n15m,
+        "liquid_entry":liquid,"engine_liquid_entry":engine_liquid,
+    }
 
 def entry_family_replay(data_dir, coverage, events):
     records=[]
     now_ms=max(int(r["last"]) for r in coverage.values() if r.get("last"))
     for asset in sorted({k[0] for k in coverage}):
+        c1m=load_candles(data_dir,coverage.get((asset,"futures","1m")))
         c5=load_candles(data_dir,coverage.get((asset,"futures","5m")))
         c15=load_candles(data_dir,coverage.get((asset,"futures","15m")))
         if len(c5)<400 or len(c15)<200: continue
@@ -267,11 +295,13 @@ def entry_family_replay(data_dir, coverage, events):
             # Entry on first 5m open after the higher-timeframe cross.
             immediate_signal=start-1
             if c5[start].time==cross_ms and c5[immediate_signal].time+TF_MS["5m"]==c5[start].time:
-                result=trade_outcome(c5,immediate_signal,direction,atr5[immediate_signal])
-                if result:
-                    records.append({"asset":asset,"venue":"futures","timeframe":tf,"direction":direction,
-                        "method":"immediate_5m","signal_time_ms":cross_ms,"entry_delay_minutes":0.0,
-                        "daily_aligned":event["daily_direction"]==direction,**result})
+                activity=entry_liquidity_metrics(c1m,c5,c15,cross_ms)
+                for stop_atr in (1.0,1.5,2.0):
+                    result=trade_outcome(c5,immediate_signal,direction,atr5[immediate_signal],stop_atr=stop_atr)
+                    if result:
+                        records.append({"asset":asset,"venue":"futures","timeframe":tf,"direction":direction,
+                            "method":"immediate_5m","signal_time_ms":cross_ms,"entry_delay_minutes":0.0,
+                            "daily_aligned":event["daily_direction"]==direction,**activity,**result})
             first_sqz=None; first_sqz_color=None; first_sqz_impulse=None
             pullback_seen=False; pullback_index=None; first_pullback_sqz=None
             for j in range(max(2,start-1),end):
@@ -301,32 +331,46 @@ def entry_family_replay(data_dir, coverage, events):
                      "sqzmom5_15m_impulse":first_sqz_impulse,"pullback_sqzmom5":first_pullback_sqz}
             for method,j in methods.items():
                 if j is None or j+1>=len(c5) or atr5[j] is None: continue
-                result=trade_outcome(c5,j,direction,atr5[j])
-                if not result: continue
-                records.append({"asset":asset,"venue":"futures","timeframe":tf,"direction":direction,
-                    "method":method,"signal_time_ms":c5[j].time+TF_MS["5m"],
-                    "entry_delay_minutes":round((c5[j].time+TF_MS["5m"]-cross_ms)/60000,2),
-                    "daily_aligned":event["daily_direction"]==direction,**result})
+                signal_ms=c5[j].time+TF_MS["5m"]
+                activity=entry_liquidity_metrics(c1m,c5,c15,signal_ms)
+                for stop_atr in (1.0,1.5,2.0):
+                    result=trade_outcome(c5,j,direction,atr5[j],stop_atr=stop_atr)
+                    if not result: continue
+                    records.append({"asset":asset,"venue":"futures","timeframe":tf,"direction":direction,
+                        "method":method,"signal_time_ms":signal_ms,
+                        "entry_delay_minutes":round((signal_ms-cross_ms)/60000,2),
+                        "daily_aligned":event["daily_direction"]==direction,**activity,**result})
     return records
+
+def summarize_rows(rows):
+    if not rows:
+        return {"signals":0}
+    wins=sum(r["outcome"]=="WIN" for r in rows)
+    return {
+        "signals":len(rows),"wins":wins,"losses":len(rows)-wins,
+        "win_rate":wins/len(rows),"avg_gross_r":statistics.mean(r["gross_r"] for r in rows),
+        "avg_net_r_5bps":statistics.mean(r["net_r_5bps"] for r in rows),
+        "avg_net_r_10bps":statistics.mean(r["net_r_10bps"] for r in rows),
+        "avg_net_r_20bps":statistics.mean(r["net_r_20bps"] for r in rows),
+        "median_net_r_10bps":statistics.median(r["net_r_10bps"] for r in rows),
+        "median_risk_pct":statistics.median(r["risk_pct"] for r in rows),
+        "median_delay_minutes":statistics.median(r["entry_delay_minutes"] for r in rows),
+        "daily_aligned_share":statistics.mean(bool(r["daily_aligned"]) for r in rows),
+    }
 
 def summarize_entries(records):
     out={}
     for tf in ("1h","4h"):
         out[tf]={}
         for method in ("immediate_5m","sqzmom5","sqzmom5_15m_color","sqzmom5_15m_impulse","pullback_sqzmom5"):
-            rows=[r for r in records if r["timeframe"]==tf and r["method"]==method]
-            if not rows:
-                out[tf][method]={"signals":0};continue
-            wins=sum(r["outcome"]=="WIN" for r in rows)
-            out[tf][method]={
-                "signals":len(rows),"wins":wins,"losses":len(rows)-wins,
-                "win_rate":wins/len(rows),"avg_gross_r":statistics.mean(r["gross_r"] for r in rows),
-                "avg_net_r_5bps":statistics.mean(r["net_r_5bps"] for r in rows),
-                "avg_net_r_10bps":statistics.mean(r["net_r_10bps"] for r in rows),
-                "avg_net_r_20bps":statistics.mean(r["net_r_20bps"] for r in rows),
-                "median_delay_minutes":statistics.median(r["entry_delay_minutes"] for r in rows),
-                "daily_aligned_share":statistics.mean(bool(r["daily_aligned"]) for r in rows),
-            }
+            out[tf][method]={}
+            for stop_atr in (1.0,1.5,2.0):
+                rows=[r for r in records if r["timeframe"]==tf and r["method"]==method and r["stop_atr"]==stop_atr]
+                out[tf][method][str(stop_atr)]={
+                    "all":summarize_rows(rows),
+                    "liquid_entry":summarize_rows([r for r in rows if r["liquid_entry"]]),
+                    "engine_liquid_entry":summarize_rows([r for r in rows if r["engine_liquid_entry"]]),
+                }
     return out
 
 def main():
@@ -391,8 +435,10 @@ def main():
     ]
     for tf,methods in payload["entry_family_summary"].items():
         md += [f"### {tf}",""]
-        for name,x in methods.items():
-            md.append(f"- {name}: n={x.get('signals',0)}, win rate={x.get('win_rate')}, gross R={x.get('avg_gross_r')}, net R 5/10/20 bps={x.get('avg_net_r_5bps')}/{x.get('avg_net_r_10bps')}/{x.get('avg_net_r_20bps')}, median delay={x.get('median_delay_minutes')} min.")
+        for name,stops in methods.items():
+            for stop_atr,scopes in stops.items():
+                x=scopes["liquid_entry"]
+                md.append(f"- {name}, stop={stop_atr} ATR, liquid-only: n={x.get('signals',0)}, win rate={x.get('win_rate')}, gross R={x.get('avg_gross_r')}, net R 5/10/20 bps={x.get('avg_net_r_5bps')}/{x.get('avg_net_r_10bps')}/{x.get('avg_net_r_20bps')}, median risk={x.get('median_risk_pct')}% of price.")
         md.append("")
     md += ["## Limitations",""]+["- "+x for x in payload["limitations"]]
     out.with_suffix(".md").write_text("\n".join(md)+"\n",encoding="utf-8")

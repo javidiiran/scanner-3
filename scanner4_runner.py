@@ -1131,9 +1131,22 @@ def run_cycle(manual_report=False) -> int:
         symbols = [symbol for symbol in symbols if symbol in still_used]
         bundles = {symbol: bundle for symbol, bundle in bundles.items() if symbol in still_used}
         removed.update(latest_removed)
-        signals = [item for item in signals
-                   if item["symbol"] not in latest_removed
-                   and f"{item.get('basket_id')}|{item['symbol']}" not in latest_removed_memberships]
+        active_baskets_by_symbol = {}
+        for active_symbol, active_basket in basket_memberships:
+            active_baskets_by_symbol.setdefault(active_symbol, []).append(active_basket)
+        retained_signals = []
+        for item in signals:
+            signal_symbol = item["symbol"]
+            if signal_symbol in latest_removed:
+                continue
+            original_membership = f"{item.get('basket_id')}|{signal_symbol}"
+            if original_membership in latest_removed_memberships:
+                alternatives = active_baskets_by_symbol.get(signal_symbol, [])
+                if not alternatives:
+                    continue
+                item["basket_id"] = alternatives[0]
+            retained_signals.append(item)
+        signals = retained_signals
 
     # Deduplicate and persist every confirmed signal before attempting delivery.
     known = {(x.get("symbol"), x.get("direction"), int(x.get("signal_time_ms", 0) or 0),

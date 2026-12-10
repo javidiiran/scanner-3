@@ -1252,7 +1252,7 @@ def _self_test():
     assert _replacement_symbol(replacement_data, "futures_volume_growth", volume_growth[0]) == "PF_F10USD"
     assert _fmt(1.25) == "+1.25%"
     assert _motor_label("motor1").startswith("موتور ۱ | تریگر تغییر شیب MD چهار‌ساعته")
-    assert _motor_label("motor2").startswith("موتور ۲ | هم‌جهتی روزانه")
+    assert _motor_label("motor2").startswith("موتور ۲ | هم‌جهتی MD چهار‌ساعته و یک‌ساعته")
     assert _basket_label("futures_adxer").startswith("سبد ۱")
     assert _basket_label("spot_adxer").startswith("سبد ۲")
     assert _basket_label("futures_movers").startswith("سبد ۳")

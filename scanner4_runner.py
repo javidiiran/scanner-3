@@ -514,6 +514,24 @@ def _line(candles) -> list[float | None]:
     return engine.impulse_macd_histogram_endpoints(_closed_dicts(candles))
 
 
+def _latest_histogram_slope(line):
+    values = list(line)
+    if len(values) < 2 or values[-1] is None or values[-2] is None:
+        return None
+    slopes = engine.slope_values(values)
+    return slopes[-1] if slopes else None
+
+
+def _slope_label(value):
+    if value is None:
+        return "N/A"
+    try:
+        number = int(value)
+    except (TypeError, ValueError, OverflowError):
+        return "N/A"
+    return "مثبت" if number > 0 else "منفی" if number < 0 else "خنثی"
+
+
 def _history_add(data: dict[str, Any], signals: list[dict[str, Any]], today: str) -> None:
     history = data.get("daily_signal_history")
     if not isinstance(history, list):
@@ -534,7 +552,8 @@ def _history_add(data: dict[str, Any], signals: list[dict[str, Any]], today: str
                "trigger_confirmed_at_ms": item.get("trigger_confirmed_at_ms"),
                "smc_confirmed_at_ms": item.get("smc_confirmed_at_ms"),
                "five_minute_confirmed_at_ms": item.get("five_minute_confirmed_at_ms"),
-               "one_minute_confirmed_at_ms": item.get("one_minute_confirmed_at_ms")}
+               "one_minute_confirmed_at_ms": item.get("one_minute_confirmed_at_ms"),
+               "histogram_endpoint_slopes": item.get("histogram_endpoint_slopes", {})}
         key = (row["symbol"], row["direction"], stamp, row["basket_id"], row["motor_id"])
         if key not in known:
             history.append(row)
@@ -578,7 +597,7 @@ def _indicator_rows(ratings: dict[str, Any], impulse: dict[str, Any]) -> list[st
     tfs = ("5m", "15m", "30m", "1h", "4h", "1d")
     rating_row = "Technical Ratings (5m→1d): " + " | ".join(
         f"{tf}: {_indicator_circle(ratings.get(tf))}" for tf in tfs)
-    macd_row = "Impulse MACD (5m→1d): " + " | ".join(
+    macd_row = "Impulse MD/Signal (نمایشی؛ معیار شیب نیست) (5m→1d): " + " | ".join(
         f"{tf}: {_indicator_circle(impulse.get(tf))}" for tf in tfs)
     return [rating_row, macd_row]
 
@@ -745,6 +764,14 @@ def _signal_text(signals: list[dict[str, Any]], data: dict[str, Any], manual=Fal
                 f"تأیید ۵m { _local_time(item.get('five_minute_confirmed_at_ms')) } | "
                 f"تأیید نهایی ۱m { _local_time(item.get('one_minute_confirmed_at_ms', item.get('confirmed_at'))) }"
             )
+            slope_values = item.get("histogram_endpoint_slopes", {})
+            lines.append(
+                "شیب خط اتصال انتهای هیستوگرام MD: "
+                + " | ".join(
+                    f"{tf}: {_slope_label(slope_values.get(tf))}"
+                    for tf in ("1m", "5m", "15m", "30m", "1h", "4h")
+                )
+            )
             if item.get("basket_id") == "futures_movers":
                 rank_text = f"رتبه رشد/افت قیمت: {metrics.get('movers_rank','N/A')}/10 ({metrics.get('movers_side','N/A')}) | تغییر قیمت ۲۴ساعته: {_fmt(metrics.get('change24h'))}"
             elif item.get("basket_id") == "futures_volume_growth":
@@ -841,6 +868,11 @@ def _manual_report_text(data: dict[str, Any]) -> str:
             five_time = _local_time(row.get("five_minute_confirmed_at_ms"))
             lines.append(f"{index}. {local_time} | {symbol} | {direction} {marker} | {motor} | {basket} | قیمت صدور: {market._format_price(issued_price)} | قیمت فعلی: {market._format_price(current_price)}")
             lines.append(f"   تریگر: {trigger_time} | SMC: {smc_time} | تأیید ۵m: {five_time}")
+            slope_values = row.get("histogram_endpoint_slopes", {})
+            lines.append("   شیب هیستوگرام MD: " + " | ".join(
+                f"{tf}: {_slope_label(slope_values.get(tf))}"
+                for tf in ("1m", "5m", "15m", "30m", "1h", "4h")
+            ))
     # Manual report intentionally omits six-timeframe Technical Ratings and Impulse MACD.
     return "\n".join(lines)
 
@@ -859,15 +891,82 @@ def _send_basket_with_delete_controls(data):
     return delivered
 
 
+def _create_scanner4_1h_chart(symbol: str, output_dir: str, filename: str) -> str:
+    """Render the actual Scanner 4 MD histogram bars and their connected endpoints."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib.patches import Rectangle
+
+    candles_all = _fetch_cached_candles(symbol, "1h", TIMEFRAMES["1h"])
+    if len(candles_all) < 50 + engine.DEFAULT_LENGTH_MA:
+        raise RuntimeError(f"Insufficient closed 1h candles for Scanner 4 chart: {len(candles_all)}")
+    endpoints_all = _line(candles_all)
+    candles = candles_all[-50:]
+    endpoints = endpoints_all[-50:]
+    if len(endpoints) != 50 or any(value is None for value in endpoints):
+        raise RuntimeError("Could not calculate 50 complete MD histogram endpoint values")
+
+    plt.rcParams.update({"font.size": 9, "axes.grid": True, "grid.alpha": 0.22})
+    fig, (price_ax, macd_ax) = plt.subplots(
+        2, 1, figsize=(13, 8), sharex=True,
+        gridspec_kw={"height_ratios": [3, 1.25]}, constrained_layout=True,
+    )
+    market._draw_candles(price_ax, candles)
+    price_ax.set_title(
+        f"{symbol} | 1h | 50 closed candles | Scanner 4 SMC + MD histogram slope",
+        fontsize=12, weight="bold",
+    )
+    price_ax.set_ylabel("Price")
+
+    x = list(range(50))
+    values = [float(value) for value in endpoints]
+    slope_colors = []
+    for index, value in enumerate(values):
+        previous = values[index - 1] if index else value
+        slope_colors.append("#00A86B" if value > previous else "#D64545" if value < previous else "#9E9E9E")
+    macd_ax.bar(x, values, width=0.66, color=slope_colors, alpha=0.38, label="Impulse MD histogram")
+    macd_ax.plot(
+        x, values, color="#2962FF", linewidth=1.6, marker="o", markersize=2.8,
+        label="Connected bar endpoints — Scanner 4 slope criterion",
+    )
+    macd_ax.axhline(0, color="#888888", linewidth=0.8, alpha=0.8)
+    macd_ax.set_ylabel("MD histogram")
+    macd_ax.legend(loc="upper left", frameon=False)
+    market._format_chart_time_axis(macd_ax, candles)
+
+    offset = len(candles_all) - 50
+    for kind, ob in engine._smc_build_all_boxes(_closed_dicts(candles_all)):
+        if ob.source_index < offset:
+            continue
+        lo, hi = engine._smc_price_bounds(ob)
+        if not (math.isfinite(lo) and math.isfinite(hi)) or hi <= lo:
+            continue
+        left = ob.source_index - offset
+        color = "#3179F5" if ob.bias == 1 else "#F77C80"
+        price_ax.add_patch(Rectangle(
+            (left - 0.42, lo), 49.2 - (left - 0.42), hi - lo,
+            facecolor=color, edgecolor=color, alpha=0.18, linewidth=1.0, zorder=1,
+        ))
+    path = str(Path(output_dir) / filename)
+    fig.savefig(path, dpi=120, bbox_inches="tight")
+    plt.close(fig)
+    return path
+
+
 def _send_chart_images(signals):
     # Charts are supplemental: the complete text report is always sent first.
     import tempfile
     images = []
     with tempfile.TemporaryDirectory(prefix="scanner4-charts-") as directory:
+        seen_symbols = set()
         for item in signals:
             symbol = item["symbol"]
+            if symbol in seen_symbols:
+                continue
+            seen_symbols.add(symbol)
             try:
-                path = market.create_symbol_1h_chart(symbol, directory, symbol.replace(":", "_") + "_1h.png")
+                path = _create_scanner4_1h_chart(symbol, directory, symbol.replace(":", "_") + "_1h.png")
                 if Path(path).is_file() and Path(path).stat().st_size > 1000:
                     with Path(path).open("rb") as handle:
                         if handle.read(8) == b"\x89PNG\r\n\x1a\n":
@@ -1104,6 +1203,7 @@ def run_cycle(manual_report=False) -> int:
                     five_minute_line=lines["5m"],
                     one_minute_line=lines["1m"],
                     five_minute_bar_time_ms=int(bundle["c5"][-1].time),
+                    five_minute_candles=_closed_dicts(bundle["c5"]),
                     one_minute_candles=_closed_dicts(bundle["c1m"]),
                     fifteen_minute_candles=_closed_dicts(bundle["c15"]),
                     cooldown_until_ms=int(cooldowns.get(cooldown_key, 0) or 0),
@@ -1114,6 +1214,9 @@ def run_cycle(manual_report=False) -> int:
                     reasons[reason_key] = reasons.get(reason_key, 0) + 1
                 if result.emitted and result.details:
                     item = dict(result.details)
+                    item["histogram_endpoint_slopes"] = {
+                        tf: _latest_histogram_slope(line) for tf, line in lines.items()
+                    }
                     item["changes"] = _market_metrics(symbol, bundle["c1d"], bundle["c1h"])
                     signals.append(item)
                     cooldowns[cooldown_key] = int(item["confirmed_at"]) + 60 * 60 * 1000
@@ -1360,6 +1463,10 @@ def _self_test():
     assert _replacement_symbol(replacement_data, "futures_movers", movers[0]) == "PF_F9USD"
     assert _replacement_symbol(replacement_data, "futures_volume_growth", volume_growth[0]) == "PF_F10USD"
     assert _fmt(1.25) == "+1.25%"
+    assert _slope_label(1) == "مثبت"
+    assert _slope_label(-1) == "منفی"
+    assert _slope_label(0) == "خنثی"
+    assert _slope_label(None) == "N/A"
     assert _motor_label("motor1").startswith("موتور ۱ | تریگر تغییر شیب ۱ساعته")
     assert _motor_label("motor2").startswith("موتور ۲ | تریگر تغییر شیب ۳۰دقیقه")
     assert _motor_label("motor3").startswith("موتور ۳ | تریگر تغییر شیب ۱۵دقیقه")

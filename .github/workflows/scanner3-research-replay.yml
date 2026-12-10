@@ -1,7 +1,8 @@
 name: Scanner 3 Research Engine Replay
 on:
-  push:
-    branches: [research/50-asset-start-study]
+  pull_request:
+    types: [opened, synchronize]
+    branches: [main]
     paths:
       - "research/replay_100_engine.py"
       - ".github/workflows/scanner3-research-replay.yml"

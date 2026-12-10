@@ -212,7 +212,7 @@ def advance_motor_candidate(
         current = {"stage": "IDLE", "last_trigger_bar_time_ms": consumed_trigger}
         stage = "IDLE"
 
-    # Cooldown is global for this symbol+motor across baskets and directions.
+    # Cooldown is scoped to this symbol+motor+direction across basket memberships.
     if int(cooldown_until_ms or 0) > now_ms:
         blocked_bar = (int(trigger_bar_time_ms) if stage == "IDLE"
                        else int(current.get("trigger_bar_time_ms", consumed_trigger)))

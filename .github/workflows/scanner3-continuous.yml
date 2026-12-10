@@ -1,18 +1,7 @@
 name: Scanner 3 Continuous Runner
 
 on:
-  # Run the audited main-branch code after a scanner/runner/control change.
-  push:
-    branches: [main]
-    paths:
-      - "scanner.py"
-      - "scanner3_engine.py"
-      - "continuous_runner.py"
-      - "scan_control.json"
-      - ".github/workflows/scanner3-continuous.yml"
-  # Recovery/fallback trigger. Normal continuation is queued by the run itself.
-  schedule:
-    - cron: "0 */6 * * *"
+  # Manual fallback only. The primary continuous session queues its own successor.
   workflow_dispatch:
 
 permissions:

@@ -344,7 +344,7 @@ def advance_motor_candidate(
             five_close = five_bar + 5 * 60 * 1000
             if (five_close > smc_time and five_close <= deadline and five_close <= now_ms
                     and five_bar > int(current.get("last_5m_checked_bar_time_ms", -1))
-                    and latest_slope_matches(line5, allowed_direction)):
+                    and slope_turn(line5, allowed_direction)):
                 five_confirmed_at = five_close
                 current["last_5m_checked_bar_time_ms"] = five_bar
 
@@ -801,9 +801,12 @@ def _self_test() -> None:
             allowed_direction="BUY", now_ms=2_100_000,
             trigger_line=[0, -1, 0.5], trigger_bar_time_ms=60_000,
             trigger_interval_ms=3_600_000, alignment_lines=aligned,
-            fifteen_minute_line=[0, -1], five_minute_line=[0, 1],
+            fifteen_minute_line=[0, -1], five_minute_line=[0, -1, 0],
             one_minute_line=[0, -1, 0, 1],
             five_minute_bar_time_ms=1_800_000,
+            five_minute_candles=[
+                {"time": 1_200_000}, {"time": 1_500_000}, {"time": 1_800_000},
+            ],
             one_minute_candles=[],
             fifteen_minute_candles=[{"time": 900_000}],
         )

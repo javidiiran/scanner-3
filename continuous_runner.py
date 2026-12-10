@@ -24,6 +24,41 @@ CONTROL_PATH = Path(os.getenv("SCAN_CONTROL_PATH", Path(__file__).resolve().with
 STATE_PATH = Path(os.getenv("STATE_PATH", Path(__file__).resolve().with_name("state.json")))
 STATE_KEY = "scanner3_independent_dual_engine_v1"
 STATE_LOCK_PATH = STATE_PATH.with_suffix(".lock")
+REPORT_TIMEZONE = ZoneInfo("Asia/Tehran")
+
+
+def clear_daily_signal_history() -> int:
+    """Clear only today's signal history, safely against an active scan process."""
+    STATE_PATH.parent.mkdir(parents=True, exist_ok=True)
+    with STATE_LOCK_PATH.open("a+", encoding="utf-8") as lock_handle:
+        fcntl.flock(lock_handle.fileno(), fcntl.LOCK_EX)
+        try:
+            try:
+                state = json.loads(STATE_PATH.read_text(encoding="utf-8"))
+                if not isinstance(state, dict):
+                    state = {}
+            except (FileNotFoundError, json.JSONDecodeError):
+                state = {}
+            data = state.setdefault(STATE_KEY, {})
+            if not isinstance(data, dict):
+                data = {}
+                state[STATE_KEY] = data
+            previous = data.get("daily_signal_history", [])
+            deleted_count = len(previous) if isinstance(previous, list) else 0
+            today = datetime.now(REPORT_TIMEZONE).date().isoformat()
+            data["daily_signal_history"] = []
+            data["daily_signal_history_date_tehran"] = today
+            data["daily_signal_history_reset_generation"] = int(
+                data.get("daily_signal_history_reset_generation", 0) or 0
+            ) + 1
+            data["daily_signal_count_tehran_date"] = today
+            data["daily_signal_count"] = 0
+            temporary = STATE_PATH.with_suffix(STATE_PATH.suffix + ".tmp")
+            temporary.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+            temporary.replace(STATE_PATH)
+            return deleted_count
+        finally:
+            fcntl.flock(lock_handle.fileno(), fcntl.LOCK_UN)
 
 logging.basicConfig(
     level=os.getenv("LOG_LEVEL", "INFO"),
@@ -89,6 +124,8 @@ class TelegramScanControl:
                     {"text": "■ STOP SCAN", "callback_data": "scanner3_stop"},
                 ], [
                     {"text": "📋 MANUAL REPORT", "callback_data": "scanner3_manual_report"},
+                ], [
+                    {"text": "🗑 حذف سیگنال های روزانه", "callback_data": "scanner3_clear_daily_signals"},
                 ]]
             },
         })
@@ -163,6 +200,27 @@ class TelegramScanControl:
             else:
                 LOG.info("START SCAN received; scanning is already enabled")
                 answer = "Scanning is already enabled."
+        elif action == "scanner3_clear_daily_signals":
+            try:
+                deleted_count = clear_daily_signal_history()
+                # Refresh this message's keyboard so the current controls remain visible.
+                self._api("editMessageReplyMarkup", {
+                    "chat_id": self.chat_id,
+                    "message_id": message.get("message_id"),
+                    "reply_markup": {"inline_keyboard": [
+                        [
+                            {"text": "▶ START SCAN", "callback_data": "scanner3_start"},
+                            {"text": "■ STOP SCAN", "callback_data": "scanner3_stop"},
+                        ],
+                        [{"text": "📋 MANUAL REPORT", "callback_data": "scanner3_manual_report"}],
+                        [{"text": "🗑 حذف سیگنال های روزانه", "callback_data": "scanner3_clear_daily_signals"}],
+                    ]},
+                })
+                LOG.warning("Daily signal history manually cleared; deleted=%d", deleted_count)
+                answer = f"Daily signal history cleared ({deleted_count} records). New signals will be saved from zero."
+            except Exception:
+                LOG.exception("Could not clear daily signal history")
+                answer = "Could not clear daily signal history; check the Scanner 3 action logs."
         elif action in ("scanner3_manual_report", "scanner3_filter_report"):
             # The legacy FILTER REPORT callback self-cleans its old Telegram
             # keyboard, replacing it with the current three controls.

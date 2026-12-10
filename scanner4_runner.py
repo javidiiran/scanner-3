@@ -175,6 +175,27 @@ def _daily_rank_one(symbol: str, market_type: str, asset_key: str):
         return symbol, None
 
 
+def _unique_market_rank(metrics: dict[str, dict[str, Any]], kind: str) -> list[dict[str, Any]]:
+    grouped = {}
+    for symbol, item in metrics.items():
+        if item.get("market_type") != kind or item.get("daily_score") is None:
+            continue
+        asset = str(item.get("asset_key") or symbol).upper()
+        previous = grouped.get(asset)
+        if previous is None or (float(item["daily_score"]), symbol) > (float(previous["daily_score"]), previous["symbol"]):
+            grouped[asset] = {**item, "asset_key": asset, "symbol": symbol}
+    return sorted(grouped.values(), key=lambda x: (-float(x["daily_score"]), x["asset_key"], x["symbol"]))
+
+
+def select_baskets(metrics: dict[str, dict[str, Any]]) -> tuple[list[str], list[str]]:
+    """Top 20 Futures first, then top 20 Spot after excluding selected base assets."""
+    future_selected = _unique_market_rank(metrics, "FUTURES")[:20]
+    future_assets = {x["asset_key"] for x in future_selected}
+    spot_selected = [x for x in _unique_market_rank(metrics, "SPOT")
+                     if x["asset_key"] not in future_assets][:20]
+    return [x["symbol"] for x in future_selected], [x["symbol"] for x in spot_selected]
+
+
 def build_baskets() -> tuple[list[str], list[str], dict[str, dict[str, Any]]]:
     futures = market.get_instruments()
     spot = market.get_spot_instruments()
@@ -210,27 +231,10 @@ def build_baskets() -> tuple[list[str], list[str], dict[str, dict[str, Any]]]:
             except Exception:
                 LOG.exception("Daily ADX/ER worker failed")
 
-    def unique_rank(kind: str):
-        grouped = {}
-        for symbol, item in metrics.items():
-            if item["market_type"] != kind:
-                continue
-            asset = item["asset_key"]
-            previous = grouped.get(asset)
-            if previous is None or (item["daily_score"], symbol) > (previous["daily_score"], previous["symbol"]):
-                grouped[asset] = {**item, "symbol": symbol}
-        return sorted(grouped.values(), key=lambda x: (-x["daily_score"], x["asset_key"], x["symbol"]))
-
-    future_rank = unique_rank("FUTURES")
-    future_selected = future_rank[:20]
-    future_assets = {x["asset_key"] for x in future_selected}
-    spot_rank = [x for x in unique_rank("SPOT") if x["asset_key"] not in future_assets]
-    spot_selected = spot_rank[:20]
-    futures_basket = [x["symbol"] for x in future_selected]
-    spot_basket = [x["symbol"] for x in spot_selected]
+    futures_basket, spot_basket = select_baskets(metrics)
     # Expose rank/total consistently for all eligible symbols in each market.
     for kind in ("FUTURES", "SPOT"):
-        ranked = unique_rank(kind)
+        ranked = _unique_market_rank(metrics, kind)
         positions = {x["asset_key"]: (i, len(ranked)) for i, x in enumerate(ranked, 1)}
         for symbol, item in metrics.items():
             if item["market_type"] == kind:
@@ -321,7 +325,7 @@ def _basket_text(data: dict[str, Any], removed: set[str]) -> tuple[str, list[lis
         lines.append("━━ " + market_name + " ━━")
         for symbol in symbols:
             m = metrics.get(symbol, {})
-            lines.append(f"{_circle(m.get('change7d'))} {symbol} | 7d {_fmt(m.get('change7d'))} | 1d {_fmt(m.get('change1d'))} | 1h {_fmt(m.get('change1h'))} | ADX {m.get('adx_1d','N/A')} ER {m.get('er_1d','N/A')} | رتبه {m.get('daily_rank','N/A')}/{m.get('daily_rank_total','N/A')}")
+            lines.append(f"{_circle(m.get('change7d'))} {symbol} | روند روزانه: {m.get('daily_direction','N/A')} | 7d {_fmt(m.get('change7d'))} | 1d {_fmt(m.get('change1d'))} | 1h {_fmt(m.get('change1h'))} | ADX {m.get('adx_1d','N/A')} ER {m.get('er_1d','N/A')} | رتبه {m.get('daily_rank','N/A')}/{m.get('daily_rank_total','N/A')}")
             keyboard.append([{"text": "🗑 " + symbol[:35], "callback_data": "scanner4_remove:" + symbol}])
     return "\n".join(lines), keyboard
 
@@ -341,7 +345,7 @@ def _telegram_post(method: str, payload: dict[str, Any], files=None, timeout=30)
     return result.get("result")
 
 
-def _send_text(text: str, reply_markup: dict | None = None):
+def _send_text(text: str, reply_markup: dict | None = None) -> bool:
     chunks = []
     current = ""
     for line in text.splitlines():
@@ -353,16 +357,22 @@ def _send_text(text: str, reply_markup: dict | None = None):
             current = candidate
     if current:
         chunks.append(current)
-    for i, chunk in enumerate(chunks):
-        payload = {"chat_id": os.getenv("TELEGRAM_CHAT_ID", "").strip(),
-                   "text": chunk, "disable_web_page_preview": "true"}
-        if i == 0 and reply_markup:
-            payload["reply_markup"] = json.dumps(reply_markup, ensure_ascii=False)
-        _telegram_post("sendMessage", payload)
+    try:
+        for i, chunk in enumerate(chunks):
+            payload = {"chat_id": os.getenv("TELEGRAM_CHAT_ID", "").strip(),
+                       "text": chunk, "disable_web_page_preview": "true"}
+            if i == 0 and reply_markup:
+                payload["reply_markup"] = json.dumps(reply_markup, ensure_ascii=False)
+            if _telegram_post("sendMessage", payload) is None:
+                return False
+        return bool(chunks)
+    except Exception:
+        LOG.exception("Scanner 4 Telegram text delivery failed")
+        return False
 
 
 def send_control_panel():
-    _send_text("🎛 کنترل پنل اسکنر ۴", {
+    return _send_text("🎛 کنترل پنل اسکنر ۴", {
         "inline_keyboard": [
             [{"text": "▶ START SCAN", "callback_data": "scanner4_start"},
              {"text": "■ STOP SCAN", "callback_data": "scanner4_stop"}],
@@ -449,10 +459,14 @@ def _send_basket_with_delete_controls(data):
     removed = set(data.get("removed_until_rebuild", []))
     text, keyboard = _basket_text(data, removed)
     # Keep Telegram's callback payload below its 64-byte limit and cap rows per message.
+    if not keyboard:
+        return _send_text(text)
+    delivered = True
     for start in range(0, len(keyboard), 20):
         rows = keyboard[start:start + 20]
-        markup = {"inline_keyboard": rows} if rows else None
-        _send_text(text if start == 0 else "ادامه دکمه‌های حذف اعضای سبد", markup)
+        markup = {"inline_keyboard": rows}
+        delivered = _send_text(text if start == 0 else "ادامه دکمه‌های حذف اعضای سبد", markup) and delivered
+    return delivered
 
 
 def _send_chart_images(signals):
@@ -480,14 +494,15 @@ def _send_chart_images(signals):
                 LOG.warning("Scanner 4 photo delivery failed for %s: %s", caption, exc)
 
 
-def send_report(signals: list[dict[str, Any]], state: dict[str, Any], manual=False):
+def send_report(signals: list[dict[str, Any]], state: dict[str, Any], manual=False) -> bool:
     data = state[STATE_KEY]
-    send_control_panel()
-    _send_basket_with_delete_controls(data)
+    delivered = send_control_panel()
+    delivered = _send_basket_with_delete_controls(data) and delivered
     message = _manual_report_text(data) if manual else _signal_text(signals, data, manual=False)
-    _send_text(message)
-    if signals and not manual:
+    delivered = _send_text(message) and delivered
+    if delivered and signals and not manual:
         _send_chart_images(signals)
+    return delivered
 
 
 def _signal_reporting(item, bundle):
@@ -540,6 +555,12 @@ def run_cycle(manual_report=False) -> int:
     signals = []
     reasons = {}
     candidates = data.setdefault("candidates", {})
+    for symbol, bundle in bundles.items():
+        metrics = data.setdefault("basket_metrics", {}).setdefault(symbol, {})
+        changes = _market_metrics(symbol, bundle["c1d"], bundle["c1h"])
+        metrics.update(changes)
+        metrics["daily_direction"] = engine.daily_allowed_direction(_closed_dicts(bundle["c1d"]))
+
     for symbol in symbols:
         bundle = bundles.get(symbol)
         if not bundle:
@@ -611,9 +632,10 @@ def run_cycle(manual_report=False) -> int:
     save_state(state)
 
     if signals or not data.get("initial_status_report_sent"):
-        send_report(signals, state, manual=False)
-        data["initial_status_report_sent"] = True
-        save_state(state)
+        delivered = send_report(signals, state, manual=False)
+        if delivered:
+            data["initial_status_report_sent"] = True
+            save_state(state)
     return 0
 
 
@@ -635,10 +657,32 @@ def send_manual_report():
     return run_cycle(manual_report=True)
 
 
+def _self_test():
+    assert _asset_key("PF_XBTUSD") == "BTC"
+    assert _asset_key("SPOT:XBTUSD", "XBT/USD") == "BTC"
+    sample = {}
+    for i in range(25):
+        sample[f"PF_F{i}USD"] = {"market_type":"FUTURES","asset_key":f"F{i}","daily_score":100-i}
+    for i in range(25):
+        sample[f"SPOT:S{i}USD"] = {"market_type":"SPOT","asset_key":f"S{i}","daily_score":100-i}
+    for i in range(5):
+        sample[f"SPOT:F{i}USD"] = {"market_type":"SPOT","asset_key":f"F{i}","daily_score":200-i}
+    futures, spot = select_baskets(sample)
+    assert len(futures) == 20 and len(set(futures)) == 20
+    assert len(spot) == 20 and len(set(spot)) == 20
+    assert not ({f"F{i}" for i in range(20)} & {sample[x]["asset_key"] for x in spot})
+    assert _fmt(1.25) == "+1.25%"
+    assert _circle(1) == "🟢" and _circle(-1) == "🔴" and _circle(0) == "⚪"
+    print("Scanner 4 runner self-tests: OK")
+
+
 if __name__ == "__main__":
     import sys
     logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"),
                         format="%(asctime)s %(levelname)s %(message)s")
-    if "--manual-report-only" in sys.argv:
+    if "--self-test" in sys.argv:
+        _self_test()
+    elif "--manual-report-only" in sys.argv:
         raise SystemExit(send_manual_report())
-    raise SystemExit(run_cycle())
+    else:
+        raise SystemExit(run_cycle())

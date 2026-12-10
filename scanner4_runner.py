@@ -74,6 +74,8 @@ def _default_state() -> dict[str, Any]:
             "futures_basket": [],
             "spot_basket": [],
             "movers_basket": [],
+            "volume_growth_basket": [],
+            "basket_schema_version": 1,
             "basket_metrics": {},
             "always_watch_status": {},
             "last_always_watch_status_report_hour_utc": None,
@@ -262,23 +264,46 @@ def _rolling_24h_change(candles, now_ms: int | None = None) -> float | None:
     return round((float(latest.close) / float(baseline.close) - 1.0) * 100.0, 2)
 
 
+def _rolling_24h_volume_growth(candles, now_ms: int | None = None) -> float | None:
+    """Percent growth in total traded volume: latest closed 24h vs prior closed 24h."""
+    now_ms = int(now_ms if now_ms is not None else time.time() * 1000)
+    interval = TIMEFRAMES["1h"]
+    closed = [c for c in candles if int(c.time) + interval <= now_ms]
+    if len(closed) < 48:
+        return None
+    window = closed[-48:]
+    if any(int(b.time) - int(a.time) != interval for a, b in zip(window, window[1:])):
+        return None
+    try:
+        volumes = [float(c.volume) for c in window]
+    except (AttributeError, TypeError, ValueError, OverflowError):
+        return None
+    if any(not math.isfinite(v) or v < 0 for v in volumes):
+        return None
+    previous, latest = sum(volumes[:24]), sum(volumes[24:])
+    if previous <= 0:
+        return None
+    return round((latest / previous - 1.0) * 100.0, 2)
+
+
 def _refresh_futures_24h_changes(metrics: dict[str, dict[str, Any]], future_meta: dict[str, str]) -> None:
-    """Refresh Basket 3's independent rolling-24h mover input on each UTC-hour rebuild."""
+    """Refresh rolling price and volume comparisons on each UTC-hour basket rebuild."""
     def fetch_one(symbol: str):
         try:
             candles = _fetch_cached_candles(symbol, "1h", TIMEFRAMES["1h"])
-            return symbol, _rolling_24h_change(candles)
+            return symbol, _rolling_24h_change(candles), _rolling_24h_volume_growth(candles)
         except Exception as exc:
-            LOG.warning("Rolling 24h change unavailable for %s: %s", symbol, exc)
-            return symbol, None
+            LOG.warning("Rolling 24h price/volume metrics unavailable for %s: %s", symbol, exc)
+            return symbol, None, None
     with ThreadPoolExecutor(max_workers=min(WORKERS, 8)) as pool:
         jobs = [pool.submit(fetch_one, symbol) for symbol in future_meta]
         for future in as_completed(jobs):
-            symbol, change = future.result()
+            symbol, change, volume_growth = future.result()
             item = metrics.setdefault(symbol, {"market_type": "FUTURES", "asset_key": future_meta[symbol]})
             item["market_type"] = "FUTURES"
             item["asset_key"] = future_meta[symbol]
             item["change24h"] = change
+            item["volume_change24h"] = volume_growth
             item["change24h_updated_at_ms"] = int(time.time() * 1000)
 
 
@@ -302,6 +327,26 @@ def _unique_market_movers(metrics: dict[str, dict[str, Any]], positive: bool) ->
     return [item for item in grouped.values()
             if (float(item["change24h"]) > 0 if positive else float(item["change24h"]) < 0)]
 
+def _unique_market_volume_growth(metrics: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
+    """Best positive 24h volume-growth contract per Futures underlying."""
+    grouped: dict[str, dict[str, Any]] = {}
+    for symbol, item in metrics.items():
+        if item.get("market_type") != "FUTURES":
+            continue
+        try:
+            growth = float(item.get("volume_change24h"))
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if not math.isfinite(growth) or growth <= 0:
+            continue
+        asset = str(item.get("asset_key") or _asset_key(symbol)).upper()
+        candidate = {**item, "asset_key": asset, "symbol": symbol, "volume_change24h": growth}
+        previous = grouped.get(asset)
+        if previous is None or growth > float(previous["volume_change24h"]):
+            grouped[asset] = candidate
+    return sorted(grouped.values(), key=lambda x: (-float(x["volume_change24h"]), x["asset_key"], x["symbol"]))
+
+
 def _unique_market_rank(metrics: dict[str, dict[str, Any]], kind: str) -> list[dict[str, Any]]:
     grouped = {}
     for symbol, item in metrics.items():
@@ -314,8 +359,8 @@ def _unique_market_rank(metrics: dict[str, dict[str, Any]], kind: str) -> list[d
     return sorted(grouped.values(), key=lambda x: (-float(x["daily_score"]), x["asset_key"], x["symbol"]))
 
 
-def select_baskets(metrics: dict[str, dict[str, Any]]) -> tuple[list[str], list[str], list[str]]:
-    """Futures/Spot ADX+ER baskets and independent top/bottom rolling-24h Futures movers."""
+def select_baskets(metrics: dict[str, dict[str, Any]]) -> tuple[list[str], list[str], list[str], list[str]]:
+    """Build ADX/ER baskets, price movers, and Futures 24h volume-growth basket."""
     futures_ranked = _unique_market_rank(metrics, "FUTURES")
     spot_ranked = _unique_market_rank(metrics, "SPOT")
     futures_selected = futures_ranked[:20]
@@ -332,9 +377,13 @@ def select_baskets(metrics: dict[str, dict[str, Any]]) -> tuple[list[str], list[
     for rank, item in enumerate(losers, 1):
         metrics[item["symbol"]]["movers_rank"] = rank
         metrics[item["symbol"]]["movers_side"] = "TOP_LOSER"
+    volume_growth = _unique_market_volume_growth(metrics)[:10]
+    for rank, item in enumerate(volume_growth, 1):
+        metrics[item["symbol"]]["volume_growth_rank"] = rank
     return ([x["symbol"] for x in futures_selected],
             [x["symbol"] for x in spot_selected],
-            [x["symbol"] for x in gainers + losers])
+            [x["symbol"] for x in gainers + losers],
+            [x["symbol"] for x in volume_growth])
 
 
 def build_baskets(cached_metrics: dict[str, dict[str, Any]] | None = None,
@@ -380,7 +429,7 @@ def build_baskets(cached_metrics: dict[str, dict[str, Any]] | None = None,
                 LOG.exception("Daily ADX/ER worker failed")
 
     _refresh_futures_24h_changes(metrics, future_meta)
-    futures_basket, spot_basket, movers_basket = select_baskets(metrics)
+    futures_basket, spot_basket, movers_basket, volume_growth_basket = select_baskets(metrics)
     # Expose rank/total consistently for all eligible symbols in each market.
     for kind in ("FUTURES", "SPOT"):
         ranked = _unique_market_rank(metrics, kind)
@@ -388,9 +437,9 @@ def build_baskets(cached_metrics: dict[str, dict[str, Any]] | None = None,
         for symbol, item in metrics.items():
             if item["market_type"] == kind:
                 item["daily_rank"], item["daily_rank_total"] = positions.get(item["asset_key"], (None, len(ranked)))
-    LOG.info("Scanner 4 baskets built: futures=%d/20 spot=%d/20 metrics=%d",
-             len(futures_basket), len(spot_basket), len(metrics))
-    return futures_basket, spot_basket, movers_basket, metrics
+    LOG.info("Scanner 4 baskets built: futures=%d/20 spot=%d/20 price_movers=%d/20 volume_growth=%d/10 metrics=%d",
+             len(futures_basket), len(spot_basket), len(movers_basket), len(volume_growth_basket), len(metrics))
+    return futures_basket, spot_basket, movers_basket, volume_growth_basket, metrics
 
 
 def _market_metrics(symbol: str, daily: list, hourly: list) -> dict[str, Any]:
@@ -486,7 +535,7 @@ def _motor_label(motor_id: str | None) -> str:
     if motor_id == "motor1":
         return "موتور ۱ | تریگر تغییر شیب MD چهار‌ساعته + تأیید تغییر شیب یک‌ساعته"
     if motor_id == "motor2":
-        return "موتور ۲ | هم‌جهتی روزانه/۴ساعته/یک‌ساعته + تریگر تغییر شیب ۳۰دقیقه‌ای"
+        return "موتور ۲ | هم‌جهتی MD چهار‌ساعته و یک‌ساعته با جهت سیگنال + تریگر تغییر شیب ۳۰دقیقه‌ای"
     return "موتور نامشخص"
 
 
@@ -494,7 +543,8 @@ def _basket_label(basket_id: str | None) -> str:
     return {
         "futures_adxer": "سبد ۱ | فیوچرز ADX+ER",
         "spot_adxer": "سبد ۲ | اسپات ADX+ER",
-        "futures_movers": "سبد ۳ | رشد/افت روزانه",
+        "futures_movers": "سبد ۳ | رشد/افت قیمت ۲۴ساعته",
+        "futures_volume_growth": "سبد ۴ | رشد حجم ۲۴ساعته فیوچرز",
         "always_watch": "پایش دائمی BTC/طلا",
     }.get(basket_id, "سبد نامشخص")
 
@@ -503,24 +553,32 @@ def _basket_text(data: dict[str, Any], removed: set[str]) -> tuple[str, list[lis
     futures = list(data.get("futures_basket", []))
     spot = list(data.get("spot_basket", []))
     movers = list(data.get("movers_basket", []))
+    volume_growth = list(data.get("volume_growth_basket", []))
     metrics = data.get("basket_metrics", {})
     lines = ["🧺 سبدهای فعال Scanner 4",
              f"سبد ۱ فیوچرز ADX+ER: {len(futures)}/20",
              f"سبد ۲ اسپات ADX+ER: {len(spot)}/20",
-             f"سبد ۳ فیوچرز رشد/افت روزانه: {len(movers)}/20"]
+             f"سبد ۳ فیوچرز رشد/افت قیمت ۲۴ساعته: {len(movers)}/20",
+             f"سبد ۴ فیوچرز رشد حجم ۲۴ساعته: {len(volume_growth)}/10"]
     keyboard = []
     for basket_id, market_name, symbols in (("futures_adxer", "سبد ۱ | FUTURES ADX+ER", futures),
                                            ("spot_adxer", "سبد ۲ | SPOT ADX+ER", spot),
-                                           ("futures_movers", "سبد ۳ | FUTURES MOVERS", movers)):
+                                           ("futures_movers", "سبد ۳ | FUTURES PRICE MOVERS", movers),
+                                           ("futures_volume_growth", "سبد ۴ | FUTURES VOLUME GROWTH", volume_growth))
         lines.append("")
         lines.append("━━ " + market_name + " ━━")
         for symbol in symbols:
             m = metrics.get(symbol, {})
             is_movers = market_name.startswith("سبد ۳")
+            is_volume_growth = basket_id == "futures_volume_growth"
             rank_label = (f"رتبه رشد/افت {m.get('movers_rank')}/10 {m.get('movers_side')}"
                           if is_movers else
+                          f"رتبه رشد حجم {m.get('volume_growth_rank','N/A')}/10 | رشد حجم ۲۴h {_fmt(m.get('volume_change24h'))}"
+                          if is_volume_growth else
                           f"رتبه ADX/ER {m.get('daily_rank','N/A')}/{m.get('daily_rank_total','N/A')}")
-            movement_label = f"24h {_fmt(m.get('change24h'))}" if is_movers else f"1d {_fmt(m.get('change1d'))}"
+            movement_label = (f"24h price {_fmt(m.get('change24h'))}" if is_movers else
+                              f"24h volume {_fmt(m.get('volume_change24h'))}" if is_volume_growth else
+                              f"1d {_fmt(m.get('change1d'))}")
             lines.append(f"{_circle(m.get('change7d'))} {symbol} | روند روزانه: {m.get('daily_direction','N/A')} | 7d {_fmt(m.get('change7d'))} | {movement_label} | 1h {_fmt(m.get('change1h'))} | ADX {m.get('adx_1d','N/A')} ER {m.get('er_1d','N/A')} | {rank_label}")
             callback = f"scanner4_remove:{basket_id}:{symbol}"
             keyboard.append([{"text": "🗑 " + symbol[:28], "callback_data": callback}])
@@ -610,9 +668,9 @@ def _always_watch_status_text(data: dict[str, Any]) -> str:
 def _signal_text(signals: list[dict[str, Any]], data: dict[str, Any], manual=False) -> str:
     today, number = _report_number(data)
     lines = [
-        f"🔷 𝗥𝗘𝗣𝗢𝗥𝗧 #{str(number).translate(str.maketrans('0123456789','𝟬𝟭𝟮𝟯𝟰𝟱𝟲𝟳𝟴𝟵'))} | Scanner 4 | سه سبد + دو موتور",
+        f"🔷 𝗥𝗘𝗣𝗢𝗥𝗧 #{str(number).translate(str.maketrans('0123456789','𝟬𝟭𝟮𝟯𝟰𝟱𝟲𝟳𝟴𝟵'))} | Scanner 4 | چهار سبد + دو موتور",
         "موتور ۱: تریگر تغییر شیب MD چهار‌ساعته، سپس تأیید تغییر شیب MD یک‌ساعته و مسیر 15m+5m+SMC+1m",
-        "موتور ۲: هم‌جهتی روزانه/4h/1h، سپس تریگر تغییر شیب MD سی‌دقیقه‌ای و مسیر 15m+5m+SMC+1m",
+        "موتور ۲: هم‌جهتی MD چهار‌ساعته و یک‌ساعته با جهت سیگنال، سپس تریگر تغییر شیب MD سی‌دقیقه‌ای و مسیر 15m+5m+SMC+1m",
         f"تاریخ تهران: {today} | زمان: {datetime.now(TEHRAN).strftime('%H:%M:%S')}",
     ]
     if signals:
@@ -626,7 +684,9 @@ def _signal_text(signals: list[dict[str, Any]], data: dict[str, Any], manual=Fal
             basket_label = _basket_label(item.get("basket_id"))
             lines.append(f"{icon} {item['symbol']} | {direction} | {motor_label} | {basket_label} | MARKET: {market_name} | قیمت صدور: {market._format_price(item.get('signal_price'))}")
             if item.get("basket_id") == "futures_movers":
-                rank_text = f"رتبه رشد/افت: {metrics.get('movers_rank','N/A')}/10 ({metrics.get('movers_side','N/A')}) | تغییر شناور ۲۴ساعته: {_fmt(metrics.get('change24h'))}"
+                rank_text = f"رتبه رشد/افت قیمت: {metrics.get('movers_rank','N/A')}/10 ({metrics.get('movers_side','N/A')}) | تغییر قیمت ۲۴ساعته: {_fmt(metrics.get('change24h'))}"
+            elif item.get("basket_id") == "futures_volume_growth":
+                rank_text = f"رتبه رشد حجم: {metrics.get('volume_growth_rank','N/A')}/10 | رشد حجم ۲۴ساعته در مقایسه با ۲۴ساعت قبل: {_fmt(metrics.get('volume_change24h'))}"
             elif item.get("basket_id") == "always_watch":
                 rank_text = "پایش دائمی BTC/طلا؛ خارج از سهمیهٔ سه سبد"
             else:
@@ -645,8 +705,8 @@ def _signal_text(signals: list[dict[str, Any]], data: dict[str, Any], manual=Fal
         lines.extend(["", "━━ وضعیت چرخه ━━", "در این چرخه سیگنال نهایی صادر نشد."])
     removed = set(data.get("removed_until_rebuild", []))
     lines.extend(["", _always_watch_status_text(data)])
-    lines.append(f"\nسبد ۱ Futures ADX+ER: {len(data.get('futures_basket', []))}/20 | سبد ۲ Spot ADX+ER: {len(data.get('spot_basket', []))}/20 | سبد ۳ Futures Movers: {len(data.get('movers_basket', []))}/20")
-    active_memberships = sum(1 for key in ("futures_basket","spot_basket","movers_basket")
+    lines.append(f"\nسبد ۱ Futures ADX+ER: {len(data.get('futures_basket', []))}/20 | سبد ۲ Spot ADX+ER: {len(data.get('spot_basket', []))}/20 | سبد ۳ Futures Price Movers: {len(data.get('movers_basket', []))}/20 | سبد ۴ Futures Volume Growth: {len(data.get('volume_growth_basket', []))}/10")
+    active_memberships = sum(1 for key in ("futures_basket","spot_basket","movers_basket","volume_growth_basket")
                              for symbol in data.get(key, []) if symbol not in removed)
     lines.append(f"تعداد اعضای فعال با احتساب هم‌پوشانی: {active_memberships}")
     return "\n".join(lines)
@@ -690,7 +750,8 @@ def _manual_report_text(data: dict[str, Any]) -> str:
             continue
     valid_history.sort(key=lambda row: int(row.get("signal_time_ms", row.get("confirmed_at", 0)) or 0))
     basket_names = {"futures_adxer":"سبد ۱ فیوچرز ADX+ER", "spot_adxer":"سبد ۲ اسپات ADX+ER",
-                    "futures_movers":"سبد ۳ رشد/افت فیوچرز", "always_watch":"پایش دائمی BTC/طلا"}
+                    "futures_movers":"سبد ۳ رشد/افت قیمت فیوچرز",
+                    "futures_volume_growth":"سبد ۴ رشد حجم فیوچرز", "always_watch":"پایش دائمی BTC/طلا"}
     if not valid_history:
         lines.append("امروز هنوز سیگنالی ثبت نشده است.")
     else:
@@ -787,15 +848,19 @@ def run_cycle(manual_report=False) -> int:
 
     utc_hour = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:00Z")
     utc_date = datetime.now(timezone.utc).date().isoformat()
-    if data.get("basket_rebuild_hour_utc") != utc_hour or not any(data.get(k) for k in ("futures_basket", "spot_basket", "movers_basket")):
+    if (data.get("basket_rebuild_hour_utc") != utc_hour
+            or data.get("basket_schema_version") != 1
+            or not any(data.get(k) for k in ("futures_basket", "spot_basket", "movers_basket", "volume_growth_basket"))):
         refresh_daily = data.get("daily_metrics_date_utc") != utc_date or not data.get("basket_metrics")
-        futures, spot, movers, metrics = build_baskets(
+        futures, spot, movers, volume_growth, metrics = build_baskets(
             cached_metrics=data.get("basket_metrics", {}),
             refresh_daily=refresh_daily,
         )
         data["futures_basket"] = futures
         data["spot_basket"] = spot
         data["movers_basket"] = movers
+        data["volume_growth_basket"] = volume_growth
+        data["basket_schema_version"] = 1
         data["basket_metrics"] = metrics
         data["daily_metrics_date_utc"] = utc_date if refresh_daily else data.get("daily_metrics_date_utc")
         data["basket_rebuild_hour_utc"] = utc_hour
@@ -804,7 +869,7 @@ def run_cycle(manual_report=False) -> int:
         data["removed_memberships_until_rebuild"] = []
 
     if manual_report:
-        active = list(dict.fromkeys([x for key in ("futures_basket","spot_basket","movers_basket")
+        active = list(dict.fromkeys([x for key in ("futures_basket","spot_basket","movers_basket","volume_growth_basket")
                                     for x in data.get(key, [])
                                     if x not in set(data.get("removed_until_rebuild", []))]))
         represented_assets = {str(data.get("basket_metrics", {}).get(x, {}).get("asset_key") or _asset_key(x)).upper()
@@ -857,7 +922,8 @@ def run_cycle(manual_report=False) -> int:
     basket_memberships = []
     for basket_id, basket_key in (("futures_adxer","futures_basket"),
                                   ("spot_adxer","spot_basket"),
-                                  ("futures_movers","movers_basket")):
+                                  ("futures_movers","movers_basket"),
+                                  ("futures_volume_growth","volume_growth_basket")):
         basket_memberships.extend((symbol, basket_id) for symbol in data.get(basket_key, [])
                                   if symbol not in removed and f"{basket_id}|{symbol}" not in removed_memberships)
     # Avoid a second BTC/XAUT membership when a dated or alternate contract
@@ -927,11 +993,12 @@ def run_cycle(manual_report=False) -> int:
         fifteen_line, five_line = _line(bundle["c15"]), _line(bundle["c5"])
         minute_line = _line(bundle["c1m"])
         membership_key = f"{basket_id}|{symbol}"
-        # Basket 3 is two-way and does not inherit the daily direction gate.
-        directions = ("BUY", "SELL") if basket_id == "futures_movers" else ((daily_direction,) if daily_direction else ())
+        # Every basket is evaluated independently in both directions. Daily candle
+        # direction remains report context only and never gates signal generation.
+        directions = ("BUY", "SELL")
         for signal_direction in directions:
           for motor_id in ("motor1", "motor2"):
-            candidate_key = f"{membership_key}|{motor_id}|{signal_direction}" if basket_id == "futures_movers" else f"{membership_key}|{motor_id}"
+            candidate_key = f"{membership_key}|{motor_id}|{signal_direction}"
             candidate_state = candidates.get(candidate_key)
             if motor_id == "motor1":
                 result = engine.advance_candidate(
@@ -1067,6 +1134,14 @@ def _replacement_symbol(data: dict[str, Any], basket_id: str, removed_symbol: st
                      if x["asset_key"] not in used | futures_assets
                      and f"{basket_id}|{x['symbol']}" not in removed_memberships
                      and x["symbol"] != removed_symbol), None)
+    if basket_id == "futures_volume_growth":
+        current = list(data.get("volume_growth_basket", []))
+        used_assets = {str(metrics.get(x, {}).get("asset_key") or _asset_key(x)).upper()
+                       for x in current if x != removed_symbol}
+        ranked = _unique_market_volume_growth(metrics)
+        return next((x["symbol"] for x in ranked
+                     if x["symbol"] != removed_symbol and x["asset_key"] not in used_assets
+                     and f"{basket_id}|{x['symbol']}" not in removed_memberships), None)
     if basket_id == "futures_movers":
         current = list(data.get("movers_basket", []))
         item = metrics.get(removed_symbol, {})
@@ -1092,7 +1167,8 @@ def _replacement_symbol(data: dict[str, Any], basket_id: str, removed_symbol: st
 
 def handle_remove(basket_id: str, symbol: str) -> tuple[bool, str | None]:
     basket_keys = {"futures_adxer": "futures_basket", "spot_adxer": "spot_basket",
-                   "futures_movers": "movers_basket"}
+                   "futures_movers": "movers_basket",
+                   "futures_volume_growth": "volume_growth_basket"}
     basket_key = basket_keys.get(basket_id)
     if not basket_key:
         return False, None
@@ -1122,11 +1198,13 @@ def _self_test():
     assert _asset_key("SPOT:XBTUSD", "XBT/USD") == "BTC"
     assert _asset_key("FF_XBTUSD_261225") == "BTC"
     assert _asset_key("SPOT:BTC/USD") == "BTC"
-    hourly_fixture = [type("CandleFixture", (), {"time": i * TIMEFRAMES["1h"], "close": 100.0 + (10.0 if i == 24 else 0.0)})()
-                      for i in range(25)]
+    hourly_fixture = [type("CandleFixture", (), {"time": i * TIMEFRAMES["1h"], "close": 100.0 + (10.0 if i == 24 else 0.0),
+                                                   "volume": 10.0 if i < 24 else 20.0})()
+                      for i in range(48)]
     assert _rolling_24h_change(hourly_fixture, now_ms=25 * TIMEFRAMES["1h"]) == 10.0
     assert _rolling_24h_change(hourly_fixture, now_ms=24 * TIMEFRAMES["1h"]) is None
     assert _rolling_24h_change(hourly_fixture[1:], now_ms=25 * TIMEFRAMES["1h"]) is None
+    assert _rolling_24h_volume_growth(hourly_fixture, now_ms=48 * TIMEFRAMES["1h"]) == 100.0
     assert market._daily_strength_score(40.0, 0.6) == 50.0
     assert market._daily_strength_score(-5.0, 1.5) == 50.0
     daily_er_fixture = [type("DailyCandleFixture", (), {
@@ -1147,32 +1225,38 @@ def _self_test():
     for i in range(25):
         sample[f"PF_F{i}USD"] = {"market_type":"FUTURES","asset_key":f"F{i}","daily_score":100-i,
                                   "change1d": (25-i) if i < 12 else -(i-11),
-                                  "change24h": (25-i) if i < 12 else -(i-11)}
+                                  "change24h": (25-i) if i < 12 else -(i-11),
+                                  "volume_change24h": 30-i}
     for i in range(25):
         sample[f"SPOT:S{i}USD"] = {"market_type":"SPOT","asset_key":f"S{i}","daily_score":100-i}
     for i in range(5):
         sample[f"SPOT:F{i}USD"] = {"market_type":"SPOT","asset_key":f"F{i}","daily_score":200-i}
     sample["PF_UNRANKEDUSD"] = {"market_type":"FUTURES","asset_key":"UNRANKED","daily_score":None,"change24h":99.0}
-    futures, spot, movers = select_baskets(sample)
+    futures, spot, movers, volume_growth = select_baskets(sample)
     assert "PF_UNRANKEDUSD" in movers, "Basket 3 must not require daily ADX/ER"
     assert len(futures) == 20 and len(set(futures)) == 20
     assert len(spot) == 20 and len(set(spot)) == 20
     assert not ({f"F{i}" for i in range(20)} & {sample[x]["asset_key"] for x in spot})
     assert len(movers) == 20
     assert len({sample[x]["asset_key"] for x in movers}) == len(movers)
+    assert len(volume_growth) == 10 and volume_growth[0] == "PF_F0USD"
+    assert all(sample[x]["volume_change24h"] > 0 for x in volume_growth)
     assert set(movers) & set(futures), "Basket 3 is allowed to overlap Basket 1"
     replacement_data = {"basket_metrics": sample, "futures_basket": futures,
                         "spot_basket": spot, "movers_basket": movers,
+                        "volume_growth_basket": volume_growth,
                         "removed_memberships_until_rebuild": []}
     assert _replacement_symbol(replacement_data, "futures_adxer", futures[0]) == "PF_F20USD"
     assert _replacement_symbol(replacement_data, "spot_adxer", spot[0]) == "SPOT:S20USD"
     assert _replacement_symbol(replacement_data, "futures_movers", movers[0]) == "PF_F9USD"
+    assert _replacement_symbol(replacement_data, "futures_volume_growth", volume_growth[0]) == "PF_F10USD"
     assert _fmt(1.25) == "+1.25%"
     assert _motor_label("motor1").startswith("موتور ۱ | تریگر تغییر شیب MD چهار‌ساعته")
     assert _motor_label("motor2").startswith("موتور ۲ | هم‌جهتی روزانه")
     assert _basket_label("futures_adxer").startswith("سبد ۱")
     assert _basket_label("spot_adxer").startswith("سبد ۲")
     assert _basket_label("futures_movers").startswith("سبد ۳")
+    assert _basket_label("futures_volume_growth").startswith("سبد ۴")
     assert _circle(1) == "🟢" and _circle(-1) == "🔴" and _circle(0) == "⚪"
     assert _indicator_circle("BUY") == "🟢" and _indicator_circle("STRONG_SELL") == "🔴"
     assert _indicator_circle("NEUTRAL") == "⚪" and _indicator_circle("N/A") == "⚪"

@@ -1009,8 +1009,8 @@ def build_report(report_number: int, btc_symbol: str, btc_data: dict[str, Any],
                  discovery_changes: dict[str, float | None] | None = None) -> str:
     """Build the Scanner 3 report using the inherited 7.97 Telegram presentation."""
     digits = str(report_number).translate(str.maketrans("0123456789", "𝟬𝟭𝟮𝟯𝟰𝟱𝟲𝟳𝟴𝟵"))
-    lines = [f"🔷 𝗥𝗘𝗣𝗢𝗥𝗧 #{digits} | Scanner 3 | Kraken Spot + Futures",
-             "Two routes, one shared signal core: general baskets + large-move Spot/Futures discovery"]
+    lines = [f"🔷 𝗥𝗘𝗣𝗢𝗥𝗧 #{digits} | Scanner 3 | Full Spot + Futures Market",
+             "All tradable Spot and Futures symbols | early trend starts and post-pullback continuation"]
     basket_hourly_phases = basket_hourly_phases or {}
     def market_info(symbol: str, phase_override: dict[str, Any] | None = None) -> str:
         phase = phase_override if isinstance(phase_override, dict) else basket_hourly_phases.get(str(symbol).upper(), {})
@@ -1054,11 +1054,16 @@ def build_report(report_number: int, btc_symbol: str, btc_data: dict[str, Any],
         entry = item.get("entry_checks") or {}
         e15 = entry.get("15m") or {}
         e5 = entry.get("5m") or {}
-        lines.append(f"{icon} {item['symbol']} | {item['direction']} | موتور: {item.get('signal_engine_type', 'نامشخص')} "
-                     f"| سبد: {item.get('signal_basket_type', 'نامشخص')} | امتیاز ورود: {fmt_num(item.get('entry_score', item.get('score')))}/100"
+        market_label = "SPOT" if str(item.get("market_type") or item["symbol"]).upper().startswith("SPOT") else "FUTURES"
+        rank = item.get("daily_rank")
+        rank_total = item.get("daily_rank_total")
+        rank_text = f"{rank} از {rank_total}" if rank is not None and rank_total else "N/A"
+        lines.append(f"{icon} {item['symbol']} | {market_label} | {item['direction']} | موتور: {item.get('signal_engine_type', 'نامشخص')} "
+                     f"| امتیاز ورود: {fmt_num(item.get('entry_score', item.get('score')))}/100"
                      f"{market_info(item['symbol'], item.get('report_hourly_phase'))} | "
-                     f"Daily ADX+ER: {fmt_num(item.get('daily_score'))} | "
-                     f"24h: {fmt_pct(item.get('change24h'))} | 1h: {fmt_pct(item.get('change1h'))}")
+                     f"رتبه ADX+ER روزانه در {market_label}: {rank_text} | "
+                     f"ADX 1d: {fmt_num(item.get('adx_1d'))} | ER 1d: {fmt_num(item.get('er_1d'))} | "
+                     f"امتیاز روزانه: {fmt_num(item.get('daily_score'))} | 24h: {fmt_pct(item.get('change24h'))}")
         if entry:
             lines.append("   Entry 15m (max 45): %s/45 | EMA %s | Impulse MACD %s | ADX/DI %s | TR %s (+%s)" % (
                 fmt_num(e15.get("score")), e15.get("ema20_points", 0), e15.get("macd_points", 0),
@@ -1086,265 +1091,7 @@ def build_report(report_number: int, btc_symbol: str, btc_data: dict[str, Any],
             if phase:
                 lines.append("   وضعیت حرکتی همین ارز (1H): جهت %s | مرحله: %s" % (phase.get("regime", "نامشخص"), phase.get("phase", "نامشخص")))
                 lines.append("   Trend %s/100 | Range %s/100 | MACD: %s" % (phase.get("trend_score", "N/A"), phase.get("range_score", "N/A"), phase.get("macd_event", "نامشخص")))
-    weekly_basket = [str(x).upper() for x in (weekly_basket or [])]
-    strength_basket = [str(x).upper() for x in (strength_basket or [])]
-    weekly_changes = weekly_changes or {}
-    daily_strength_metrics = daily_strength_metrics or {}
-    daily_mover_basket = [str(x).upper() for x in (daily_mover_basket or [])]
-    daily_mover_changes = daily_mover_changes or {}
-    positive = sorted(
-        ((symbol, weekly_changes.get(symbol)) for symbol in weekly_basket
-         if weekly_changes.get(symbol) is not None and float(weekly_changes[symbol]) > 0),
-        key=lambda item: float(item[1]), reverse=True,
-     )[:21]
-    negative = sorted(
-        ((symbol, weekly_changes.get(symbol)) for symbol in weekly_basket
-         if weekly_changes.get(symbol) is not None and float(weekly_changes[symbol]) < 0),
-        key=lambda item: float(item[1]),
-    )[:10]
-    bold_symbol_table = str.maketrans(
-        "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789",
-        "𝗔𝗕𝗖𝗗𝗘𝗙𝗚𝗛𝗜𝗝𝗞𝗟𝗠𝗡𝗢𝗣𝗤𝗥𝗦𝗧𝗨𝗩𝗪𝗫𝗬𝗭𝟬𝟭𝟮𝟯𝟰𝟱𝟲𝟳𝟴𝟵",
-    )
-    def basket_row(symbol: str, weekly_value: float | None) -> str:
-        values = daily_strength_metrics.get(symbol, {})
-        if not isinstance(values, dict):
-            values = {}
-        circle = "🟢" if weekly_value is not None and float(weekly_value) > 0 else (
-            "🔴" if weekly_value is not None and float(weekly_value) < 0 else "⚪"
-        )
-        prominent_symbol = symbol.translate(bold_symbol_table)
-        return (
-            f"{circle} {prominent_symbol} | "
-            f"24h {fmt_pct(weekly_value)} | "
-            f"24h {fmt_pct(values.get('change24h'))} | "
-            f"1h {fmt_pct(values.get('change1h'))} | "
-            f"ADX 1d {fmt_num(values.get('adx_1d'))} | "
-            f"ER 1d {fmt_num(values.get('er_1d'))} | "
-            f"Score {fmt_num(values.get('daily_score'))}"
-            f"{market_info(symbol)}"
-        )
-    fmt_weekly_list = lambda rows: "\n".join(
-        basket_row(symbol, value) for symbol, value in rows
-    ) or "N/A"
-    def daily_mover_row(symbol: str) -> str:
-        value = daily_mover_changes.get(symbol)
-        metrics = daily_strength_metrics.get(symbol, {})
-        if not isinstance(metrics, dict):
-            metrics = {}
-        circle = "🟢" if value is not None and float(value) > 0 else (
-            "🔴" if value is not None and float(value) < 0 else "⚪"
-        )
-        return (
-            f"{circle} {symbol.translate(bold_symbol_table)} | 24h {fmt_pct(value)} | "
-            f"1h {fmt_pct(metrics.get('change1h'))} | "
-            f"ADX 1d {fmt_num(metrics.get('adx_1d'))} | "
-            f"ER 1d {fmt_num(metrics.get('er_1d'))} | "
-            f"Score {fmt_num(metrics.get('daily_score'))}"
-            f"{market_info(symbol)}"
-        )
-    strength_lines = []
-    for symbol in strength_basket[:20]:
-        weekly_value = weekly_changes.get(symbol)
-        strength_lines.append(basket_row(symbol, weekly_value))
-    basket_lines = [
-        "", "━━ DAILY BASKETS ━━",
-        "DAILY +21 — LARGEST GAINERS",
-        fmt_weekly_list(positive),
-        "",
-        "DAILY -21 — LARGEST LOSERS",
-        fmt_weekly_list(negative),
-        "",
-        "DAILY ADX+ER — TOP 20 (SAME GENERAL SIGNAL CORE)",
-        "\n".join(strength_lines) if strength_lines else "N/A",
-        "",
-        "BTC status charts first; XAUT monitored permanently; each signal has its own 1h Impulse MACD chart.",
-    ]
-    if daily_mover_basket:
-        basket_lines.extend([
-            "", "24H +10 — TOP DAILY GAINERS",
-            "\n".join(daily_mover_row(symbol) for symbol in daily_mover_basket[:10]) or "N/A",
-            "", "24H -10 — TOP DAILY LOSERS",
-            "\n".join(daily_mover_row(symbol) for symbol in daily_mover_basket[10:20]) or "N/A",
-        ])
-    if discovery_basket:
-        discovery_rows=[]
-        for symbol in discovery_basket[:30]:
-            values=discovery_metrics.get(symbol,{})
-            if not isinstance(values,dict): values={}
-            direction=values.get("daily_impulse_direction","N/A")
-            score=values.get("daily_impulse_score")
-            discovery=values.get("daily_impulse",{})
-            if not isinstance(discovery,dict): discovery={}
-            market="Spot" if symbol.startswith("SPOT:") else "Futures"
-            discovery_rows.append(
-                f"{'🟢' if direction=='BUY' else '🔴' if direction=='SELL' else '⚪'} {symbol} [{market}]"
-                f" | 24h {fmt_pct(discovery_changes.get(symbol))}"
-                f" | کشف {fmt_num(score)}/100 ({direction})"
-                f" | حجم 4h {fmt_num(discovery.get('volume_ratio_4h'))}x"
-                f" | ADX/ER 4h {fmt_num(discovery.get('adx_4h'))}/{fmt_num(discovery.get('er_4h'))}"
-                f"{market_info(symbol)}"
-            )
-        basket_lines.extend(["", "LARGE-MOVE DISCOVERY — SPOT + FUTURES (TOP 30)",
-                             "\n".join(discovery_rows) or "N/A"])
-    # Keep the report title first, then show all basket lists in the requested
-    # order, followed by the complete existing BTC/XAUT status and signal report.
-    return "\n".join([*lines[:2], *basket_lines, *lines[2:]])
-
-
-def fmt_num(value: Any) -> str:
-    try:
-        return f"{float(value):.2f}" if value is not None else "N/A"
-    except (TypeError, ValueError):
-        return "N/A"
-
-
-def _format_price(value: Any) -> str:
-    try:
-        number = float(value)
-        return f"{number:.10g}" if math.isfinite(number) and number > 0 else "N/A"
-    except (TypeError, ValueError, OverflowError):
-        return "N/A"
-
-
-def _signal_history_key(item: dict[str, Any]) -> tuple[str, str, int]:
-    return (str(item.get("symbol", "")).upper(), str(item.get("direction", "")).upper(),
-            int(item.get("signal_time_ms", item.get("confirmed_at", 0)) or 0))
-
-
-def _append_confirmed_signals_to_daily_history(
-    scanner_state: dict[str, Any], signals: list[dict[str, Any]], today_tehran: str
-) -> int:
-    """Persist each newly confirmed signal exactly once, independently of Telegram delivery."""
-    history = scanner_state.get("daily_signal_history")
-    if not isinstance(history, list):
-        history = []
-    else:
-        history = list(history)
-    known = {_signal_history_key(item) for item in history if isinstance(item, dict)}
-    for item in signals:
-        try:
-            stamp = int(item.get("confirmed_at", 0) or 0)
-            if 0 < stamp < 100_000_000_000:
-                stamp *= 1000
-            symbol = str(item.get("symbol", "")).strip().upper()
-            direction = str(item.get("direction", "")).strip().upper()
-            if not symbol or direction not in ("BUY", "SELL") or stamp <= 0:
-                LOG.error("Confirmed signal missing valid history fields: %s", item)
-                continue
-            signal_day = datetime.fromtimestamp(
-                stamp / 1000, tz=timezone.utc
-            ).astimezone(REPORT_TIMEZONE).date().isoformat()
-            if signal_day != today_tehran:
-                LOG.warning(
-                    "Confirmed signal history date mismatch; not silently relabeling it: %s %s timestamp=%s date=%s today=%s",
-                    symbol, direction, stamp, signal_day, today_tehran,
-                )
-                continue
-            record = {
-                "symbol": symbol,
-                "direction": direction,
-                "signal_time_ms": stamp,
-                "signal_price": item.get("signal_price"),
-                "report_technical_ratings": item.get("report_technical_ratings", {}),
-                "report_impulse_macd": item.get("report_impulse_macd", {}),
-                "report_hourly_phase": item.get("report_hourly_phase", {}),
-            }
-            key = _signal_history_key(record)
-            if key not in known:
-                history.append(record)
-                known.add(key)
-        except (TypeError, ValueError, OverflowError, OSError) as exc:
-            LOG.exception("Could not add confirmed signal to daily history: %s", exc)
-    history.sort(key=lambda row: _signal_history_key(row)[2] if isinstance(row, dict) else 0)
-    scanner_state["daily_signal_history_date_tehran"] = today_tehran
-    scanner_state["daily_signal_history"] = history
-    previous_count = (
-        int(scanner_state.get("daily_signal_count", 0) or 0)
-        if scanner_state.get("daily_signal_count_tehran_date") == today_tehran else 0
-    )
-    scanner_state["daily_signal_count_tehran_date"] = today_tehran
-    scanner_state["daily_signal_count"] = max(previous_count, len(history))
-    return len(history)
-
-
-def _daily_signal_history_text(history: list[dict[str, Any]], current_prices: dict[str, float | None]) -> str:
-    """Render every stored signal for today in strict chronological order."""
-    valid: list[dict[str, Any]] = []
-    for item in history:
-        if not isinstance(item, dict):
-            continue
-        try:
-            stamp = int(item.get("signal_time_ms", item.get("confirmed_at", 0)) or 0)
-            if stamp > 0:
-                valid.append(item)
-        except (TypeError, ValueError, OverflowError):
-            continue
-    valid.sort(key=lambda row: int(row.get("signal_time_ms", row.get("confirmed_at", 0)) or 0))
-    if not valid:
-        return ("📈 سیگنال‌های امروز: هنوز سیگنالی در تاریخچه ثبت نشده است.\n"
-                "سیگنال‌های قبل از فعال‌شدن ثبت تاریخچه، از state فعلی قابل بازیابی نیستند.")
-    lines = [f"📈 همه سیگنال‌های امروز — به ترتیب زمان صدور (تهران) | تعداد: {len(valid)}"]
-    for index, item in enumerate(valid, 1):
-        try:
-            stamp = int(item.get("signal_time_ms", item.get("confirmed_at", 0)) or 0)
-            local = datetime.fromtimestamp(stamp / 1000, tz=timezone.utc).astimezone(REPORT_TIMEZONE)
-            clock = local.strftime("%H:%M:%S")
-        except (TypeError, ValueError, OverflowError, OSError):
-            clock = "--:--:--"
-        symbol = str(item.get("symbol", "N/A")).upper()
-        direction = str(item.get("direction", "N/A")).upper()
-        signal_price = item.get("signal_price")
-        current_price = current_prices.get(symbol)
-        issued = _format_price(signal_price)
-        current = _format_price(current_price)
-        direction_icon = "🟢" if direction == "BUY" else "🔴" if direction == "SELL" else "⚪"
-        adverse_move = False
-        try:
-            issued_value = float(signal_price)
-            current_value = float(current_price)
-            if direction == "BUY":
-                adverse_move = current_value < issued_value
-            elif direction == "SELL":
-                adverse_move = current_value > issued_value
-        except (TypeError, ValueError, OverflowError):
-            pass
-        signal_marker = direction_icon + ("❌" if adverse_move else "")
-        lines.append(f"{index}. {clock} | {symbol} | {signal_marker} | قیمت صدور: {issued} | قیمت فعلی: {current}")
-        rating_values = item.get("report_technical_ratings", {})
-        macd_values = item.get("report_impulse_macd", {})
-        timeframe_order = ("5m", "15m", "30m", "1h", "4h", "1d")
-        indicator_icons = {
-            "BUY": "🟢", "STRONG_BUY": "🟢",
-            "SELL": "🔴", "STRONG_SELL": "🔴",
-            "NEUTRAL": "⚪", "N/A": "⚪", "NONE": "⚪",
-        }
-        if isinstance(rating_values, dict) or isinstance(macd_values, dict):
-            lines.append("   Technical Ratings: " + " | ".join(
-                f"{tf}: {indicator_icons.get(str((rating_values or {}).get(tf, 'N/A')).upper(), '⚪')}"
-                for tf in timeframe_order))
-            lines.append("   Impulse MACD: " + " | ".join(
-                f"{tf}: {indicator_icons.get(str((macd_values or {}).get(tf, 'N/A')).upper(), '⚪')}"
-                for tf in timeframe_order))
-        phase = item.get("report_hourly_phase")
-        if isinstance(phase, dict):
-            lines.append("   وضعیت حرکتی همین ارز (1H): جهت %s | مرحله: %s" % (
-                phase.get("regime", "نامشخص"), phase.get("phase", "نامشخص")))
-            lines.append("   Trend %s/100 | Range %s/100 | MACD: %s" % (
-                phase.get("trend_score", "N/A"), phase.get("range_score", "N/A"),
-                phase.get("macd_event", "نامشخص")))
     return "\n".join(lines)
-
-
-def _fetch_latest_closed_1m_price(symbol: str) -> tuple[str, float | None]:
-    try:
-        candles = fetch_candles(symbol, "1m", INTERVAL_1M_MS)
-        if not candles or candle_is_stale(candles[-1], INTERVAL_1M_MS):
-            return symbol, None
-        return symbol, float(candles[-1].close)
-    except Exception as exc:
-        LOG.warning("Current 1m price unavailable for manual report %s: %s", symbol, exc)
-        return symbol, None
 
 def stale_data_report(stale_symbols: list[str]) -> str:
     shown = ", ".join(stale_symbols[:20])

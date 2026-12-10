@@ -647,8 +647,11 @@ def run_scanner3(manual_report=False):
                 LOG.warning("Report indicators unavailable for %s: %s",item["symbol"],exc)
                 item["report_technical_ratings"]={tf:"N/A" for tf in ("5m","15m","30m","1h","4h","1d")}
                 item["report_impulse_macd"]={tf:"N/A" for tf in ("5m","15m","30m","1h","4h","1d")}
-    ratings=s.fetch_technical_ratings([btc],bundles=bundles)
-    btc_ratings=s.fetch_btc_reporting_technical_ratings(btc,btcdata,ratings.get(btc,{}))
+    if manual_report:
+        btc_ratings={}
+    else:
+        ratings=s.fetch_technical_ratings([btc],bundles=bundles)
+        btc_ratings=s.fetch_btc_reporting_technical_ratings(btc,btcdata,ratings.get(btc,{}))
     report_date,report_number=s._next_report_number(st)
     message=s.build_report(report_number,btc,btcdata,ordered,btcdata.get("rsi_1h"),btc_ratings,
         include_signal_technical_details=not manual_report,xaut_symbol=s.XAUT_SYMBOL,xaut_data=bundles.get(s.XAUT_SYMBOL,{}),

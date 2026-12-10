@@ -270,6 +270,31 @@ def entry_liquidity_metrics(c1m,c5,c15,asof_ms):
         "liquid_entry":liquid,"engine_liquid_entry":engine_liquid,
     }
 
+def smc_confluence_metrics(smc_snapshots,c15,c15_close_times,atr15,asof_ms,direction,price,cross15_index):
+    k=bisect.bisect_right(c15_close_times,int(asof_ms))-1
+    if k<0 or k>=len(smc_snapshots):
+        return {"smc_active_zone_match":False,"smc_post_cross_zone_match":False,
+                "smc_recent_fresh_break":False,"smc_recent_retest":False,"smc_distance_atr":None}
+    snap=smc_snapshots[k]
+    same=[b for b in snap.get("active",[]) if b.get("direction")==direction]
+    post=[b for b in same if int(b.get("created_index",-1))>cross15_index]
+    def distance(block):
+        lo=float(block.get("low",price)); hi=float(block.get("high",price))
+        return 0.0 if lo<=price<=hi else min(abs(price-lo),abs(price-hi))
+    atr=float(atr15[k]) if atr15[k] is not None and float(atr15[k])>0 else None
+    d_all=min((distance(b) for b in same),default=None)
+    d_post=min((distance(b) for b in post),default=None)
+    recent=smc_snapshots[max(0,k-3):k+1]
+    fresh=any(any(x.get("direction")==direction for x in x_snap.get("fresh",[])) for x_snap in recent)
+    retest=any(direction in x_snap.get("retests",[]) for x_snap in recent)
+    return {
+        "smc_active_zone_match":bool(d_all is not None and atr is not None and d_all/atr<=.25),
+        "smc_post_cross_zone_match":bool(d_post is not None and atr is not None and d_post/atr<=.25),
+        "smc_recent_fresh_break":bool(fresh),
+        "smc_recent_retest":bool(retest),
+        "smc_distance_atr":(d_all/atr if d_all is not None and atr is not None else None),
+    }
+
 def entry_family_replay(data_dir, coverage, events):
     records=[]
     now_ms=max(int(r["last"]) for r in coverage.values() if r.get("last"))
@@ -302,9 +327,10 @@ def entry_family_replay(data_dir, coverage, events):
                 for stop_atr in (1.0,1.5,2.0):
                     result=trade_outcome(c5,immediate_signal,direction,atr5[immediate_signal],stop_atr=stop_atr)
                     if result:
+                        smc=smc_confluence_metrics(smc_snapshots,c15,c15_close_times,atr15,cross_ms,direction,result["entry_price"],cross15_index)
                         records.append({"asset":asset,"venue":"futures","timeframe":tf,"direction":direction,
                             "method":"immediate_5m","signal_time_ms":cross_ms,"entry_delay_minutes":0.0,
-                            "daily_aligned":event["daily_direction"]==direction,**activity,**result})
+                            "daily_aligned":event["daily_direction"]==direction,**activity,**smc,**result})
             first_sqz=None; first_sqz_color=None; first_sqz_impulse=None
             pullback_seen=False; pullback_index=None; first_pullback_sqz=None
             # Find a fresh aligned OB break formed after the higher-timeframe cross,
@@ -385,10 +411,11 @@ def entry_family_replay(data_dir, coverage, events):
                 for stop_atr in (1.0,1.5,2.0):
                     result=trade_outcome(c5,j,direction,atr5[j],stop_atr=stop_atr)
                     if not result: continue
+                    smc=smc_confluence_metrics(smc_snapshots,c15,c15_close_times,atr15,signal_ms,direction,result["entry_price"],cross15_index)
                     records.append({"asset":asset,"venue":"futures","timeframe":tf,"direction":direction,
                         "method":method,"signal_time_ms":signal_ms,
                         "entry_delay_minutes":round((signal_ms-cross_ms)/60000,2),
-                        "daily_aligned":event["daily_direction"]==direction,**activity,**result})
+                        "daily_aligned":event["daily_direction"]==direction,**activity,**smc,**result})
     return records
 
 def summarize_rows(rows):
@@ -424,6 +451,10 @@ def summarize_entries(records):
                     "liquid_entry":summarize_rows(liquid),
                     "liquid_daily_aligned":summarize_rows([r for r in liquid if r["daily_aligned"]]),
                     "liquid_daily_unaligned":summarize_rows([r for r in liquid if not r["daily_aligned"]]),
+                    "liquid_daily_aligned_smc_zone":summarize_rows([r for r in liquid if r["daily_aligned"] and r["smc_active_zone_match"]]),
+                    "liquid_daily_aligned_smc_post_cross_zone":summarize_rows([r for r in liquid if r["daily_aligned"] and r["smc_post_cross_zone_match"]]),
+                    "liquid_daily_aligned_smc_recent_break":summarize_rows([r for r in liquid if r["daily_aligned"] and r["smc_recent_fresh_break"]]),
+                    "liquid_daily_aligned_smc_recent_retest":summarize_rows([r for r in liquid if r["daily_aligned"] and r["smc_recent_retest"]]),
                     "engine_liquid_entry":summarize_rows(engine_liquid),
                     "engine_liquid_daily_aligned":summarize_rows([r for r in engine_liquid if r["daily_aligned"]]),
                 }

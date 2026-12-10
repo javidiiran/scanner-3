@@ -299,3 +299,24 @@ The shared live signal core on `research/50-asset-start-study` now receives clos
 This corrects the earlier implementation gap where `higher_context` existed as an argument but was not populated by the active engine. The exact-engine replay has been extended to load historical 4h candles and is being rerun against the frozen Futures sample.
 
 This is still a context gate on the existing 1h start/continuation core, not yet the independent 4h structural start motor. The three 4h families remain research-only until the full lower-timeframe entry comparison, cost sensitivity, asset/time holdouts and forward shadow evaluation are complete. Production `main` and Scanner 7.97 remain unchanged.
+
+## Latest 100-asset structural and entry replay — preliminary, 2026-12-10
+
+The newest successful 100-asset run compared the three 4h structural families separately. These are **4h outcome-label results**, not proof of an executable entry:
+
+| 4h start family + context | Spot: n / net10 / net20 | Futures: n / net10 / net20 |
+|---|---:|---:|
+| Failed upside sweep/reclaim 20 + daily aligned + ATR rank <=25% + ADX not rising + volume ratio <4 | 69 / +0.698R / +0.657R | 71 / +0.587R / +0.542R |
+| Downside range break 10 + same context | 119 / +0.344R / +0.284R | 110 / +0.293R / +0.244R |
+| Compression release down + same context | 178 / +0.168R / +0.095R | 167 / +0.298R / +0.251R |
+
+The failed-upside-sweep family is the strongest structural candidate in both venues. A relative-4h-weakness-versus-BTC filter improves its label results further (Spot 41 events: +0.790R net10; Futures 47: +0.708R net10), but those are smaller, selected samples. Results are regime-sensitive: August/September were weak while October/November were much stronger. Do not treat these averages as stable expectancy.
+
+The first lower-timeframe entry replay used only the old 30-day Futures 5m window and did not provide a usable Spot entry sample. Of 3,371 selected 4h event instances across family/context variants, 606 were inside the available Futures 5m window with a full 24h outcome; the mirrored BUY controls had no eligible overlap. Preliminary entry observations:
+- Failed upside sweep + strict context: immediate next-5m entry, 1.5 ATR stop, n=9, net10 +0.675R and net20 +0.405R; 15m pullback then 5m SQZMOM, n=8, net10 +0.606R and net20 +0.337R.
+- Compression release + strict context: immediate next-5m entry, 1.5 ATR stop, n=25, net10 +0.260R and net20 +0.020R; asset folds were positive, but the bootstrap interval still crossed zero.
+- Downside range-break entries were negative in this short execution window; keep this family out of the first live candidate set pending longer-history retest.
+
+The separate Impulse-cross replay was also negative for the current 1h/4h MACD-cross trigger: Futures 1h immediate 5m entry at 1.5 ATR had n=538 and net10 -0.259R; Futures 4h immediate 5m entry at 1.5 ATR had n=179 and net10 -0.228R. This supports replacing the old cross as the primary start detector rather than merely changing its timeframe.
+
+**Data correction:** the first attempted 180-day Futures supplement used 4,500-bar request windows. The Kraken chart endpoint returned at most about 2,000 rows per request, so that artifact had skipped intervals and is invalid for research. It is explicitly rejected. The collector has been corrected to request 1,900 bars per window and now runs a mandatory audit that fails on large Futures gaps or less than 170 days of 5m/15m/1h/4h/1d coverage. Do not use the invalid 4,500-window artifact.

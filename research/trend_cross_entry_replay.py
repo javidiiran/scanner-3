@@ -319,6 +319,7 @@ def entry_family_replay(data_dir, coverage, events):
             start=bisect.bisect_left(c5_times,cross_ms)
             if start<=0 or start>=len(c5)-MAX_HOLD_BARS-1: continue
             window_bars=48 if tf=="1h" else 96
+            cross15_index=bisect.bisect_right(c15_close_times,cross_ms)-1
             end=min(len(c5)-MAX_HOLD_BARS-1,start+window_bars)
             # Entry on first 5m open after the higher-timeframe cross.
             immediate_signal=start-1
@@ -337,7 +338,6 @@ def entry_family_replay(data_dir, coverage, events):
             # then the first subsequent directional retest in the same post-cross window.
             start15=bisect.bisect_right(c15_close_times,cross_ms)
             end15=bisect.bisect_right(c15_close_times,cross_ms+window_bars*TF_MS["5m"])
-            cross15_index=bisect.bisect_right(c15_close_times,cross_ms)-1
             smc_fresh_ms=None; smc_retest_ms=None; smc_fresh_index=None
             for k_smc in range(max(0,start15),min(end15,len(smc_snapshots))):
                 snap=smc_snapshots[k_smc]

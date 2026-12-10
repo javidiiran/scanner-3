@@ -400,6 +400,23 @@ def _circle(value):
         return "⚪"
 
 
+def _motor_label(motor_id: str | None) -> str:
+    if motor_id == "motor1":
+        return "موتور ۱ | تغییر جهت اولیه MD یک‌ساعته"
+    if motor_id == "motor2":
+        return "موتور ۲ | تغییر جهت اولیه MD نیم‌ساعته"
+    return "موتور نامشخص"
+
+
+def _basket_label(basket_id: str | None) -> str:
+    return {
+        "futures_adxer": "سبد ۱ | فیوچرز ADX+ER",
+        "spot_adxer": "سبد ۲ | اسپات ADX+ER",
+        "futures_movers": "سبد ۳ | رشد/افت روزانه",
+        "always_watch": "پایش دائمی BTC/طلا",
+    }.get(basket_id, "سبد نامشخص")
+
+
 def _basket_text(data: dict[str, Any], removed: set[str]) -> tuple[str, list[list[dict[str, str]]]]:
     futures = list(data.get("futures_basket", []))
     spot = list(data.get("spot_basket", []))
@@ -508,8 +525,8 @@ def _signal_text(signals: list[dict[str, Any]], data: dict[str, Any], manual=Fal
     today, number = _report_number(data)
     lines = [
         f"🔷 𝗥𝗘𝗣𝗢𝗥𝗧 #{str(number).translate(str.maketrans('0123456789','𝟬𝟭𝟮𝟯𝟰𝟱𝟲𝟳𝟴𝟵'))} | Scanner 4 | سه سبد + دو موتور",
-        "موتور ۱: 4h turn → 1h turn → 15m+5m+SMC → 1m turn",
-        "موتور ۲: روند روزانه + شیب هم‌جهت 4h/1h + چرخش تازه 30m → همان تأییدهای 15m/5m/SMC/1m",
+        "موتور ۱: تغییر جهت اولیه MD یک‌ساعته | سپس تأییدهای موتور و مسیر 15m+5m+SMC+1m",
+        "موتور ۲: تغییر جهت اولیه MD نیم‌ساعته | سپس تأییدهای موتور و مسیر 15m+5m+SMC+1m",
         f"تاریخ تهران: {today} | زمان: {datetime.now(TEHRAN).strftime('%H:%M:%S')}",
     ]
     if signals:
@@ -519,11 +536,9 @@ def _signal_text(signals: list[dict[str, Any]], data: dict[str, Any], manual=Fal
             icon = "🟢" if direction == "BUY" else "🔴"
             metrics = data.get("basket_metrics", {}).get(item["symbol"], {})
             market_name = "SPOT" if item["symbol"].startswith("SPOT:") else "FUTURES"
-            basket_labels = {"futures_adxer": "سبد ۱ | فیوچرز ADX+ER",
-                             "spot_adxer": "سبد ۲ | اسپات ADX+ER",
-                             "futures_movers": "سبد ۳ | رشد/افت فیوچرز", "always_watch": "پایش دائمی BTC/طلا"}
-            motor_label = "موتور اول (4h→1h)" if item.get("motor_id") == "motor1" else "موتور دوم (روزانه→30m)"
-            lines.append(f"{icon} {item['symbol']} | {direction} | {basket_labels.get(item.get('basket_id'), item.get('basket_id','نامشخص'))} | {motor_label} | MARKET: {market_name} | قیمت صدور: {market._format_price(item.get('signal_price'))}")
+            motor_label = _motor_label(item.get("motor_id"))
+            basket_label = _basket_label(item.get("basket_id"))
+            lines.append(f"{icon} {item['symbol']} | {direction} | {motor_label} | {basket_label} | MARKET: {market_name} | قیمت صدور: {market._format_price(item.get('signal_price'))}")
             if item.get("basket_id") == "futures_movers":
                 rank_text = f"رتبه رشد/افت: {metrics.get('movers_rank','N/A')}/10 ({metrics.get('movers_side','N/A')}) | تغییر روزانه: {_fmt(metrics.get('change1d'))}"
             elif item.get("basket_id") == "always_watch":
@@ -614,9 +629,9 @@ def _manual_report_text(data: dict[str, Any]) -> str:
             except (TypeError, ValueError, OverflowError):
                 pass
             marker = ("🟢" if direction == "BUY" else "🔴" if direction == "SELL" else "⚪") + ("❌" if adverse else "")
-            basket = basket_names.get(row.get("basket_id"), "سبد نامشخص")
-            motor = "موتور اول" if row.get("motor_id") == "motor1" else "موتور دوم"
-            lines.append(f"{index}. {local_time} | {symbol} | {direction} {marker} | {basket} | {motor} | قیمت صدور: {market._format_price(issued_price)} | قیمت فعلی: {market._format_price(current_price)}")
+            basket = _basket_label(row.get("basket_id"))
+            motor = _motor_label(row.get("motor_id"))
+            lines.append(f"{index}. {local_time} | {symbol} | {direction} {marker} | {motor} | {basket} | قیمت صدور: {market._format_price(issued_price)} | قیمت فعلی: {market._format_price(current_price)}")
     # Manual report intentionally omits six-timeframe Technical Ratings and Impulse MACD.
     return "\n".join(lines)
 

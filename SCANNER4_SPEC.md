@@ -11,8 +11,11 @@ controlled replacement is explicitly approved.
 2. **Basket 2:** the 20 highest-ranked Kraken Spot assets by daily ADX+ER,
    excluding every underlying asset already present in Basket 1. Continue down
    the Spot ranking until 20 distinct non-overlapping assets are selected.
-3. **Basket 3:** the 10 largest positive daily percentage movers and the 10
-   largest negative daily percentage movers on Kraken Futures (20 total).
+3. **Basket 3:** the 10 largest positive rolling-24h percentage movers and
+   the 10 largest negative rolling-24h percentage movers on Kraken Futures
+   (20 total). Change is close-to-close over 25 consecutive closed 1h candles
+   and is refreshed at each exact UTC-hour basket rebuild. Basket 3 selection
+   is independent of daily ADX/ER availability and may overlap Baskets 1 and 2.
 4. BTC (PF_XBTUSD) and gold (PF_XAUTUSD) are always scanned by both motors,
    even when absent from all three baskets. If either is already in a basket,
    it is not scanned a second time under an extra always-watch membership.
@@ -29,8 +32,10 @@ controlled replacement is explicitly approved.
    candles. Assets are ranked uniquely within each market; ties use asset key
    then symbol for deterministic order.
 5. Basket membership is rebuilt on each exact UTC hour. Daily ADX/ER metrics
-   are refreshed once per UTC day and cached between daily closes; newly
-   listed/missing symbols are calculated when encountered. A member removed
+   for Baskets 1 and 2 are refreshed once per UTC day and cached between daily
+   closes; Basket 3 rolling-24h changes are refreshed on every hourly rebuild.
+   Futures symbols remain eligible for Basket 3 when daily ADX/ER is unavailable.
+   A member removed
    by a Telegram delete control is excluded from scanning until the next
    hourly basket rebuild.
 6. Each basket report lists weekly, daily, and hourly percentage change,
@@ -101,8 +106,9 @@ close-based structure breaks, and high/low mitigation.
   history with issue time, issue price, current price, adverse-direction ❌,
   and the originating basket and motor for each signal.
 - Each automated signal line displays the originating motor and basket:
-  Motor 1 is labeled «تغییر جهت اولیه MD یک‌ساعته» and Motor 2 is labeled
-  «تغییر جهت اولیه MD نیم‌ساعته»; the basket is explicitly labeled 1, 2, or 3.
+  Motor 1 is labeled «تریگر تغییر شیب MD چهار‌ساعته + تأیید تغییر شیب یک‌ساعته»;
+  Motor 2 is labeled «هم‌جهتی روزانه/۴ساعته/یک‌ساعته + تریگر تغییر شیب ۳۰دقیقه‌ای»;
+  the basket is explicitly labeled 1, 2, or 3.
   The automatic report also retains weekly/daily/hourly price changes and both
   six-timeframe indicator rows for every signal: Technical Ratings and Impulse
   MACD direction/status at 5m, 15m, 30m, 1h, 4h, and 1d.

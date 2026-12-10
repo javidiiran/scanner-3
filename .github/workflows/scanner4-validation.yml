@@ -8,6 +8,7 @@ on:
       - scanner4-basket-controls-and-direction
       - scanner4-signal-report-motor-labels
       - scanner4-status-six-timeframe-circles
+      - fix/scanner4-audit-baskets-24h
       - main
     paths:
       - "scanner4_engine.py"

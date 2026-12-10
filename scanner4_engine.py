@@ -506,7 +506,7 @@ def advance_candidate_second_motor(
 
 
 def _self_test() -> None:
-    global aligned_15m_order_block_breakout
+    global aligned_15m_order_block_breakout, _smc_build_all_boxes
     assert daily_allowed_direction([
         {"open": 10, "close": 11},
         {"open": 11, "close": 12},
@@ -630,9 +630,56 @@ def _self_test() -> None:
         })
     smc_boxes = _smc_build_all_boxes(smc_fixture)
     assert isinstance(smc_boxes, list)
-    assert aligned_15m_order_block_breakout(smc_fixture, "BUY", 0) is None or isinstance(
-        aligned_15m_order_block_breakout(smc_fixture, "BUY", 0), dict
-    )
+    for kind, ob in smc_boxes:
+        assert kind in ("internal", "swing")
+        assert ob.bias in (-1, 1)
+        assert 0 <= ob.source_index < ob.created_index < len(smc_fixture)
+        assert ob.bar_high != ob.bar_low
+
+    # Golden SMC-builder fixture: a confirmed 50-bar swing high is broken
+    # by the final closed candle, producing a bullish swing OB.
+    swing_fixture = []
+    for i in range(SMC_OB_ATR_LENGTH + 2):
+        row = {"time": i * 900_000, "open": 100.0, "high": 101.0,
+               "low": 99.0, "close": 100.0, "volume": 100.0}
+        if i == 80:
+            row.update({"high": 101.0, "low": 90.0, "close": 95.0})
+        if 151 <= i <= 200:
+            row.update({"high": 105.0, "low": 100.0, "close": 100.5})
+        if i == 150:
+            row.update({"high": 110.0, "low": 100.0, "close": 105.0})
+        if i == 201:
+            row.update({"high": 113.0, "low": 111.0, "close": 112.0})
+        swing_fixture.append(row)
+    swing_obs = _smc_build_order_blocks(swing_fixture, SMC_SWING_LENGTH, "swing")
+    assert len(swing_obs) == 1
+    assert swing_obs[0].bias == 1 and swing_obs[0].created_index == 201
+    assert swing_obs[0].source_index < swing_obs[0].created_index
+
+    # Golden lifecycle fixture: confirmed OB -> latest-candle close breakout;
+    # reject an OB formed too late and reject a breakout followed by re-entry.
+    original_boxes = _smc_build_all_boxes
+    try:
+        fixed_ob = _SMCOrderBlock(11.0, 10.0, 1, 198, 200)
+        _smc_build_all_boxes = lambda rows: [("internal", fixed_ob)]
+        breakout_rows = [{"time": i * 900_000, "open": 10.5, "high": 10.8,
+                          "low": 10.2, "close": 10.5, "volume": 1.0}
+                         for i in range(SMC_OB_ATR_LENGTH + 2)]
+        breakout_rows[-1].update({"high": 11.7, "close": 11.5})
+        breakout = aligned_15m_order_block_breakout(breakout_rows, "BUY", 200)
+        assert breakout == {
+            "direction": "BUY", "ob_kind": "internal", "ob_bias": 1,
+            "ob_low": 10.0, "ob_high": 11.0, "ob_source_index": 198,
+            "ob_created_index": 200, "breakout_index": len(breakout_rows)-1,
+            "breakout_close": 11.5,
+        }
+        assert aligned_15m_order_block_breakout(breakout_rows, "BUY", 201) is None
+        reentry_rows = breakout_rows + [{"time": len(breakout_rows)*900_000,
+                                         "open": 10.5, "high": 10.9, "low": 10.7,
+                                         "close": 10.8, "volume": 1.0}]
+        assert aligned_15m_order_block_breakout(reentry_rows, "BUY", 200) is None
+    finally:
+        _smc_build_all_boxes = original_boxes
 
     # Stage 1 also expires while waiting for the 15m/5m/OB gate.
     expired_ob = advance_candidate(

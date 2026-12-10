@@ -4,12 +4,15 @@ on:
   push:
     branches:
       - scanner4-build
+      - main
     paths:
       - "scanner4_engine.py"
       - "scanner4_runner.py"
       - "scanner4_continuous.py"
       - "SCANNER4_SPEC.md"
       - ".github/workflows/scanner4-validation.yml"
+      - ".github/workflows/scanner4-continuous.yml"
+      - "requirements.txt"
   workflow_dispatch:
 
 permissions:

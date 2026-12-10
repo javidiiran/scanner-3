@@ -224,6 +224,18 @@ def main():
         side: cost_aware_stats([row for row in payload.get("signals", []) if row.get("direction") == side])
         for side in ("BUY", "SELL")
     }
+    summary["by_setup_type"] = {
+        setup: cost_aware_stats([row for row in payload.get("signals", []) if row.get("setup_type") == setup])
+        for setup in ("trend_start", "mid_trend_continuation")
+    }
+    summary["by_one_minute_status"] = {
+        status: cost_aware_stats([row for row in payload.get("signals", []) if row.get("one_minute_status") == status])
+        for status in ("aligned", "opposed", "unavailable")
+    }
+    summary["one_minute_status_note"] = (
+        "The 1m Impulse MACD direction is informational only. All signals are issued on the closed 5m bar "
+        "and evaluated at the next 5m open; 1m alignment/opposition is reported as a confidence diagnostic, not a gate."
+    )
 
     def dedupe_by_asset_direction(rows, cooldown_hours):
         kept = []
@@ -238,94 +250,6 @@ def main():
         return kept
 
     summary["engine_rejection_reasons"]={k:int(v) for k,v in reason_counts.items()}
-
-    # Research-only counterfactual: evaluate the first pre-1m candidate as a
-    # next-5m-open entry, then check whether the live 1m gate later confirmed it.
-    confirmed_times={}
-    for row in payload.get("signals",[]):
-        confirmed_times.setdefault((row.get("asset"),row.get("direction")),[]).append(int(row.get("signal_time_ms",0)))
-    c5_cache={}; c1_cache={}; atr_cache={}; close_cache={}
-    pending_rows=[]; last_pending={}
-    pending_subtypes=Counter()
-    for item in sorted(pending_templates,key=lambda x:x["asof_ms"]):
-        contract=item["symbol"]; asset=CONTRACT_TO_ASSET.get(contract)
-        if not asset: continue
-        label=f"{asset}_RESEARCH"; direction=item["template"].get("direction"); stamp=item["asof_ms"]
-        if label not in targets or direction not in ("BUY","SELL"): continue
-        key=(label,direction)
-        if stamp-last_pending.get(key,-10**30)<60*60*1000: continue
-        last_pending[key]=stamp
-        if asset not in c5_cache:
-            p5=DATA/"futures"/f"{asset}_{contract}_5m.csv.gz"
-            p1=DATA/"futures"/f"{asset}_{contract}_1m.csv.gz"
-            c5_cache[asset]=read_candles(p5) if p5.exists() else []
-            c1_cache[asset]=read_candles(p1) if p1.exists() else []
-            atr_cache[asset]=s.atr_values(c5_cache[asset],14)
-            close_cache[asset]=[x.time+bt.TF_MS["5m"] for x in c5_cache[asset]]
-        c5=c5_cache[asset]; c1=c1_cache[asset]; atrs=atr_cache[asset]
-        idx=bisect.bisect_right(close_cache[asset],stamp)-1
-        if idx<0 or idx>=len(c5) or idx>=len(atrs): continue
-        if c5[idx].time+bt.TF_MS["5m"]!=stamp: continue
-        outcome=corrected_trade_outcome(c5,idx,direction,atrs[idx])
-        if not outcome: continue
-        closed1=[x for x in c1 if x.time+60_000<=stamp]
-        one_dir=engine._direction(closed1) if len(closed1)>=45 else None
-        stale=(not closed1 or s.candle_is_stale(closed1[-1],60_000,now_ms=stamp))
-        def active_share(seq,n):
-            part=seq[-n:]
-            return (sum(1 for x in part if float(x.volume)>0)/len(part)) if part else None
-        share15=active_share(closed1,15); share60=active_share(closed1,60)
-        if len(closed1)<45 or stale: subtype="one_minute_missing_or_stale"
-        elif one_dir!=direction: subtype="one_minute_direction_mismatch"
-        else: subtype="one_minute_gate_would_confirm"
-        pending_subtypes[subtype]+=1
-        future_confirm=[t for t in confirmed_times.get(key,[]) if stamp<=t<=stamp+4*60*60*1000]
-        confirmed=bool(future_confirm)
-        pending_rows.append({
-            "asset":label,"direction":direction,"signal_time_ms":stamp,
-            "score":item["template"].get("score"),"setup_type":item["template"].get("setup_type"),
-            "one_minute_direction":one_dir,"one_minute_stale":stale,
-            "one_minute_active_share_15m":share15,"one_minute_active_share_1h":share60,
-            "eventually_confirmed_within_4h":confirmed,
-            "confirm_delay_minutes":round((min(future_confirm)-stamp)/60000,2) if future_confirm else None,
-            **outcome,
-        })
-    pending_confirmed=[x for x in pending_rows if x["eventually_confirmed_within_4h"]]
-    pending_unconfirmed=[x for x in pending_rows if not x["eventually_confirmed_within_4h"]]
-    actual_rows=payload.get("signals",[])
-    matched_actual=set()
-    no_gate_candidates=[]
-    for pending in sorted(pending_rows,key=lambda x:int(x["signal_time_ms"])):
-        matches=[(i,row) for i,row in enumerate(actual_rows)
-                 if i not in matched_actual and row.get("asset")==pending["asset"]
-                 and row.get("direction")==pending["direction"]
-                 and int(pending["signal_time_ms"])<=int(row.get("signal_time_ms",0))
-                 <=int(pending["signal_time_ms"])+4*60*60*1000]
-        if matches:
-            match_i,_=min(matches,key=lambda z:int(z[1].get("signal_time_ms",0)))
-            matched_actual.add(match_i)
-        no_gate_candidates.append(pending)
-    no_gate_candidates.extend(row for i,row in enumerate(actual_rows) if i not in matched_actual)
-    no_gate_candidates=dedupe_by_asset_direction(no_gate_candidates,1.0)
-    no_gate_stats=cost_aware_stats(no_gate_candidates) if no_gate_candidates else {"signals":0}
-    actual_stats=cost_aware_stats(actual_rows) if actual_rows else {"signals":0}
-
-    summary["one_minute_pending_analysis"]={
-        "raw_pending_calls":len(pending_templates),
-        "current_gate_actual_signals":actual_stats,
-        "no_1m_gate_counterfactual":no_gate_stats,
-        "no_1m_gate_candidate_count_before_cooldown":len(pending_rows)+len(actual_rows)-len(matched_actual),
-        "deduplicated_matured_candidates":len(pending_rows),
-        "confirmed_within_4h":len(pending_confirmed),
-        "not_confirmed_within_4h":len(pending_unconfirmed),
-        "mean_confirmation_delay_minutes":round(sum(x["confirm_delay_minutes"] for x in pending_confirmed)/len(pending_confirmed),2) if pending_confirmed else None,
-        "pending_1m_subtypes":dict(pending_subtypes),
-        "all_candidate_outcomes":cost_aware_stats(pending_rows) if pending_rows else {"signals":0},
-        "eventually_confirmed_outcomes":cost_aware_stats(pending_confirmed) if pending_confirmed else {"signals":0},
-        "not_confirmed_outcomes":cost_aware_stats(pending_unconfirmed) if pending_unconfirmed else {"signals":0},
-        "sample_candidates":pending_rows[:25],
-        "note":"Counterfactual entries use the next 5m open before 1m confirmation; this is a research diagnostic, not a production signal or fill assumption.",
-    }
 
     summary["dedupe_sensitivity"] = {
         "unified_engine": {
@@ -370,11 +294,12 @@ def main():
         f"- Events: {smc_only.get('signals')}; wins: {smc_only.get('wins')}; losses: {smc_only.get('losses')}; win rate: {smc_only.get('win_rate')}.",
         f"- Average gross R: {smc_only.get('avg_r')}; average net R at 5/10/20 bps: {smc_only.get('avg_net_r_5bps')} / {smc_only.get('avg_net_r_10bps')} / {smc_only.get('avg_net_r_20bps')}.",
         "",
-        "## One-minute directional-gate counterfactual",
+        "## One-minute directional context (non-blocking)",
         "",
-        f"- Current gated engine: {combined.get('signals')} signals, win rate {combined.get('win_rate')}, net R at 10 bps {combined.get('avg_net_r_10bps')}.",
-        f"- Without the 1m directional gate: {no_gate.get('signals')} signals, win rate {no_gate.get('win_rate')}, net R at 10 bps {no_gate.get('avg_net_r_10bps')}.",
-        "- This counterfactual enters at the next 5m open before 1m confirmation; it is a diagnostic only, not a production signal or fill assumption.",
+        f"- 1m aligned: {summary['by_one_minute_status']['aligned'].get('signals')} signals; net10 {summary['by_one_minute_status']['aligned'].get('avg_net_r_10bps')}.",
+        f"- 1m opposed: {summary['by_one_minute_status']['opposed'].get('signals')} signals; net10 {summary['by_one_minute_status']['opposed'].get('avg_net_r_10bps')}.",
+        f"- 1m unavailable/stale: {summary['by_one_minute_status']['unavailable'].get('signals')} signals; net10 {summary['by_one_minute_status']['unavailable'].get('avg_net_r_10bps')}.",
+        "- All signals are issued after the closed 5m candle and evaluated at the next 5m open. 1m direction is informational and does not delay or reject a signal.",
         "",
         "## Interpretation and limitations",
         "",

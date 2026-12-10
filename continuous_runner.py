@@ -11,6 +11,9 @@ import subprocess
 import sys
 import threading
 import time
+import tempfile
+from datetime import datetime
+from zoneinfo import ZoneInfo
 from pathlib import Path
 
 import requests
@@ -223,7 +226,7 @@ class TelegramScanControl:
                 answer = "Could not clear daily signal history; check the Scanner 3 action logs."
         elif action in ("scanner3_manual_report", "scanner3_filter_report"):
             # The legacy FILTER REPORT callback self-cleans its old Telegram
-            # keyboard, replacing it with the current three controls.
+            # keyboard, replacing it with the current control buttons.
             if action == "scanner3_filter_report":
                 try:
                     self._api("editMessageReplyMarkup", {
@@ -385,6 +388,25 @@ if __name__ == "__main__":
         assert "editMessageReplyMarkup" in TelegramScanControl._handle_update.__code__.co_consts
         assert "--manual-report-only" in TelegramScanControl._handle_update.__code__.co_consts
         assert "FILTER REPORT" not in TelegramScanControl.send_panel.__code__.co_consts
+        original_state_path, original_lock_path = STATE_PATH, STATE_LOCK_PATH
+        try:
+            with tempfile.TemporaryDirectory() as directory:
+                STATE_PATH = Path(directory) / "state.json"
+                STATE_LOCK_PATH = STATE_PATH.with_suffix(".lock")
+                STATE_PATH.write_text(json.dumps({STATE_KEY: {
+                    "daily_signal_history": [{"symbol": "TEST", "direction": "BUY"}],
+                    "daily_signal_history_reset_generation": 4,
+                    "daily_signal_count": 1,
+                    "signal_cooldowns_until": {"keep": 123},
+                }}), encoding="utf-8")
+                assert clear_daily_signal_history() == 1
+                cleared = json.loads(STATE_PATH.read_text(encoding="utf-8"))[STATE_KEY]
+                assert cleared["daily_signal_history"] == []
+                assert cleared["daily_signal_history_reset_generation"] == 5
+                assert cleared["daily_signal_count"] == 0
+                assert cleared["signal_cooldowns_until"] == {"keep": 123}
+        finally:
+            STATE_PATH, STATE_LOCK_PATH = original_state_path, original_lock_path
         print("Scanner 3 Continuous Runner self-tests: OK")
         raise SystemExit(0)
     raise SystemExit(run_session())

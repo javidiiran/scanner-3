@@ -133,6 +133,7 @@ def discover_cross_events(data_dir, coverage):
                         "asset":asset,"venue":venue,"timeframe":tf,
                         "direction":direction,"event_index":index,
                         "event_time_ms":event_ms,"event_label":label,
+                        "event_matured":matured,"series_length":len(candles),
                         "bars_to_barrier":bars,**context,**features,
                     })
     return events

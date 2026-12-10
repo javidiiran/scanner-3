@@ -2,10 +2,11 @@ name: Scanner 3 Validation
 
 on:
   push:
-    branches: [main, scanner3-full-market-universe]
+    branches: [main, scanner3-full-market-universe, scanner3-backtest-unified]
     paths:
       - "scanner.py"
       - "scanner3_engine.py"
+      - "backtest_scanner3.py"
       - "continuous_runner.py"
       - ".github/workflows/scanner3-validation.yml"
       - ".github/workflows/scan.yml"
@@ -35,10 +36,13 @@ jobs:
           pip install "matplotlib>=3.8.0"
 
       - name: Compile Scanner 3 modules
-        run: python -m py_compile scanner.py scanner3_engine.py continuous_runner.py
+        run: python -m py_compile scanner.py scanner3_engine.py continuous_runner.py backtest_scanner3.py
 
       - name: Test Scanner 3 weighted entry formula and engine
         run: python -u scanner.py --self-test
+
+      - name: Test historical backtest
+        run: python -u backtest_scanner3.py --self-test
 
       - name: Test continuous runner
         run: python -u continuous_runner.py --self-test

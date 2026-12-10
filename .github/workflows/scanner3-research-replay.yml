@@ -1,8 +1,7 @@
 name: Scanner 3 Research Engine Replay
 on:
-  pull_request:
-    types: [opened, synchronize]
-    branches: [main]
+  push:
+    branches: [research/50-asset-start-study]
     paths:
       - "research/replay_100_engine.py"
       - ".github/workflows/scanner3-research-replay.yml"
@@ -19,6 +18,9 @@ on:
 permissions:
   contents: read
   actions: read
+concurrency:
+  group: scanner3-engine-replay-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   replay:
     runs-on: ubuntu-latest

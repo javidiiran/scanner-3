@@ -192,13 +192,13 @@ def advance_motor_candidate(
     five_minute_candles: Iterable[dict[str, Any]] = (),
     cooldown_until_ms: int = 0,
 ) -> CandidateResult:
-    """Three motors with different initial triggers and one shared sequential entry path.
+    """Three motors with four-candle trigger windows and a shared entry path.
 
-    The slope input is the LazyBear Impulse-MACD histogram itself: each bar's
-    MD endpoint is joined to the next endpoint and its delta defines slope.
-    Shared path: confirmed 15m SMC price breakout (no additional 15m MACD
-    slope gate) -> 5m histogram-endpoint slope aligned within 30m -> unlimited
-    wait for a fresh 1m slope turn. Earlier gates are never re-evaluated.
+    A closed trigger-timeframe slope turn stays eligible for four full trigger
+    intervals. Higher-timeframe alignment and the 15m SMC price breakout may
+    complete independently inside that window. Then the shared path is 5m
+    histogram slope within 30m -> unlimited wait for a fresh 1m slope turn.
+    Earlier gates are never re-evaluated.
     """
     current = dict(state or {})
     consumed_trigger = int(current.get("last_trigger_bar_time_ms", -1))
@@ -658,19 +658,19 @@ def _self_test() -> None:
     aligned = {"4h": [0, 1, 2]}
     trigger = advance_motor_candidate(
         None, motor_id="motor1", symbol="TEST", basket_id="futures_adxer",
-        allowed_direction="BUY", now_ms=100_000,
+        allowed_direction="BUY", now_ms=3_660_000,
         trigger_line=[0, -1, 0.5], trigger_bar_time_ms=60_000,
         trigger_interval_ms=3_600_000, alignment_lines=aligned,
         fifteen_minute_line=[0, 1], five_minute_line=[0, 1],
         one_minute_line=[0, -1], five_minute_bar_time_ms=0,
         one_minute_candles=[], fifteen_minute_candles=[],
     )
-    assert trigger.state and trigger.state["stage"] == "WAIT_15M_SMC"
+    assert trigger.state and trigger.state["stage"] == "WAIT_TRIGGER_WINDOW"
     assert trigger.state["trigger_confirmed_at_ms"] == 3_660_000
 
     trigger2 = advance_motor_candidate(
         None, motor_id="motor2", symbol="TEST", basket_id="spot_adxer",
-        allowed_direction="BUY", now_ms=100_000,
+        allowed_direction="BUY", now_ms=1_860_000,
         trigger_line=[0, -1, 0.5], trigger_bar_time_ms=60_000,
         trigger_interval_ms=1_800_000,
         alignment_lines={"4h": [0, 1, 2], "1h": [0, 1, 2]},
@@ -682,7 +682,7 @@ def _self_test() -> None:
 
     trigger3 = advance_motor_candidate(
         None, motor_id="motor3", symbol="TEST", basket_id="futures_movers",
-        allowed_direction="BUY", now_ms=100_000,
+        allowed_direction="BUY", now_ms=960_000,
         trigger_line=[0, -1, 0.5], trigger_bar_time_ms=60_000,
         trigger_interval_ms=900_000,
         alignment_lines={"4h": [0, 1, 2], "1h": [0, 1, 2], "30m": [0, 1, 2]},
@@ -702,7 +702,8 @@ def _self_test() -> None:
         one_minute_line=[0, -1], five_minute_bar_time_ms=0,
         one_minute_candles=[], fifteen_minute_candles=[],
     )
-    assert blocked.reason == "higher_timeframe_alignment_rejected"
+    assert blocked.state and blocked.state["stage"] == "WAIT_TRIGGER_WINDOW"
+    assert blocked.reason == "waiting_four_candle_window_conditions"
 
     # Sequential shared gates: 15m SMC price breakout (without a 15m
     # slope gate) -> aligned 5m slope within 30m -> 1m slope turn.

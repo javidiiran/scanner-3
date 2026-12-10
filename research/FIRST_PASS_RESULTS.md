@@ -318,3 +318,16 @@ The engine produced 457 raw one_minute_pending evaluations. After deduplication 
 The engine rejection counters are raw per-bar evaluations, not unique candidate counts. The largest were continuation-hourly-range (38,084), continuation-hourly-trend-weak (13,494), continuation-hourly-exhaustion (11,852), and continuation-pullback-not-at-SMC-zone (19,521). These counts identify where the current continuation path spends most of its time rejecting bars; they are not independent counts of unique market setups.
 
 **Decision:** the current unified engine is not ready for production. It still lacks the independent 4h start route requested for Scanner 3, and its current 1h signals are negative after 10 bps costs. Continue research; do not loosen filters merely to increase signal count.
+
+
+## 21. Causal entry-time feature filters — first screening
+
+The next experiment measured features only from candles closed by the candidate entry timestamp: 5m/15m relative volume, directional close location, body/range normalized by ATR, 5m EMA20 slope, Impulse MACD histogram acceleration, 5m/15m Impulse direction, and 5m BTC-relative ROC.
+
+A few filters improved the 10 bps full-sample result, but none survived the 20 bps cost stress:
+- 1h Futures pre-cross first SQZMOM + 15m relative volume ≥1.2: 103 entries, 55.3% wins, +0.089R at 10 bps, -0.205R at 20 bps.
+- 1h Futures pre-cross first SQZMOM + 5m range expansion ≥1.2 ATR: 197 entries, 54.8% wins, +0.081R at 10 bps, -0.209R at 20 bps.
+- 4h Futures SMC fresh-break + 5m Impulse alignment: 45 entries, 55.6% wins, +0.128R at 10 bps, -0.134R at 20 bps.
+- 4h Futures pre-cross SQZMOM/15m Impulse + BTC-relative ROC alignment: 88 entries, 52.3% wins, +0.017R at 10 bps, -0.272R at 20 bps.
+
+These are screening results, not accepted strategies. The filters were selected after looking at the same sample, and the most promising subsets are now being checked with held-out asset/time folds. No production rule is selected from this screen.

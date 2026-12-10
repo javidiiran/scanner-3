@@ -69,7 +69,7 @@ def _default_state() -> dict[str, Any]:
     return {
         "schema_version": 4,
         STATE_KEY: {
-            "scanner4_version": 1,
+            "scanner4_version": 2,
             "basket_rebuild_hour_utc": None,
             "futures_basket": [],
             "spot_basket": [],
@@ -82,6 +82,7 @@ def _default_state() -> dict[str, Any]:
             "removed_until_rebuild": [],
             "removed_memberships_until_rebuild": [],
             "candidates": {},
+            "signal_cooldowns_until_ms": {},
             "daily_signal_history": [],
             "daily_signal_history_date_tehran": None,
             "last_cycle_filter_rejections": {},
@@ -109,9 +110,15 @@ def load_state() -> dict[str, Any]:
     for key in ("futures_basket", "spot_basket", "movers_basket", "removed_until_rebuild", "removed_memberships_until_rebuild", "daily_signal_history"):
         if not isinstance(data.get(key), list):
             data[key] = []
-    for key in ("basket_metrics", "candidates", "last_cycle_filter_rejections", "always_watch_status"):
+    for key in ("basket_metrics", "candidates", "last_cycle_filter_rejections", "always_watch_status", "signal_cooldowns_until_ms"):
         if not isinstance(data.get(key), dict):
             data[key] = {}
+    # Candidate states from the former two-motor / 4h-trigger machine are
+    # incompatible with the three-motor sequential state machine.
+    if int(data.get("scanner4_version", 1) or 1) != 2:
+        data["candidates"] = {}
+        data["signal_cooldowns_until_ms"] = {}
+        data["scanner4_version"] = 2
     return state
 
 
@@ -147,7 +154,13 @@ def save_state(state: dict[str, Any]) -> None:
                 removed = set(old.get("removed_until_rebuild", []) or []) | set(current.get("removed_until_rebuild", []) or [])
                 current["removed_until_rebuild"] = sorted(removed)
                 for symbol in removed:
-                    current.setdefault("candidates", {}).pop(symbol, None)
+                    prefix = str(symbol) + "|"
+                    for key in list(current.setdefault("candidates", {})):
+                        if key.startswith(prefix):
+                            current["candidates"].pop(key, None)
+                    for key in list(current.setdefault("signal_cooldowns_until_ms", {})):
+                        if key.startswith(prefix):
+                            current["signal_cooldowns_until_ms"].pop(key, None)
                 old_memberships = set(old.get("removed_memberships_until_rebuild", []) or [])
                 local_memberships = set(current.get("removed_memberships_until_rebuild", []) or [])
                 # If the persisted state has a deletion the running cycle has not seen,
@@ -159,10 +172,17 @@ def save_state(state: dict[str, Any]) -> None:
                 removed_memberships = old_memberships | local_memberships
                 current["removed_memberships_until_rebuild"] = sorted(removed_memberships)
                 for membership in removed_memberships:
-                    prefix = membership + "|"
-                    for key in list(current.setdefault("candidates", {})):
-                        if key.startswith(prefix):
-                            current["candidates"].pop(key, None)
+                    try:
+                        symbol = membership.split("|", 1)[1]
+                    except (AttributeError, IndexError):
+                        continue
+                    still_active = any(symbol in current.get(key, [])
+                                        for key in ("futures_basket", "spot_basket", "movers_basket", "volume_growth_basket"))
+                    if not still_active:
+                        prefix = symbol + "|"
+                        for key in list(current.setdefault("candidates", {})):
+                            if key.startswith(prefix):
+                                current["candidates"].pop(key, None)
                 # A delete callback may have replaced a basket member while a scan was running.
                 for basket_key in ("futures_basket", "spot_basket", "movers_basket"):
                     if basket_key in old:
@@ -491,12 +511,26 @@ def _history_add(data: dict[str, Any], signals: list[dict[str, Any]], today: str
             continue
         row = {"symbol": item["symbol"], "direction": item["direction"],
                "signal_time_ms": stamp, "signal_price": item["signal_price"],
-               "basket_id": item.get("basket_id"), "motor_id": item.get("motor_id")}
+               "basket_id": item.get("basket_id"), "motor_id": item.get("motor_id"),
+               "trigger_bar_time_ms": item.get("trigger_bar_time_ms"),
+               "trigger_confirmed_at_ms": item.get("trigger_confirmed_at_ms"),
+               "smc_confirmed_at_ms": item.get("smc_confirmed_at_ms"),
+               "five_minute_confirmed_at_ms": item.get("five_minute_confirmed_at_ms"),
+               "one_minute_confirmed_at_ms": item.get("one_minute_confirmed_at_ms")}
         key = (row["symbol"], row["direction"], stamp, row["basket_id"], row["motor_id"])
         if key not in known:
             history.append(row)
             known.add(key)
     data["daily_signal_history"] = history
+
+
+def _local_time(stamp):
+    try:
+        if stamp is None:
+            return "N/A"
+        return datetime.fromtimestamp(int(stamp) / 1000, tz=timezone.utc).astimezone(TEHRAN).strftime("%H:%M:%S")
+    except (TypeError, ValueError, OverflowError):
+        return "N/A"
 
 
 def _fmt(value, suffix="%"):
@@ -533,9 +567,11 @@ def _indicator_rows(ratings: dict[str, Any], impulse: dict[str, Any]) -> list[st
 
 def _motor_label(motor_id: str | None) -> str:
     if motor_id == "motor1":
-        return "موتور ۱ | تریگر تغییر شیب MD چهار‌ساعته + تأیید تغییر شیب یک‌ساعته"
+        return "موتور ۱ | تریگر تغییر شیب ۱ساعته + هم‌جهتی ۴ساعته"
     if motor_id == "motor2":
-        return "موتور ۲ | هم‌جهتی MD چهار‌ساعته و یک‌ساعته با جهت سیگنال + تریگر تغییر شیب ۳۰دقیقه‌ای"
+        return "موتور ۲ | تریگر تغییر شیب ۳۰دقیقه + هم‌جهتی ۱ساعته و ۴ساعته"
+    if motor_id == "motor3":
+        return "موتور ۳ | تریگر تغییر شیب ۱۵دقیقه + هم‌جهتی ۳۰دقیقه، ۱ساعته و ۴ساعته"
     return "موتور نامشخص"
 
 
@@ -668,9 +704,10 @@ def _always_watch_status_text(data: dict[str, Any]) -> str:
 def _signal_text(signals: list[dict[str, Any]], data: dict[str, Any], manual=False) -> str:
     today, number = _report_number(data)
     lines = [
-        f"🔷 𝗥𝗘𝗣𝗢𝗥𝗧 #{str(number).translate(str.maketrans('0123456789','𝟬𝟭𝟮𝟯𝟰𝟱𝟲𝟳𝟴𝟵'))} | Scanner 4 | چهار سبد + دو موتور",
-        "موتور ۱: تریگر تغییر شیب MD چهار‌ساعته، سپس تأیید تغییر شیب MD یک‌ساعته و مسیر 15m+5m+SMC+1m",
-        "موتور ۲: هم‌جهتی MD چهار‌ساعته و یک‌ساعته با جهت سیگنال، سپس تریگر تغییر شیب MD سی‌دقیقه‌ای و مسیر 15m+5m+SMC+1m",
+        f"🔷 𝗥𝗘𝗣𝗢𝗥𝗧 #{str(number).translate(str.maketrans('0123456789','𝟬𝟭𝟮𝟯𝟰𝟱𝟲𝟳𝟴𝟵'))} | Scanner 4 | چهار سبد + سه موتور",
+        "معیار شیب: اتصال انتهای میله‌های هیستوگرام Impulse MACD (MD)؛ جهت شیب از تغییر مقدار MD بین کندل‌های بسته محاسبه می‌شود.",
+        "موتور ۱: تریگر ۱ساعته + هم‌جهتی ۴ساعته؛ موتور ۲: تریگر ۳۰دقیقه + هم‌جهتی ۱ساعته/۴ساعته؛ موتور ۳: تریگر ۱۵دقیقه + هم‌جهتی ۳۰دقیقه/۱ساعته/۴ساعته.",
+        "مسیر مشترک: شیب ۱۵دقیقه + شکست معتبر SMC، سپس انتظار شیب ۵دقیقه حداکثر ۳۰ دقیقه، سپس تغییر شیب ۱دقیقه بدون محدودیت زمانی؛ بدون بازگشت به مراحل قبل.",
         f"تاریخ تهران: {today} | زمان: {datetime.now(TEHRAN).strftime('%H:%M:%S')}",
     ]
     if signals:
@@ -683,6 +720,13 @@ def _signal_text(signals: list[dict[str, Any]], data: dict[str, Any], manual=Fal
             motor_label = _motor_label(item.get("motor_id"))
             basket_label = _basket_label(item.get("basket_id"))
             lines.append(f"{icon} {item['symbol']} | {direction} | {motor_label} | {basket_label} | MARKET: {market_name} | قیمت صدور: {market._format_price(item.get('signal_price'))}")
+            lines.append(
+                "زمان‌ها (تهران): "
+                f"تریگر { _local_time(item.get('trigger_confirmed_at_ms')) } | "
+                f"شکست SMC { _local_time(item.get('smc_confirmed_at_ms')) } | "
+                f"تأیید ۵m { _local_time(item.get('five_minute_confirmed_at_ms')) } | "
+                f"تأیید نهایی ۱m { _local_time(item.get('one_minute_confirmed_at_ms', item.get('confirmed_at'))) }"
+            )
             if item.get("basket_id") == "futures_movers":
                 rank_text = f"رتبه رشد/افت قیمت: {metrics.get('movers_rank','N/A')}/10 ({metrics.get('movers_side','N/A')}) | تغییر قیمت ۲۴ساعته: {_fmt(metrics.get('change24h'))}"
             elif item.get("basket_id") == "futures_volume_growth":
@@ -774,7 +818,11 @@ def _manual_report_text(data: dict[str, Any]) -> str:
             marker = ("🟢" if direction == "BUY" else "🔴" if direction == "SELL" else "⚪") + ("❌" if adverse else "")
             basket = _basket_label(row.get("basket_id"))
             motor = _motor_label(row.get("motor_id"))
+            trigger_time = _local_time(row.get("trigger_confirmed_at_ms"))
+            smc_time = _local_time(row.get("smc_confirmed_at_ms"))
+            five_time = _local_time(row.get("five_minute_confirmed_at_ms"))
             lines.append(f"{index}. {local_time} | {symbol} | {direction} {marker} | {motor} | {basket} | قیمت صدور: {market._format_price(issued_price)} | قیمت فعلی: {market._format_price(current_price)}")
+            lines.append(f"   تریگر: {trigger_time} | SMC: {smc_time} | تأیید ۵m: {five_time}")
     # Manual report intentionally omits six-timeframe Technical Ratings and Impulse MACD.
     return "\n".join(lines)
 
@@ -982,58 +1030,78 @@ def run_cycle(manual_report=False) -> int:
                 status_item["report_impulse_macd"] = {tf: "N/A" for tf in ("5m","15m","30m","1h","4h","1d")}
             data.setdefault("always_watch_status", {})[canonical_always] = status_item
 
+    signals = []
+    reasons = {}
+    candidates = data.setdefault("candidates", {})
+    cooldowns = data.setdefault("signal_cooldowns_until_ms", {})
+    for key, until in list(cooldowns.items()):
+        try:
+            if int(until) <= now:
+                cooldowns.pop(key, None)
+        except (TypeError, ValueError):
+            cooldowns.pop(key, None)
+
     for symbol, basket_id in basket_memberships:
         bundle = bundles.get(symbol)
         if not bundle:
             reasons["data_unavailable"] = reasons.get("data_unavailable", 0) + 1
             continue
-        daily = bundle["c1d"]
-        daily_direction = engine.daily_allowed_direction(_closed_dicts(daily))
-        four_hour_line, one_hour_line = _line(bundle["c4h"]), _line(bundle["c1h"])
-        fifteen_line, five_line = _line(bundle["c15"]), _line(bundle["c5"])
-        minute_line = _line(bundle["c1m"])
-        membership_key = f"{basket_id}|{symbol}"
-        # Every basket is evaluated independently in both directions. Daily candle
-        # direction remains report context only and never gates signal generation.
-        directions = ("BUY", "SELL")
-        for signal_direction in directions:
-          for motor_id in ("motor1", "motor2"):
-            candidate_key = f"{membership_key}|{motor_id}|{signal_direction}"
-            candidate_state = candidates.get(candidate_key)
-            if motor_id == "motor1":
-                result = engine.advance_candidate(
-                    candidate_state, symbol=symbol, allowed_direction=signal_direction, now_ms=now,
-                    four_hour_line=four_hour_line, one_hour_line=one_hour_line,
-                    fifteen_minute_line=fifteen_line, five_minute_line=five_line,
-                    one_minute_line=minute_line, four_hour_bar_time_ms=int(bundle["c4h"][-1].time),
+        lines = {
+            "1m": _line(bundle["c1m"]),
+            "5m": _line(bundle["c5"]),
+            "15m": _line(bundle["c15"]),
+            "30m": _line(bundle["c30"]),
+            "1h": _line(bundle["c1h"]),
+            "4h": _line(bundle["c4h"]),
+        }
+        trigger_specs = {
+            "motor1": {
+                "tf": "1h", "interval": TIMEFRAMES["1h"],
+                "align": {"4h": lines["4h"]},
+            },
+            "motor2": {
+                "tf": "30m", "interval": TIMEFRAMES["30m"],
+                "align": {"1h": lines["1h"], "4h": lines["4h"]},
+            },
+            "motor3": {
+                "tf": "15m", "interval": TIMEFRAMES["15m"],
+                "align": {"30m": lines["30m"], "1h": lines["1h"], "4h": lines["4h"]},
+            },
+        }
+        for signal_direction in ("BUY", "SELL"):
+            for motor_id, spec in trigger_specs.items():
+                candidate_key = f"{symbol}|{motor_id}|{signal_direction}"
+                cooldown_key = f"{symbol}|{motor_id}"
+                candidate_state = candidates.get(candidate_key)
+                trigger_candles = bundle[TF_KEYS[spec["tf"]]]
+                result = engine.advance_motor_candidate(
+                    candidate_state,
+                    motor_id=motor_id,
+                    symbol=symbol,
+                    basket_id=basket_id,
+                    allowed_direction=signal_direction,
+                    now_ms=now,
+                    trigger_line=lines[spec["tf"]],
+                    trigger_bar_time_ms=int(trigger_candles[-1].time),
+                    trigger_interval_ms=spec["interval"],
+                    alignment_lines=spec["align"],
+                    fifteen_minute_line=lines["15m"],
+                    five_minute_line=lines["5m"],
+                    one_minute_line=lines["1m"],
+                    five_minute_bar_time_ms=int(bundle["c5"][-1].time),
                     one_minute_candles=_closed_dicts(bundle["c1m"]),
-                    one_hour_bar_time_ms=int(bundle["c1h"][-1].time),
                     fifteen_minute_candles=_closed_dicts(bundle["c15"]),
+                    cooldown_until_ms=int(cooldowns.get(cooldown_key, 0) or 0),
                 )
-            else:
-                result = engine.advance_candidate_second_motor(
-                    candidate_state, symbol=symbol, allowed_direction=signal_direction, now_ms=now,
-                    four_hour_line=four_hour_line, one_hour_line=one_hour_line,
-                    thirty_minute_line=_line(bundle["c30"]),
-                    fifteen_minute_line=fifteen_line, five_minute_line=five_line,
-                    one_minute_line=minute_line, thirty_minute_bar_time_ms=int(bundle["c30"][-1].time),
-                    one_minute_candles=_closed_dicts(bundle["c1m"]),
-                    fifteen_minute_candles=_closed_dicts(bundle["c15"]),
-                )
-            candidates[candidate_key] = result.state or {"stage": "IDLE"}
-            if result.reason:
-                reason_key = motor_id + ":" + result.reason
-                reasons[reason_key] = reasons.get(reason_key, 0) + 1
-            if result.emitted:
-                last = bundle["c1m"][-1]
-                signals.append({
-                    "symbol": symbol, "direction": signal_direction,
-                    "basket_id": basket_id, "motor_id": motor_id,
-                    "signal_price": float(last.close),
-                    "confirmed_at": int(last.time) + TIMEFRAMES["1m"],
-                    "smc_order_block": candidate_state.get("smc_order_block", {}) if isinstance(candidate_state, dict) else {},
-                    "changes": _market_metrics(symbol, daily, bundle["c1h"]),
-                })
+                candidates[candidate_key] = result.state or {"stage": "IDLE"}
+                if result.reason:
+                    reason_key = motor_id + ":" + result.reason
+                    reasons[reason_key] = reasons.get(reason_key, 0) + 1
+                if result.emitted and result.details:
+                    item = dict(result.details)
+                    item["changes"] = _market_metrics(symbol, bundle["c1d"], bundle["c1h"])
+                    signals.append(item)
+                    cooldowns[cooldown_key] = int(item["confirmed_at"]) + 60 * 60 * 1000
 
     # Honor basket deletions received while the current market fetch was in flight.
     latest_state = load_state()
@@ -1083,6 +1151,7 @@ def run_cycle(manual_report=False) -> int:
         "daily_direction_missing": sum(1 for x in bundles if engine.daily_allowed_direction(_closed_dicts(bundles[x]["c1d"])) is None),
         "candidates_waiting": sum(1 for x in candidates.values() if x.get("stage") not in (None, "IDLE")),
         "signals_emitted": len(signals),
+        "active_signal_cooldowns": sum(1 for value in cooldowns.values() if int(value) > now),
         **reasons,
     }
     data["last_cycle_filter_rejections"] = counts
@@ -1185,10 +1254,18 @@ def handle_remove(basket_id: str, symbol: str) -> tuple[bool, str | None]:
     data.setdefault("removed_memberships_until_rebuild", []).append(f"{basket_id}|{symbol}")
     data["removed_memberships_until_rebuild"] = sorted(set(data["removed_memberships_until_rebuild"]))
     candidates = data.get("candidates", {})
-    prefix = f"{basket_id}|{symbol}|"
-    for key in list(candidates):
-        if key.startswith(prefix):
-            candidates.pop(key, None)
+    remaining_membership = any(
+        symbol in data.get(key, [])
+        for key in ("futures_basket", "spot_basket", "movers_basket", "volume_growth_basket")
+    )
+    if not remaining_membership:
+        prefix = symbol + "|"
+        for key in list(candidates):
+            if key.startswith(prefix):
+                candidates.pop(key, None)
+        for key in list(data.setdefault("signal_cooldowns_until_ms", {})):
+            if key.startswith(prefix):
+                data["signal_cooldowns_until_ms"].pop(key, None)
     save_state(state)
     return True, replacement
 
@@ -1251,8 +1328,9 @@ def _self_test():
     assert _replacement_symbol(replacement_data, "futures_movers", movers[0]) == "PF_F9USD"
     assert _replacement_symbol(replacement_data, "futures_volume_growth", volume_growth[0]) == "PF_F10USD"
     assert _fmt(1.25) == "+1.25%"
-    assert _motor_label("motor1").startswith("موتور ۱ | تریگر تغییر شیب MD چهار‌ساعته")
-    assert _motor_label("motor2").startswith("موتور ۲ | هم‌جهتی MD چهار‌ساعته و یک‌ساعته")
+    assert _motor_label("motor1").startswith("موتور ۱ | تریگر تغییر شیب ۱ساعته")
+    assert _motor_label("motor2").startswith("موتور ۲ | تریگر تغییر شیب ۳۰دقیقه")
+    assert _motor_label("motor3").startswith("موتور ۳ | تریگر تغییر شیب ۱۵دقیقه")
     assert _basket_label("futures_adxer").startswith("سبد ۱")
     assert _basket_label("spot_adxer").startswith("سبد ۲")
     assert _basket_label("futures_movers").startswith("سبد ۳")

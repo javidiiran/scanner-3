@@ -1,0 +1,109 @@
+#!/usr/bin/env python3
+import argparse, csv, gzip, json, random, re, time, urllib.request, urllib.parse
+from pathlib import Path
+from datetime import datetime, timezone
+
+def get(url):
+    req=urllib.request.Request(url, headers={"User-Agent":"Scanner3Research/1.0"})
+    with urllib.request.urlopen(req, timeout=40) as r:
+        return json.loads(r.read().decode())
+
+def main():
+    p=argparse.ArgumentParser()
+    p.add_argument("--count",type=int,default=100)
+    p.add_argument("--days",type=int,default=180)
+    p.add_argument("--seed",type=int,default=3972026)
+    p.add_argument("--out",default="scanner3_research_data")
+    a=p.parse_args()
+    out=Path(a.out); out.mkdir(parents=True,exist_ok=True)
+    coins=[]
+    for page in (1,2):
+        coins += get("https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=250&page=%d&sparkline=false"%page)
+        time.sleep(1.5)
+    spot=get("https://api.kraken.com/0/public/AssetPairs")["result"]
+    futures=get("https://futures.kraken.com/derivatives/api/v3/instruments")["instruments"]
+    sp={}
+    for k,v in spot.items():
+        ws=v.get("wsname","")
+        if v.get("status") not in (None,"online") or "/" not in ws: continue
+        base,quote=ws.split("/",1)
+        if quote not in ("USD","USDT","USDC"): continue
+        base={"XBT":"BTC","XXBT":"BTC","XDG":"DOGE"}.get(base,base)
+        sp.setdefault(base,[]).append(k)
+    fu={}
+    for v in futures:
+        sym=v.get("symbol","").upper()
+        m=re.match(r"^(?:PF|PI)_([A-Z0-9]+?)(?:USD|USDT|USDC)$",sym)
+        if m and v.get("tradeable",True):
+            base={"XBT":"BTC","XDG":"DOGE"}.get(m.group(1),m.group(1))
+            fu.setdefault(base,[]).append(sym)
+    eligible=[]
+    seen=set()
+    for c in coins:
+        s=c.get("symbol","").upper()
+        if s in seen or s in {"USDT","USDC","DAI","USDE","TUSD","FDUSD","USDP"}: continue
+        seen.add(s); s={"XBT":"BTC"}.get(s,s)
+        if s not in sp and s not in fu: continue
+        eligible.append({"id":c["id"],"name":c["name"],"symbol":s,"rank":c["market_cap_rank"],
+                         "market_cap":c.get("market_cap"),"spot_pairs":sp.get(s,[]),"futures":fu.get(s,[])})
+    rng=random.Random(a.seed)
+    bands=[(1,50),(51,150),(151,300),(301,500)]
+    sample=[]
+    for lo,hi in bands:
+        group=[x for x in eligible if x["rank"] and lo<=x["rank"]<=hi]
+        rng.shuffle(group); sample.extend(group[:a.count//4])
+    have={x["symbol"] for x in sample}
+    rest=[x for x in eligible if x["symbol"] not in have]
+    rng.shuffle(rest); sample.extend(rest[:a.count-len(sample)])
+    btc=next((x for x in eligible if x["symbol"]=="BTC"),None)
+    if btc and "BTC" not in {x["symbol"] for x in sample}: sample[-1]=btc
+    sample=sorted(sample,key=lambda x:x["rank"])
+    if len(sample)<a.count: raise RuntimeError("Not enough Kraken-listed assets; do not lower sample silently")
+    manifest={"created_utc":datetime.now(timezone.utc).isoformat(),"seed":a.seed,"count":len(sample),
+              "futures_history_days":a.days,"rank_snapshot":"CoinGecko USD market cap ranks, frozen now",
+              "assets":sample,"coverage":[]}
+    now=int(time.time())
+    for i,asset in enumerate(sample,1):
+        print("[%d/%d] %s rank=%s"%(i,len(sample),asset["symbol"],asset["rank"]),flush=True)
+        for contract in asset["futures"]:
+            for tf,mins in (("1h",60),("4h",240),("1d",1440)):
+                start=now-a.days*86400; rows=[]
+                while start<now:
+                    end=min(now,start+mins*60*400)
+                    url="https://futures.kraken.com/api/charts/v1/trade/%s/%s?from=%d&to=%d"%(contract,tf,start,end)
+                    try: data=get(url); batch=data.get("candles",[])
+                    except Exception: batch=[]
+                    for c in batch:
+                        t=int(c["time"]); t=t*1000 if t<10**12 else t
+                        rows.append([t,c.get("open"),c.get("high"),c.get("low"),c.get("close"),c.get("volume")])
+                    start=end; time.sleep(.1)
+                uniq={r[0]:r for r in rows}; rows=[uniq[k] for k in sorted(uniq)]
+                rel="futures/%s_%s_%s.csv.gz"%(asset["symbol"],contract,tf)
+                path=out/rel; path.parent.mkdir(parents=True,exist_ok=True)
+                with gzip.open(path,"wt",newline="") as f:
+                    w=csv.writer(f); w.writerow(["timestamp_ms","open","high","low","close","volume"]); w.writerows(rows)
+                manifest["coverage"].append({"symbol":asset["symbol"],"venue":"futures","contract":contract,
+                    "timeframe":tf,"rows":len(rows),"first":rows[0][0] if rows else None,
+                    "last":rows[-1][0] if rows else None,"file":rel})
+        for pair in asset["spot_pairs"][:1]:
+            for interval,tf in ((60,"1h"),(240,"4h"),(1440,"1d")):
+                try:
+                    d=get("https://api.kraken.com/0/public/OHLC?pair=%s&interval=%d"%(urllib.parse.quote(pair),interval))
+                    key=next(k for k in d["result"] if k!="last")
+                    rows=[[int(float(c[0])*1000,*c[1:7])] for c in d["result"][key]]
+                    rel="spot/%s_%s.csv.gz"%(asset["symbol"],tf); path=out/rel; path.parent.mkdir(parents=True,exist_ok=True)
+                    with gzip.open(path,"wt",newline="") as f:
+                        w=csv.writer(f); w.writerow(["timestamp_ms","open","high","low","close","vwap","volume","count"]); w.writerows(rows)
+                    manifest["coverage"].append({"symbol":asset["symbol"],"venue":"spot","timeframe":tf,
+                        "rows":len(rows),"first":rows[0][0] if rows else None,"last":rows[-1][0] if rows else None,
+                        "file":rel,"limit":"REST OHLC max 720 candles"})
+                except Exception as e:
+                    manifest["coverage"].append({"symbol":asset["symbol"],"venue":"spot","timeframe":tf,"rows":0,"error":str(e)})
+                time.sleep(.25)
+    (out/"manifest.json").write_text(json.dumps(manifest,indent=2))
+    with (out/"coverage.csv").open("w",newline="") as f:
+        w=csv.DictWriter(f,fieldnames=["symbol","venue","contract","timeframe","rows","first","last","file","limit","error"])
+        w.writeheader(); w.writerows(manifest["coverage"])
+    print("COLLECTION_COMPLETE assets=%d coverage=%d"%(len(sample),len(manifest["coverage"])),flush=True)
+
+if __name__=="__main__": main()

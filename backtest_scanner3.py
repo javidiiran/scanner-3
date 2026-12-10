@@ -370,6 +370,7 @@ def run(days=30, output="scanner3_backtest.json"):
         engine._direction = cached_direction
         engine._entry_confirmation = cached_entry
         smc_j = -1
+        higher_context_cache = {}
         for i, c5 in enumerate(bars5):
             asof = c5.time + TF_MS["5m"]
             if asof < eval_start or asof > eval_end:
@@ -388,7 +389,10 @@ def run(days=30, output="scanner3_backtest.json"):
                 closed("1h"), closed("4h"), closed("1d"), closed("1m"))
             if min(len(c5s),len(c15s),len(c1hs),len(dailys),len(c1ms)) < 60:
                 continue
-            higher_context = engine._higher_timeframe_context(c4hs, dailys)
+            context_key = (c4hs[-1].time if c4hs else None, dailys[-1].time if dailys else None)
+            if context_key not in higher_context_cache:
+                higher_context_cache[context_key] = engine._higher_timeframe_context(c4hs, dailys)
+            higher_context = higher_context_cache[context_key]
             bundle = {"reason":"ok","c5":c5s,"c15":c15s,"c1h":c1hs,"c4h":c4hs,
                       "c1d":dailys,"higher_context":higher_context,"c30":[]}
             # Inject only candles closed at this historical as-of time, then restore.

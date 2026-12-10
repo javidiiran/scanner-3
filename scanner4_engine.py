@@ -317,7 +317,13 @@ def advance_motor_candidate(
                  "last_trigger_bar_time_ms": int(current.get("last_trigger_bar_time_ms", consumed_trigger))},
                 reason="four_candle_trigger_window_expired",
             )
-        return CandidateResult(current, reason="waiting_four_candle_window_conditions")
+        if current.get("alignment_confirmed_at_ms") is None and current.get("smc_confirmed_at_ms") is None:
+            wait_reason = "waiting_alignment_and_smc"
+        elif current.get("alignment_confirmed_at_ms") is None:
+            wait_reason = "waiting_higher_timeframe_alignment"
+        else:
+            wait_reason = "waiting_15m_smc_breakout"
+        return CandidateResult(current, reason=wait_reason)
 
     if stage == "WAIT_5M":
         smc_time = int(current.get("smc_confirmed_at_ms", 0))
@@ -417,6 +423,8 @@ SMC_INTERNAL_LENGTH = 5
 SMC_SWING_LENGTH = 50
 SMC_OB_ATR_LENGTH = 200
 SMC_OB_DISPLAY_COUNT = 5
+# Signal validation searches the full active OB set; chart display stays limited to five.
+SMC_OB_SIGNAL_COUNT = 100
 
 
 @dataclass
@@ -496,7 +504,7 @@ def _smc_pine_pivot_levels(candles: list[dict[str, Any]], length: int):
     return out_high, out_low
 
 
-def _smc_build_order_blocks(candles: list[dict[str, Any]], length=SMC_INTERNAL_LENGTH, kind="internal"):
+def _smc_build_order_blocks(candles: list[dict[str, Any]], length=SMC_INTERNAL_LENGTH, kind="internal", limit=SMC_OB_DISPLAY_COUNT):
     n = len(candles)
     if n < max(SMC_OB_ATR_LENGTH, length) + 2:
         return []
@@ -556,15 +564,21 @@ def _smc_build_order_blocks(candles: list[dict[str, Any]], length=SMC_INTERNAL_L
             if not invalid:
                 survivors.append(ob)
         active = survivors
-    return active[:SMC_OB_DISPLAY_COUNT]
+    return active[:max(1, int(limit))]
 
 
-def _smc_build_all_boxes(candles: list[dict[str, Any]]):
+def _smc_build_all_boxes(candles: list[dict[str, Any]], for_signal: bool = False):
     boxes = []
     if SMC_INTERNAL_ENABLED:
-        boxes.extend(("internal", ob) for ob in _smc_build_order_blocks(candles, SMC_INTERNAL_LENGTH, "internal"))
+        boxes.extend(("internal", ob) for ob in _smc_build_order_blocks(
+            candles, SMC_INTERNAL_LENGTH, "internal",
+            SMC_OB_SIGNAL_COUNT if for_signal else SMC_OB_DISPLAY_COUNT,
+        ))
     if SMC_SWING_ENABLED:
-        boxes.extend(("swing", ob) for ob in _smc_build_order_blocks(candles, SMC_SWING_LENGTH, "swing"))
+        boxes.extend(("swing", ob) for ob in _smc_build_order_blocks(
+            candles, SMC_SWING_LENGTH, "swing",
+            SMC_OB_SIGNAL_COUNT if for_signal else SMC_OB_DISPLAY_COUNT,
+        ))
     return boxes
 
 
@@ -582,7 +596,7 @@ def aligned_15m_order_block_breakout(candles: Iterable[dict[str, Any]], directio
     if len(rows) < max(SMC_OB_ATR_LENGTH, SMC_SWING_LENGTH) + 2:
         return None
     expected_bias = 1 if direction == "BUY" else -1
-    boxes = _smc_build_all_boxes(rows)
+    boxes = _smc_build_all_boxes(rows, for_signal=True)
     candidates = []
     for kind, ob in boxes:
         if ob.bias != expected_bias or ob.created_index < min_created_index:
@@ -903,7 +917,10 @@ def _self_test() -> None:
             "close": close, "volume": 100.0,
         })
     smc_boxes = _smc_build_all_boxes(smc_fixture)
+    signal_smc_boxes = _smc_build_all_boxes(smc_fixture, for_signal=True)
     assert isinstance(smc_boxes, list)
+    assert isinstance(signal_smc_boxes, list)
+    assert SMC_OB_SIGNAL_COUNT >= SMC_OB_DISPLAY_COUNT
     for kind, ob in smc_boxes:
         assert kind in ("internal", "swing")
         assert ob.bias in (-1, 1)

@@ -256,8 +256,8 @@ def _rolling_24h_change(candles, now_ms: int | None = None) -> float | None:
         return None
     latest = closed[-1]
     target_time = int(latest.time) - 24 * interval
-    baseline = min(closed[:-1], key=lambda c: abs(int(c.time) - target_time))
-    if abs(int(baseline.time) - target_time) > interval or float(baseline.close) <= 0:
+    baseline = next((c for c in closed[:-1] if int(c.time) == target_time), None)
+    if baseline is None or float(baseline.close) <= 0:
         return None
     return round((float(latest.close) / float(baseline.close) - 1.0) * 100.0, 2)
 
@@ -1126,6 +1126,7 @@ def _self_test():
                       for i in range(25)]
     assert _rolling_24h_change(hourly_fixture, now_ms=25 * TIMEFRAMES["1h"]) == 10.0
     assert _rolling_24h_change(hourly_fixture, now_ms=24 * TIMEFRAMES["1h"]) is None
+    assert _rolling_24h_change(hourly_fixture[1:], now_ms=25 * TIMEFRAMES["1h"]) is None
     assert market._daily_strength_score(40.0, 0.6) == 50.0
     assert market._daily_strength_score(-5.0, 1.5) == 50.0
     daily_er_fixture = [type("DailyCandleFixture", (), {

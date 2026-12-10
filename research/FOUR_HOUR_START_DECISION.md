@@ -97,6 +97,23 @@ Within the currently evaluable Futures 4h window:
 
 The latest replay supersedes the earlier small 20-trade daily-aligned 4h snapshot for candidate selection. Do not combine statistics across artifacts or claim the earlier +0.435R result as current evidence. The 4h timeframe remains the primary *research hypothesis* because the 1h cross families are consistently weak and 4h structure is the intended higher-timeframe context; the actual 4h strategy remains unproven.
 
+
+## Additional entry-family experiment — sweep/reclaim trigger
+
+A subsequent successful replay (run 48511650546, artifact 16385788513) added causal 5m liquidity sweep/reclaim and EMA20 reclaim entry families. The best current exploratory 4h Futures candidate is **4h Impulse transition + 5m sweep/reclaim + 15m Impulse direction agreement**, with a 2 ATR stop and 1.5R target:
+
+- 56 liquid-entry trades across 30 assets; 33 wins (58.9%); mean net +0.283R at 10 bps and +0.092R at 20 bps.
+- BUY: 26 trades, 14 wins; mean net +0.115R at 10 bps, -0.115R at 20 bps.
+- SELL: 30 trades, 19 wins; mean net +0.427R at 10 bps, +0.271R at 20 bps.
+- Asset-daily aligned subset: 28 trades, 18 wins; mean net +0.460R at 10 bps, +0.313R at 20 bps. The unaligned subset: 28 trades, 15 wins; +0.105R at 10 bps and -0.129R at 20 bps.
+- Diagnostic chronological 70/30 split: 39 earlier trades at +0.198R net10 / -0.015R net20; 17 later trades at +0.477R net10 / +0.337R net20. The method was selected after inspecting the same sample, so this is not an untouched test.
+- The five asset/time diagnostic folds contained only 17 test trades and had one negative fold. Asset-cluster bootstrap 95% interval for net10 crossed zero (approximately -0.119R to +0.669R).
+
+This is the strongest current entry candidate, but it is still **inconclusive**: modest sample, cost-sensitive BUY side, mixed asset folds, selection bias, and incomplete 5m history. It is an entry trigger following an Impulse-based 4h event; it does not yet validate the independent structural 4h start definition.
+
+The separate structural-start catalogue has now been added as research code. It compares 4h/1h range breakouts, sweep/reclaims, compression releases and Impulse transitions, with next-bar outcomes. It has not yet been executed or validated.
+
+
 ## Next mandatory data acquisition
 
 Before the next 4h entry comparison, extend lower-timeframe coverage so 4h start events and execution bars overlap across the same historical window:

@@ -453,6 +453,19 @@ def _engine_two(symbol,bundle,daily_metrics=None,asof_ms=None):
         higher_context=higher_context,asof_ms=asof_ms)
 
 
+
+def _rank_market_daily_metrics(metrics):
+    """Assign ordinal ADX+ER ranks independently inside Spot and Futures."""
+    for market in ("SPOT","FUTURES"):
+        ranked=sorted(((symbol,data) for symbol,data in metrics.items()
+            if data.get("market_type")==market and data.get("daily_score") is not None),
+            key=lambda item:(-float(item[1]["daily_score"]),item[0]))
+        total=len(ranked)
+        for position,(symbol,data) in enumerate(ranked,1):
+            data["daily_rank"]=position
+            data["daily_rank_total"]=total
+    return metrics
+
 def _build_market_daily_ranks(symbols, tickers):
     """Rank all eligible Spot/Futures instruments separately by daily ADX+ER."""
     metrics={}
@@ -482,19 +495,18 @@ def _build_market_daily_ranks(symbols, tickers):
                 symbol,value=future.result()
                 if value: metrics[symbol]=value
             except Exception: LOG.exception("Daily rank worker failed")
-    for market in ("SPOT","FUTURES"):
-        ranked=sorted(((symbol,data) for symbol,data in metrics.items() if data["market_type"]==market),
-            key=lambda item:(-float(item[1]["daily_score"]),item[0]))
-        total=len(ranked)
-        for position,(symbol,data) in enumerate(ranked,1):
-            data["daily_rank"]=position
-            data["daily_rank_total"]=total
-    return metrics
+    return _rank_market_daily_metrics(metrics)
 
 
 def run_scanner3(manual_report=False):
     state=s.load_state()
     st=state[s.STATE_KEY]
+    for legacy_key in ("scanner3_daily_mover_basket","scanner3_strength_basket",
+        "scanner3_daily_changes","scanner3_strength_metrics","scanner3_daily_impulse_basket",
+        "scanner3_daily_discovery_metrics","scanner3_basket_hour_utc","scanner3_baskets_ready",
+        "daily_basket","daily_trend_basket","daily_mover_basket","daily_mover_changes",
+        "daily_strength_metrics","permanently_excluded_symbols","basket_hour_utc"):
+        st.pop(legacy_key,None)
     if st.get("scanner3_signal_architecture_version")!=3:
         st["scanner3_engine1_pending_1m"]={}
         st["scanner3_engine2_pending_1m"]={}

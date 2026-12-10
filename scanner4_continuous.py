@@ -105,7 +105,7 @@ class TelegramControl:
             answer = "گزارش دستی در حال آماده‌سازی است."
         elif action == "scanner4_basket_list":
             threading.Thread(target=app.send_basket_list, name="scanner4-basket-list", daemon=True).start()
-            answer = "فهرست سه سبد در حال ارسال است."
+            answer = "فهرست سبدها در حال ارسال است."
         elif action == "scanner4_clear_daily_signals":
             count = app.clear_daily_signals()
             answer = f"تاریخچهٔ امروز پاک شد: {count} سیگنال."

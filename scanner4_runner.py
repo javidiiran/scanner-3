@@ -106,7 +106,7 @@ def load_state() -> dict[str, Any]:
     defaults = _default_state()[STATE_KEY]
     for key, value in defaults.items():
         data.setdefault(key, value)
-    for key in ("futures_basket", "spot_basket", "movers_basket", "removed_until_rebuild", "removed_memberships_until_rebuild", "daily_signal_history"):
+    for key in ("futures_basket", "spot_basket", "movers_basket", "volume_growth_basket", "removed_until_rebuild", "removed_memberships_until_rebuild", "daily_signal_history"):
         if not isinstance(data.get(key), list):
             data[key] = []
     for key in ("basket_metrics", "candidates", "last_cycle_filter_rejections", "always_watch_status"):
@@ -153,7 +153,7 @@ def save_state(state: dict[str, Any]) -> None:
                 # If the persisted state has a deletion the running cycle has not seen,
                 # retain the already-replaced persisted basket lists.
                 if old_memberships - local_memberships:
-                    for basket_key in ("futures_basket", "spot_basket", "movers_basket"):
+                    for basket_key in ("futures_basket", "spot_basket", "movers_basket", "volume_growth_basket"):
                         if basket_key in old:
                             current[basket_key] = old[basket_key]
                 removed_memberships = old_memberships | local_memberships
@@ -164,7 +164,7 @@ def save_state(state: dict[str, Any]) -> None:
                         if key.startswith(prefix):
                             current["candidates"].pop(key, None)
                 # A delete callback may have replaced a basket member while a scan was running.
-                for basket_key in ("futures_basket", "spot_basket", "movers_basket"):
+                for basket_key in ("futures_basket", "spot_basket", "movers_basket", "volume_growth_basket"):
                     if basket_key in old:
                         current[basket_key] = old[basket_key]
             fd, temp_name = tempfile.mkstemp(prefix="scanner4-state-", suffix=".tmp", dir=str(STATE_PATH.parent))
@@ -476,6 +476,29 @@ def _line(candles) -> list[float | None]:
     return engine.impulse_macd_line(_closed_dicts(candles))
 
 
+def _apply_signal_cooldown(
+    signals: list[dict[str, Any]], data: dict[str, Any], now_ms: int,
+) -> tuple[list[dict[str, Any]], dict[str, int]]:
+    """Suppress repeats per symbol/direction/motor while keeping motors independent."""
+    cooldowns = data.setdefault("signal_cooldowns", {})
+    accepted: list[dict[str, Any]] = []
+    suppressed: dict[str, int] = {}
+    for item in sorted(signals, key=lambda row: int(row.get("confirmed_at", 0))):
+        motor_id = str(item.get("motor_id") or "motor_unknown")
+        key = "|".join((str(item.get("symbol")), str(item.get("direction")), motor_id))
+        stamp = int(item.get("confirmed_at", 0) or 0)
+        previous = int(cooldowns.get(key, 0) or 0)
+        if previous and 0 <= stamp - previous < 60 * 60 * 1000:
+            suppressed[motor_id] = suppressed.get(motor_id, 0) + 1
+            continue
+        cooldowns[key] = stamp
+        accepted.append(item)
+    for key, stamp in list(cooldowns.items()):
+        if now_ms - int(stamp or 0) > 48 * 60 * 60 * 1000:
+            cooldowns.pop(key, None)
+    return accepted, suppressed
+
+
 def _history_add(data: dict[str, Any], signals: list[dict[str, Any]], today: str) -> None:
     history = data.get("daily_signal_history")
     if not isinstance(history, list):
@@ -491,6 +514,10 @@ def _history_add(data: dict[str, Any], signals: list[dict[str, Any]], today: str
             continue
         row = {"symbol": item["symbol"], "direction": item["direction"],
                "signal_time_ms": stamp, "signal_price": item["signal_price"],
+               "trigger_time_ms": item.get("trigger_time_ms"),
+               "smc_confirmed_at_ms": item.get("smc_confirmed_at_ms"),
+               "five_minute_confirmed_at_ms": item.get("five_minute_confirmed_at_ms"),
+               "one_minute_confirmed_at_ms": item.get("one_minute_confirmed_at_ms", stamp),
                "basket_id": item.get("basket_id"), "motor_id": item.get("motor_id")}
         key = (row["symbol"], row["direction"], stamp, row["basket_id"], row["motor_id"])
         if key not in known:
@@ -533,11 +560,12 @@ def _indicator_rows(ratings: dict[str, Any], impulse: dict[str, Any]) -> list[st
 
 def _motor_label(motor_id: str | None) -> str:
     if motor_id == "motor1":
-        return "موتور ۱ | تریگر تغییر شیب MD چهار‌ساعته + تأیید تغییر شیب یک‌ساعته"
+        return "موتور ۱ | تریگر تغییر شیب MACD یک‌ساعته + هم‌جهتی چهار‌ساعته"
     if motor_id == "motor2":
-        return "موتور ۲ | هم‌جهتی MD چهار‌ساعته و یک‌ساعته با جهت سیگنال + تریگر تغییر شیب ۳۰دقیقه‌ای"
+        return "موتور ۲ | تریگر تغییر شیب MACD نیم‌ساعته + هم‌جهتی یک‌ساعته و چهار‌ساعته"
+    if motor_id == "motor3":
+        return "موتور ۳ | تریگر تغییر شیب MACD پانزده‌دقیقه‌ای + هم‌جهتی نیم‌ساعته، یک‌ساعته و چهار‌ساعته"
     return "موتور نامشخص"
-
 
 def _basket_label(basket_id: str | None) -> str:
     return {
@@ -668,9 +696,11 @@ def _always_watch_status_text(data: dict[str, Any]) -> str:
 def _signal_text(signals: list[dict[str, Any]], data: dict[str, Any], manual=False) -> str:
     today, number = _report_number(data)
     lines = [
-        f"🔷 𝗥𝗘𝗣𝗢𝗥𝗧 #{str(number).translate(str.maketrans('0123456789','𝟬𝟭𝟮𝟯𝟰𝟱𝟲𝟳𝟴𝟵'))} | Scanner 4 | چهار سبد + دو موتور",
-        "موتور ۱: تریگر تغییر شیب MD چهار‌ساعته، سپس تأیید تغییر شیب MD یک‌ساعته و مسیر 15m+5m+SMC+1m",
-        "موتور ۲: هم‌جهتی MD چهار‌ساعته و یک‌ساعته با جهت سیگنال، سپس تریگر تغییر شیب MD سی‌دقیقه‌ای و مسیر 15m+5m+SMC+1m",
+        f"🔷 𝗥𝗘𝗣𝗢𝗥𝗧 #{str(number).translate(str.maketrans('0123456789','𝟬𝟭𝟮𝟯𝟰𝟱𝟲𝟳𝟴𝟵'))} | Scanner 4 | چهار سبد + سه موتور",
+        "موتور ۱: تریگر تغییر شیب MACD یک‌ساعته + هم‌جهتی چهار‌ساعته",
+        "موتور ۲: تریگر تغییر شیب MACD نیم‌ساعته + هم‌جهتی یک‌ساعته و چهار‌ساعته",
+        "موتور ۳: تریگر تغییر شیب MACD پانزده‌دقیقه‌ای + هم‌جهتی نیم‌ساعته، یک‌ساعته و چهار‌ساعته",
+        "مسیر مشترک یک‌طرفه: MACD پانزده‌دقیقه و SMC ← انتظار پنج‌دقیقه حداکثر ۳۰ دقیقه ← تغییر شیب یک‌دقیقه با انتظار نامحدود و صدور سیگنال",
         f"تاریخ تهران: {today} | زمان: {datetime.now(TEHRAN).strftime('%H:%M:%S')}",
     ]
     if signals:
@@ -688,7 +718,7 @@ def _signal_text(signals: list[dict[str, Any]], data: dict[str, Any], manual=Fal
             elif item.get("basket_id") == "futures_volume_growth":
                 rank_text = f"رتبه رشد حجم: {metrics.get('volume_growth_rank','N/A')}/10 | رشد حجم ۲۴ساعته در مقایسه با ۲۴ساعت قبل: {_fmt(metrics.get('volume_change24h'))}"
             elif item.get("basket_id") == "always_watch":
-                rank_text = "پایش دائمی BTC/طلا؛ خارج از سهمیهٔ سه سبد"
+                rank_text = "پایش دائمی BTC/طلا؛ خارج از سهمیهٔ چهار سبد"
             else:
                 rank_text = f"رتبه ADX/ER روزانه: {metrics.get('daily_rank','N/A')}/{metrics.get('daily_rank_total','N/A')} | ADX: {metrics.get('adx_1d','N/A')} | ER: {metrics.get('er_1d','N/A')} | امتیاز: {metrics.get('daily_score','N/A')}"
             lines.append(rank_text)
@@ -711,6 +741,85 @@ def _signal_text(signals: list[dict[str, Any]], data: dict[str, Any], manual=Fal
     lines.append(f"تعداد اعضای فعال با احتساب هم‌پوشانی: {active_memberships}")
     return "\n".join(lines)
 
+
+def _manual_filter_breakdown(counts: dict[str, Any]) -> list[str]:
+    """Render independent, non-aggregated filter diagnostics for each motor."""
+    general_labels = {
+        "symbols_scanned": "دارایی‌های یکتای بررسی‌شده",
+        "futures_symbols_scanned": "دارایی‌های فیوچرز بررسی‌شده",
+        "spot_symbols_scanned": "دارایی‌های اسپات بررسی‌شده",
+        "data_errors": "خطاهای دریافت یا آماده‌سازی داده",
+        "data_unavailable": "دارایی‌های فاقد داده معتبر برای ارزیابی موتور",
+    }
+    reason_labels = {
+        "four_hour_alignment_failed": "فیلتر هم‌جهتی MACD چهار‌ساعته: رد",
+        "four_hour_alignment_confirmed": "فیلتر هم‌جهتی MACD چهار‌ساعته: تأیید",
+        "one_hour_alignment_failed": "فیلتر هم‌جهتی MACD یک‌ساعته: رد",
+        "one_hour_alignment_confirmed": "فیلتر هم‌جهتی MACD یک‌ساعته: تأیید",
+        "thirty_minute_alignment_failed": "فیلتر هم‌جهتی MACD نیم‌ساعته: رد",
+        "thirty_minute_alignment_confirmed": "فیلتر هم‌جهتی MACD نیم‌ساعته: تأیید",
+        "waiting_1h_trigger": "تریگر تغییر شیب MACD یک‌ساعته: هنوز تأیید نشده",
+        "one_hour_trigger_confirmed": "تریگر تغییر شیب MACD یک‌ساعته: تأیید شد",
+        "waiting_30m_trigger": "تریگر تغییر شیب MACD نیم‌ساعته: هنوز تأیید نشده",
+        "thirty_minute_trigger_confirmed": "تریگر تغییر شیب MACD نیم‌ساعته: تأیید شد",
+        "waiting_15m_trigger": "تریگر تغییر شیب MACD پانزده‌دقیقه‌ای: هنوز تأیید نشده",
+        "fifteen_minute_trigger_confirmed": "تریگر تغییر شیب MACD پانزده‌دقیقه‌ای: تأیید شد",
+        "waiting_15m_slope": "فیلتر هم‌جهتی شیب MACD پانزده‌دقیقه‌ای در مرحله تأیید: رد",
+        "fifteen_minute_slope_confirmed": "فیلتر هم‌جهتی شیب MACD پانزده‌دقیقه‌ای در مرحله تأیید: قبول",
+        "waiting_5m_slope": "فیلتر MACD پنج‌دقیقه‌ای: انتظار برای تأیید هم‌جهتی (مهلت ۳۰ دقیقه)",
+        "five_minute_slope_confirmed": "فیلتر MACD پنج‌دقیقه‌ای: تأیید شد و به مرحله بعد رفت",
+        "five_minute_timeout": "فیلتر MACD پنج‌دقیقه‌ای: پایان مهلت ۳۰دقیقه‌ای بدون تأیید",
+        "smc_insufficient_history": "فیلتر SMC: تاریخچه کافی برای ساخت باکس وجود ندارد",
+        "smc_no_order_block": "فیلتر SMC: هیچ باکس اردربلاکی تشکیل نشده",
+        "smc_no_direction_aligned_order_block": "فیلتر SMC: باکس هم‌جهت با سیگنال وجود ندارد",
+        "smc_no_new_order_block_after_trigger": "فیلتر SMC: باکس جدید پس از تریگر تشکیل نشده",
+        "smc_box_not_broken": "فیلتر SMC: شکست معتبر باکس رخ نداده",
+        "smc_breakout_not_latest_closed_candle": "فیلتر SMC: شکست روی آخرین کندل بسته ۱۵دقیقه‌ای نیست",
+        "smc_close_not_beyond_box": "فیلتر SMC: بسته‌شدن قیمت بیرون باکس تأیید نشده",
+        "smc_confirmed": "فیلتر SMC: باکس و شکست معتبر تأیید شد",
+        "waiting_1m_turn": "فیلتر نهایی MACD یک‌دقیقه‌ای: انتظار نامحدود برای تغییر شیب به جهت سیگنال",
+        "one_minute_slope_turn": "MACD یک‌دقیقه‌ای: تغییر شیب به جهت سیگنال تأیید شد و سیگنال صادر شد",
+        "stage1_expired": "نامزد پیش از تکمیل فیلترهای مرحله اول منقضی شد",
+        "candidate_idle": "نامزد در وضعیت انتظار یا شروع مجدد",
+        "invalid_signal_direction": "جهت سیگنال برای ارزیابی نامعتبر بود",
+        "candidates_waiting": "کل نامزدهای فعال این موتور",
+        "waiting_15m_5m_smc": "نامزدهای در انتظار فیلتر ۱۵دقیقه و SMC",
+        "waiting_5m": "نامزدهای در انتظار MACD پنج‌دقیقه (مهلت ۳۰ دقیقه)",
+        "waiting_1m": "نامزدهای در انتظار MACD یک‌دقیقه (نامحدود)",
+        "signals_emitted": "سیگنال‌های صادرشده توسط این موتور",
+        "duplicate_cooldown_suppressed": "سیگنال‌های تکراری متوقف‌شده در محدودیت یک‌ساعته همین موتور",
+    }
+    lines = ["جزئیات فیلترها به تفکیک مستقل هر موتور (بدون جمع‌زدن شمارنده‌های موتورها):"]
+    for key, label in general_labels.items():
+        try:
+            value = int(counts.get(key, 0) or 0)
+        except (TypeError, ValueError, OverflowError):
+            continue
+        lines.append(f"• {label}: {value}")
+    for motor_id, motor_title in (
+        ("motor1", "موتور اول — تریگر ۱ساعته"),
+        ("motor2", "موتور دوم — تریگر نیم‌ساعته"),
+        ("motor3", "موتور سوم — تریگر ۱۵دقیقه‌ای"),
+    ):
+        lines.extend(["", f"━━ {motor_title} ━━"])
+        found = False
+        for raw_key, raw_value in counts.items():
+            prefix = motor_id + ":"
+            if not raw_key.startswith(prefix):
+                continue
+            reason = raw_key[len(prefix):]
+            label = reason_labels.get(reason, f"فاکتور تکمیلی ({reason})")
+            try:
+                value = int(raw_value)
+            except (TypeError, ValueError, OverflowError):
+                continue
+            lines.append(f"• {label}: {value}")
+            found = True
+        if not found:
+            lines.append("• هنوز داده‌ای از ارزیابی این موتور در چرخه اخیر ثبت نشده است.")
+    lines.append("")
+    lines.append("توجه: هر شمارنده فقط متعلق به همان موتور است. در هر چرخه ممکن است یک دارایی در هر موتور و در چند فیلتر ارزیابی شود؛ اعداد سه موتور با هم ادغام نشده‌اند. محدودیت یک‌ساعته برای هر ارز/جهت/موتور مستقل اعمال می‌شود تا عملکرد موتورها قابل مقایسه بماند.")
+    return lines
 
 def _manual_report_text(data: dict[str, Any]) -> str:
     today = datetime.now(TEHRAN).date().isoformat()
@@ -736,7 +845,7 @@ def _manual_report_text(data: dict[str, Any]) -> str:
         f"زمان آخرین چرخه اسکن: {checked_label}", "",
         "📊 آمار چرخه و فیلترها",
     ]
-    lines.extend(f"{key}: {value}" for key, value in sorted(counts.items()))
+    lines.extend(_manual_filter_breakdown(counts))
     lines.extend(["", _always_watch_status_text(data), "", "━━ سیگنال‌های روزانه ━━"])
     valid_history = []
     for row in history:
@@ -997,43 +1106,54 @@ def run_cycle(manual_report=False) -> int:
         # direction remains report context only and never gates signal generation.
         directions = ("BUY", "SELL")
         for signal_direction in directions:
-          for motor_id in ("motor1", "motor2"):
-            candidate_key = f"{membership_key}|{motor_id}|{signal_direction}"
-            candidate_state = candidates.get(candidate_key)
-            if motor_id == "motor1":
-                result = engine.advance_candidate(
-                    candidate_state, symbol=symbol, allowed_direction=signal_direction, now_ms=now,
-                    four_hour_line=four_hour_line, one_hour_line=one_hour_line,
-                    fifteen_minute_line=fifteen_line, five_minute_line=five_line,
-                    one_minute_line=minute_line, four_hour_bar_time_ms=int(bundle["c4h"][-1].time),
-                    one_minute_candles=_closed_dicts(bundle["c1m"]),
-                    one_hour_bar_time_ms=int(bundle["c1h"][-1].time),
-                    fifteen_minute_candles=_closed_dicts(bundle["c15"]),
-                )
-            else:
-                result = engine.advance_candidate_second_motor(
-                    candidate_state, symbol=symbol, allowed_direction=signal_direction, now_ms=now,
-                    four_hour_line=four_hour_line, one_hour_line=one_hour_line,
-                    thirty_minute_line=_line(bundle["c30"]),
-                    fifteen_minute_line=fifteen_line, five_minute_line=five_line,
-                    one_minute_line=minute_line, thirty_minute_bar_time_ms=int(bundle["c30"][-1].time),
-                    one_minute_candles=_closed_dicts(bundle["c1m"]),
-                    fifteen_minute_candles=_closed_dicts(bundle["c15"]),
-                )
-            candidates[candidate_key] = result.state or {"stage": "IDLE"}
-            if result.reason:
-                reason_key = motor_id + ":" + result.reason
-                reasons[reason_key] = reasons.get(reason_key, 0) + 1
-            if result.emitted:
-                last = bundle["c1m"][-1]
-                signals.append({
-                    "symbol": symbol, "direction": signal_direction,
-                    "basket_id": basket_id, "motor_id": motor_id,
-                    "signal_price": float(last.close),
-                    "confirmed_at": int(last.time) + TIMEFRAMES["1m"],
-                    "smc_order_block": candidate_state.get("smc_order_block", {}) if isinstance(candidate_state, dict) else {},
-                    "changes": _market_metrics(symbol, daily, bundle["c1h"]),
-                })
+            for motor_id in ("motor1", "motor2", "motor3"):
+                candidate_key = f"{membership_key}|{motor_id}|{signal_direction}"
+                candidate_state = candidates.get(candidate_key)
+                common_args = {
+                    "symbol": symbol, "allowed_direction": signal_direction, "now_ms": now,
+                    "four_hour_line": four_hour_line, "one_hour_line": one_hour_line,
+                    "fifteen_minute_line": fifteen_line, "five_minute_line": five_line,
+                    "one_minute_line": minute_line,
+                    "one_minute_candles": _closed_dicts(bundle["c1m"]),
+                    "fifteen_minute_candles": _closed_dicts(bundle["c15"]),
+                }
+                if motor_id == "motor1":
+                    result = engine.advance_candidate(
+                        candidate_state, **common_args,
+                        four_hour_bar_time_ms=int(bundle["c4h"][-1].time),
+                        one_hour_bar_time_ms=int(bundle["c1h"][-1].time),
+                    )
+                elif motor_id == "motor2":
+                    result = engine.advance_candidate_second_motor(
+                        candidate_state, **common_args,
+                        thirty_minute_line=_line(bundle["c30"]),
+                        thirty_minute_bar_time_ms=int(bundle["c30"][-1].time),
+                    )
+                else:
+                    result = engine.advance_candidate_third_motor(
+                        candidate_state, **common_args,
+                        thirty_minute_line=_line(bundle["c30"]),
+                        fifteen_minute_bar_time_ms=int(bundle["c15"][-1].time),
+                    )
+                candidates[candidate_key] = result.state or {"stage": "IDLE"}
+                for reason in (result.reasons or ((result.reason,) if result.reason else ())):
+                    reason_key = motor_id + ":" + reason
+                    reasons[reason_key] = reasons.get(reason_key, 0) + 1
+                if result.emitted:
+                    last = bundle["c1m"][-1]
+                    event_time = int(result.event_time_ms or (int(last.time) + TIMEFRAMES["1m"]))
+                    event_price = result.event_price if result.event_price is not None else float(last.close)
+                    signals.append({
+                        "symbol": symbol, "direction": signal_direction,
+                        "basket_id": basket_id, "motor_id": motor_id,
+                        "signal_price": float(event_price), "confirmed_at": event_time,
+                        "trigger_time_ms": candidate_state.get("trigger_time_ms") if isinstance(candidate_state, dict) else None,
+                        "smc_confirmed_at_ms": candidate_state.get("smc_confirmed_at_ms") if isinstance(candidate_state, dict) else None,
+                        "five_minute_confirmed_at_ms": candidate_state.get("five_minute_confirmed_at_ms") if isinstance(candidate_state, dict) else None,
+                        "one_minute_confirmed_at_ms": event_time,
+                        "smc_order_block": candidate_state.get("smc_order_block", {}) if isinstance(candidate_state, dict) else {},
+                        "changes": _market_metrics(symbol, daily, bundle["c1h"]),
+                    })
 
     # Honor basket deletions received while the current market fetch was in flight.
     latest_state = load_state()
@@ -1051,6 +1171,13 @@ def run_cycle(manual_report=False) -> int:
         signals = [item for item in signals
                    if item["symbol"] not in latest_removed
                    and f"{item.get('basket_id')}|{item['symbol']}" not in latest_removed_memberships]
+
+    # One-hour duplicate cooldown is independent per symbol/direction/motor.
+    # This preserves independent measurement of the three discovery engines.
+    signals, cooldown_suppressed = _apply_signal_cooldown(signals, data, now)
+    for motor_id, amount in cooldown_suppressed.items():
+        reason_key = motor_id + ":duplicate_cooldown_suppressed"
+        reasons[reason_key] = reasons.get(reason_key, 0) + amount
 
     # Deduplicate and persist every confirmed signal before attempting delivery.
     known = {(x.get("symbol"), x.get("direction"), int(x.get("signal_time_ms", 0) or 0),
@@ -1080,15 +1207,21 @@ def run_cycle(manual_report=False) -> int:
         "futures_symbols_scanned": sum(1 for x in symbols if not x.startswith("SPOT:")),
         "spot_symbols_scanned": sum(1 for x in symbols if x.startswith("SPOT:")),
         "data_errors": len(errors),
-        "daily_direction_missing": sum(1 for x in bundles if engine.daily_allowed_direction(_closed_dicts(bundles[x]["c1d"])) is None),
-        "candidates_waiting": sum(1 for x in candidates.values() if x.get("stage") not in (None, "IDLE")),
-        "signals_emitted": len(signals),
         **reasons,
     }
+    for motor_id in ("motor1", "motor2", "motor3"):
+        motor_candidates=[c for key,c in candidates.items() if f"|{motor_id}|" in key and isinstance(c,dict)]
+        counts[f"{motor_id}:candidates_waiting"]=sum(1 for c in motor_candidates if c.get("stage") not in (None,"IDLE"))
+        counts[f"{motor_id}:waiting_15m_5m_smc"]=sum(1 for c in motor_candidates if c.get("stage")=="WAIT_15M_5M_OB")
+        counts[f"{motor_id}:waiting_5m"]=sum(1 for c in motor_candidates if c.get("stage")=="WAIT_5M")
+        counts[f"{motor_id}:waiting_1m"]=sum(1 for c in motor_candidates if c.get("stage")=="WAIT_1M_TURN")
+        counts[f"{motor_id}:signals_emitted"]=sum(1 for item in signals if item.get("motor_id")==motor_id)
     data["last_cycle_filter_rejections"] = counts
     data["last_cycle_filter_rejections_at_ms"] = now
-    LOG.info("Scanner 4 cycle: symbols=%d data_errors=%d signals=%d pending=%d reasons=%s",
-             len(symbols), len(errors), len(signals), counts["candidates_waiting"], reasons)
+    pending_by_motor = {motor_id: counts[f"{motor_id}:candidates_waiting"]
+                        for motor_id in ("motor1", "motor2", "motor3")}
+    LOG.info("Scanner 4 cycle: symbols=%d data_errors=%d signals=%d pending_by_motor=%s reasons=%s",
+             len(symbols), len(errors), len(signals), pending_by_motor, reasons)
     save_state(state)
 
     if signals or not data.get("initial_status_report_sent"):
@@ -1251,8 +1384,24 @@ def _self_test():
     assert _replacement_symbol(replacement_data, "futures_movers", movers[0]) == "PF_F9USD"
     assert _replacement_symbol(replacement_data, "futures_volume_growth", volume_growth[0]) == "PF_F10USD"
     assert _fmt(1.25) == "+1.25%"
-    assert _motor_label("motor1").startswith("موتور ۱ | تریگر تغییر شیب MD چهار‌ساعته")
-    assert _motor_label("motor2").startswith("موتور ۲ | هم‌جهتی MD چهار‌ساعته و یک‌ساعته")
+    breakdown = _manual_filter_breakdown({
+        "symbols_scanned": 30,
+        "motor1:smc_box_not_broken": 4,
+        "motor2:smc_box_not_broken": 6,
+        "motor1:waiting_1m_turn": 2,
+        "motor3:waiting_15m_trigger": 3,
+        "motor3:candidates_waiting": 1,
+    })
+    assert any("موتور اول — تریگر ۱ساعته" in line for line in breakdown)
+    assert any("موتور دوم — تریگر نیم‌ساعته" in line for line in breakdown)
+    assert any("موتور سوم — تریگر ۱۵دقیقه‌ای" in line for line in breakdown)
+    assert any("فیلتر SMC: شکست معتبر باکس رخ نداده: 4" in line for line in breakdown)
+    assert any("فیلتر SMC: شکست معتبر باکس رخ نداده: 6" in line for line in breakdown)
+    assert not any(line.endswith(": 10") for line in breakdown)
+    assert any("تریگر تغییر شیب MACD پانزده‌دقیقه‌ای: هنوز تأیید نشده: 3" in line for line in breakdown)
+    assert _motor_label("motor1").startswith("موتور ۱ | تریگر تغییر شیب MACD یک‌ساعته")
+    assert _motor_label("motor2").startswith("موتور ۲ | تریگر تغییر شیب MACD نیم‌ساعته")
+    assert _motor_label("motor3").startswith("موتور ۳ | تریگر تغییر شیب MACD پانزده‌دقیقه‌ای")
     assert _basket_label("futures_adxer").startswith("سبد ۱")
     assert _basket_label("spot_adxer").startswith("سبد ۲")
     assert _basket_label("futures_movers").startswith("سبد ۳")
@@ -1262,6 +1411,19 @@ def _self_test():
     assert _indicator_circle("NEUTRAL") == "⚪" and _indicator_circle("N/A") == "⚪"
     assert all("BUY" not in row and "SELL" not in row for row in _indicator_rows(
         {"5m":"BUY"}, {"5m":"SELL"}))
+    cooldown_data = {}
+    test_signals = [
+        {"symbol":"PF_XBTUSD","direction":"BUY","motor_id":"motor1","confirmed_at":1000},
+        {"symbol":"PF_XBTUSD","direction":"BUY","motor_id":"motor1","confirmed_at":2000,"basket_id":"spot_adxer"},
+        {"symbol":"PF_XBTUSD","direction":"BUY","motor_id":"motor2","confirmed_at":2000},
+    ]
+    accepted, suppressed = _apply_signal_cooldown(test_signals, cooldown_data, 2000)
+    assert len(accepted) == 2 and suppressed == {"motor1": 1}
+    after_hour, suppressed_again = _apply_signal_cooldown(
+        [{"symbol":"PF_XBTUSD","direction":"BUY","motor_id":"motor1","confirmed_at":3_601_000}],
+        cooldown_data, 3_601_000)
+    assert len(after_hour) == 1 and not suppressed_again
+
     print("Scanner 4 runner self-tests: OK")
 
 

@@ -1,4 +1,4 @@
-name: Scanner 4 Build Validation # validates the latest Scanner 4 basket and always-watch changes
+name: Scanner 4 Build Validation # validates basket, three MACD motors, per-motor filter diagnostics, and pass/fail factor counts
 
 on:
   push:
@@ -10,6 +10,7 @@ on:
       - scanner4-status-six-timeframe-circles
       - fix/scanner4-audit-baskets-24h
       - scanner4-all-directions-volume-basket
+      - scanner4-manual-persian-filter-breakdown
       - main
     paths:
       - "scanner4_engine.py"
@@ -19,6 +20,7 @@ on:
       - ".github/workflows/scanner4-validation.yml"
       - ".github/workflows/scanner4-continuous.yml"
       - "requirements.txt"
+      - "scanner4_backtest.py"
   workflow_dispatch:
 
 permissions:
@@ -41,7 +43,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
       - name: Compile Scanner 4 modules
-        run: python -m py_compile scanner.py scanner4_engine.py scanner4_runner.py scanner4_continuous.py
+        run: python -m py_compile scanner.py scanner4_engine.py scanner4_runner.py scanner4_continuous.py scanner4_backtest.py
       - name: Run Scanner 4 engine self-tests
         run: python -u scanner4_engine.py
       - name: Run Scanner 4 basket and runner self-tests

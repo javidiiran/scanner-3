@@ -106,7 +106,7 @@ Median zero-volume share across the 51 Futures contracts:
 
 The worst contracts have over 90% zero-volume 1m or 5m bars. A preliminary activity screen of 5m active share >=50% and 15m active share >=70% retains 31 of 51 Futures contracts. Adding 1m active share >=20% retains 28 of 51. These are research screens, not yet approved live thresholds.
 
-The first exact-engine replay produced 14 signals over two matured days:
+The first exact-engine replay covered 2026-12-07 through 2026-12-09 and produced 14 signals over two matured days:
 - BUY: 6 signals, 4 wins; gross average +0.667R and net average +0.297R at 10 bps.
 - SELL: 8 signals, 2 wins; gross average -0.375R and net average -0.952R at 10 bps.
 - Combined: 6 wins / 8 losses; gross average +0.071R; net average -0.417R at 10 bps.
@@ -117,7 +117,7 @@ This is too small to conclude that the production engine is invalid, but it expo
 
 ## 9. Early entry-family experiment — exploratory only
 
-On the original 14-day 5m / 30-day 15m Futures history, an entry-family comparison was run around exact Scanner Impulse MACD crosses. Results below use a 1 ATR 5m stop and 1.5R target, 24-hour holding cap, conservative same-bar stop handling, and an exploratory liquidity subset of 31 Futures assets (5m active share >=50%, 15m active share >=70%). These figures are not out-of-sample and are not production evidence.
+On the original 14-day 5m / 30-day 15m Futures history, an entry-family comparison was run around exact Scanner Impulse MACD crosses. Results below use a 1 ATR 5m stop and 1.5R target, 24-hour holding cap, conservative same-bar stop handling, and an exploratory liquidity subset of 31 Futures assets (5m active share >=50%, 15m active share >=70%). These figures are not out-of-sample and are not production evidence. The 31-asset subset was selected using the full available 14-day activity window, so it is a post-hoc research subset rather than a causal live liquidity gate. The updated replay script now calculates rolling activity ratios as of each entry time.
 
 The strongest preliminary candidate was the 4h cross followed by a 5m SQZMOM trigger with 15m Impulse MACD direction aligned:
 - 55 liquid-subset entries; 34 wins / 21 losses (61.8%).

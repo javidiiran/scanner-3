@@ -1357,7 +1357,7 @@ def load_state() -> dict:
     data = state.setdefault(STATE_KEY,{})
     defaults = {"last_stale_fingerprint":None,"signal_cooldowns_until":{},
         "pending_sqzmom15":{},"pending_rsi_fatigue":{},"pending_final_impulse5":{},"pending_final_impulse1m":{},"last_initial_sqzmom5_candle":{},
-        "daily_signal_history_date_tehran":None,"daily_signal_history":[],
+        "daily_signal_history_date_tehran":None,"daily_signal_history":[],"daily_signal_history_reset_generation":0,
         "last_cycle_filter_rejections":{},"last_cycle_filter_rejections_at_ms":None,
         "report_date_tehran":None,"report_counter_tehran":0,
         "initial_status_report_sent":False,"initial_status_report_visible_sent":False,
@@ -1375,12 +1375,30 @@ def load_state() -> dict:
     return state
 
 def save_state(state: dict) -> None:
-    """Atomically persist scanner state without legacy basket/exclusion merging."""
+    """Atomically persist state and honor a daily-history reset made by the live Telegram control."""
     STATE_PATH.parent.mkdir(parents=True, exist_ok=True)
     lock_path=STATE_PATH.with_suffix(".lock")
     with lock_path.open("a+",encoding="utf-8") as lock_handle:
         fcntl.flock(lock_handle.fileno(),fcntl.LOCK_EX)
         try:
+            # A scan cycle may still hold an older in-memory snapshot when the
+            # user presses DELETE DAILY SIGNALS. Never let that snapshot restore
+            # the history that the control just cleared.
+            try:
+                persisted=json.loads(STATE_PATH.read_text(encoding="utf-8"))
+                persisted_data=persisted.get(STATE_KEY,{}) if isinstance(persisted,dict) else {}
+            except (OSError,json.JSONDecodeError):
+                persisted_data={}
+            current=state.setdefault(STATE_KEY,{})
+            persisted_generation=int(persisted_data.get("daily_signal_history_reset_generation",0) or 0)
+            local_generation=int(current.get("daily_signal_history_reset_generation",0) or 0)
+            if persisted_generation>local_generation:
+                today=datetime.now(REPORT_TIMEZONE).date().isoformat()
+                current["daily_signal_history_reset_generation"]=persisted_generation
+                current["daily_signal_history_date_tehran"]=today
+                current["daily_signal_history"]=[]
+                current["daily_signal_count_tehran_date"]=today
+                current["daily_signal_count"]=0
             temporary=STATE_PATH.with_suffix(STATE_PATH.suffix+".tmp")
             temporary.write_text(json.dumps(state,ensure_ascii=False,indent=2),encoding="utf-8")
             temporary.replace(STATE_PATH)
@@ -1418,6 +1436,7 @@ def send_telegram(message: str) -> bool:
             {"text": "■ STOP SCAN", "callback_data": "scanner3_stop"},
         ],
         [{"text": "📋 MANUAL REPORT", "callback_data": "scanner3_manual_report"}],
+        [{"text": "🗑 حذف سیگنال های روزانه", "callback_data": "scanner3_clear_daily_signals"}],
     ]
     reply_markup = {"inline_keyboard": keyboard}
     try:

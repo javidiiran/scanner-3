@@ -37,8 +37,8 @@ The three motors differ only in their initial trigger and its required higher-ti
 
 ## Shared sequential confirmation path
 
-1. **15m + SMC:** after the motor trigger candle has closed, wait for a fresh closed 15m candle whose histogram-endpoint slope points in the signal direction. The Scanner 3 / LuxAlgo SMC Order Block algorithm must identify a direction-aligned confirmed box created after the trigger. The latest closed 15m price candle must close beyond that box in the signal direction. The breakout is not valid if the close does not clear the box.
-2. **5m:** only after the 15m slope and SMC breakout are confirmed, wait for a fresh closed 5m candle whose histogram-endpoint slope points in the signal direction. This confirmation must occur within 30 minutes of the 15m SMC breakout close. If it does not, expire that candidate.
+1. **15m SMC price breakout:** after the motor trigger candle has closed, the Scanner 3 / LuxAlgo SMC Order Block algorithm must identify a direction-aligned confirmed box created after the trigger. The latest closed 15m price candle must close beyond that box in the signal direction. The breakout is not valid if the close does not clear the box. **There is no separate 15m MACD-slope confirmation at this stage.** For Motor 3, the 15m MACD slope has already served as its initial trigger.
+2. **5m entry stage:** only after the 15m SMC price breakout, wait for a fresh closed 5m candle whose histogram-endpoint slope points in the signal direction. This alignment must occur within 30 minutes of the 15m SMC breakout close. If it does not, expire that candidate.
 3. **1m:** after 5m confirmation, wait without a time limit for the first closed 1m candle where the histogram-endpoint slope changes toward the signal direction. The slope may turn toward the signal even if the MD value is above or below zero. This is the final stage and emits the signal immediately.
 4. No completed stage is revisited. After the candidate advances, earlier alignment, 15m, and SMC gates are not rechecked.
 

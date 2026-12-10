@@ -292,8 +292,29 @@ def main():
         })
     pending_confirmed=[x for x in pending_rows if x["eventually_confirmed_within_4h"]]
     pending_unconfirmed=[x for x in pending_rows if not x["eventually_confirmed_within_4h"]]
+    actual_rows=payload.get("signals",[])
+    matched_actual=set()
+    no_gate_candidates=[]
+    for pending in sorted(pending_rows,key=lambda x:int(x["signal_time_ms"])):
+        matches=[(i,row) for i,row in enumerate(actual_rows)
+                 if i not in matched_actual and row.get("asset")==pending["asset"]
+                 and row.get("direction")==pending["direction"]
+                 and int(pending["signal_time_ms"])<=int(row.get("signal_time_ms",0))
+                 <=int(pending["signal_time_ms"])+4*60*60*1000]
+        if matches:
+            match_i,_=min(matches,key=lambda z:int(z[1].get("signal_time_ms",0)))
+            matched_actual.add(match_i)
+        no_gate_candidates.append(pending)
+    no_gate_candidates.extend(row for i,row in enumerate(actual_rows) if i not in matched_actual)
+    no_gate_candidates=dedupe_by_asset_direction(no_gate_candidates,1.0)
+    no_gate_stats=cost_aware_stats(no_gate_candidates) if no_gate_candidates else {"signals":0}
+    actual_stats=cost_aware_stats(actual_rows) if actual_rows else {"signals":0}
+
     summary["one_minute_pending_analysis"]={
         "raw_pending_calls":len(pending_templates),
+        "current_gate_actual_signals":actual_stats,
+        "no_1m_gate_counterfactual":no_gate_stats,
+        "no_1m_gate_candidate_count_before_cooldown":len(pending_rows)+len(actual_rows)-len(matched_actual),
         "deduplicated_matured_candidates":len(pending_rows),
         "confirmed_within_4h":len(pending_confirmed),
         "not_confirmed_within_4h":len(pending_unconfirmed),

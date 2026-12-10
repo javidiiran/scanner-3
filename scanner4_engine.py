@@ -173,6 +173,15 @@ def _advance_downstream_candidate(
     """One-way path: 15m slope + SMC -> 5m (30m max) -> 1m (unlimited)."""
     current = dict(state)
     filters = filter_overrides or {}
+    def emit_at_current(reason: str) -> CandidateResult:
+        rows_now = list(one_minute_candles)
+        event_time = int(rows_now[-1].get("time", 0)) + 60 * 1000 if rows_now else now_ms
+        try:
+            event_price = float(rows_now[-1]["close"]) if rows_now else None
+        except (KeyError, TypeError, ValueError, OverflowError):
+            event_price = None
+        return CandidateResult({"stage": "IDLE"}, emitted=True, reason=reason,
+                               reasons=(reason,), event_time_ms=event_time, event_price=event_price)
     stage = current.get("stage", "IDLE")
     if stage == "WAIT_15M_5M_OB" and now_ms - int(current.get("created_at_ms", now_ms)) >= FOUR_HOURS_MS:
         return CandidateResult({"stage": "IDLE"}, reason="stage1_expired", reasons=("stage1_expired",))
@@ -197,6 +206,8 @@ def _advance_downstream_candidate(
             current["five_minute_confirmed_at_ms"]=now_ms
             current["one_minute_wait_started_at_ms"]=now_ms
             current["last_1m_slope"]=minute_slopes[-1] if minute_slopes else 0
+            if not filters.get("1m", True):
+                return emit_at_current("one_minute_filter_bypassed")
         return CandidateResult(current,reason="smc_confirmed" if filters.get("smc", True) else "smc_filter_bypassed",
                                reasons=("fifteen_minute_slope_confirmed" if filters.get("15m_slope", True) else "fifteen_minute_slope_bypassed",
                                         "smc_confirmed" if filters.get("smc", True) else "smc_filter_bypassed"))
@@ -211,6 +222,8 @@ def _advance_downstream_candidate(
             current["five_minute_confirmed_at_ms"]=now_ms
             current["one_minute_wait_started_at_ms"]=now_ms
             current["last_1m_slope"]=minute_slopes[-1] if minute_slopes else 0
+            if not filters.get("1m", True):
+                return emit_at_current("one_minute_filter_bypassed")
             return CandidateResult(current,reason="five_minute_slope_confirmed",
                                    reasons=("five_minute_slope_confirmed",))
         return CandidateResult(current,reason="waiting_5m_slope",reasons=("waiting_5m_slope",))

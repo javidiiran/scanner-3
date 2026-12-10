@@ -84,10 +84,13 @@ def event_features(candles, index, timeframe, md, signal, atr, adx):
     er=s._timeframe_efficiency_ratio(candles[:index+1],14)
     ema=s.ema([float(x.close) for x in candles[:index+1]],20)
     ema_slope=(float(ema[-1])-float(ema[-4]))/float(atr_now) if len(ema)>=4 and ema[-1] is not None and ema[-4] is not None and atr_now else None
-    avg_vol=sum(max(0.0,float(x.volume)) for x in candles[max(0,index-20):index])/max(1,min(20,index))
+    prior=candles[max(0,index-20):index]
+    avg_vol=sum(max(0.0,float(x.volume)) for x in prior)/max(1,len(prior))
     vol_ratio=float(candles[index].volume)/avg_vol if avg_vol>0 else None
+    active_ratio20=sum(1 for x in candles[max(0,index-19):index+1] if float(x.volume)>0)/min(20,index+1)
     rng=max(0.0,float(candles[index].high)-float(candles[index].low))
     clv=(float(candles[index].close)-float(candles[index].low))/rng if rng>0 else .5
+    body=abs(float(candles[index].close)-float(candles[index].open))
     hist=(float(md[index])-float(signal[index])) if md[index] is not None and signal[index] is not None else None
     hist_prev=(float(md[index-3])-float(signal[index-3])) if index>=3 and md[index-3] is not None and signal[index-3] is not None else None
     roc3=(close/float(candles[index-3].close)-1.0) if index>=3 and candles[index-3].close else None
@@ -98,6 +101,9 @@ def event_features(candles, index, timeframe, md, signal, atr, adx):
         "er":float(er) if er is not None else None,
         "ema20_slope_atr":ema_slope,
         "volume_ratio":vol_ratio,
+        "active_ratio20":active_ratio20,
+        "range_atr":rng/float(atr_now) if atr_now else None,
+        "body_atr":body/float(atr_now) if atr_now else None,
         "close_location":clv,
         "macd_hist_atr":hist/float(atr_now) if hist is not None and atr_now else None,
         "macd_hist_change3_atr":(hist-hist_prev)/float(atr_now) if hist is not None and hist_prev is not None and atr_now else None,
@@ -107,10 +113,16 @@ def event_features(candles, index, timeframe, md, signal, atr, adx):
 def discover_cross_events(data_dir, coverage):
     events=[]
     assets=sorted({key[0] for key in coverage})
+    btc_cache={}
+    for venue in ("spot","futures"):
+        for tf in ("1h","4h","1d"):
+            btc_cache[(venue,tf)]=load_candles(data_dir,coverage.get(("BTC",venue,tf)))
+    btc_close_cache={(venue,tf):[x.time+TF_MS[tf] for x in rows] for (venue,tf),rows in btc_cache.items()}
     for asset in assets:
         for venue in ("spot","futures"):
             daily=load_candles(data_dir,coverage.get((asset,venue,"1d")))
             if not daily: continue
+            btc_daily=btc_cache.get((venue,"1d"),[])
             for tf in ("1h","4h"):
                 candles=load_candles(data_dir,coverage.get((asset,venue,tf)))
                 if len(candles)<80: continue
@@ -129,13 +141,24 @@ def discover_cross_events(data_dir, coverage):
                     last_close_ms=int(candles[-1].time)+TF_MS[tf]
                     matured=bool(event_ms+HORIZONS[tf]*TF_MS[tf] <= last_close_ms)
                     context=daily_context(daily,event_ms)
+                    btc_context=daily_context(btc_daily,event_ms) if btc_daily else {"daily_direction":None,"daily_adx":None,"daily_er":None}
                     features=event_features(candles,index,tf,md,signal,atr,adx)
+                    btc_rows=btc_cache.get((venue,tf),[])
+                    btc_closes=btc_close_cache.get((venue,tf),[])
+                    btc_i=bisect.bisect_right(btc_closes,event_ms)-1
+                    btc_roc3=(float(btc_rows[btc_i].close)/float(btc_rows[btc_i-3].close)-1.0) if btc_i>=3 and btc_rows[btc_i-3].close else None
+                    relative_roc3=(features["roc3"]-btc_roc3) if features.get("roc3") is not None and btc_roc3 is not None else None
                     events.append({
                         "asset":asset,"venue":venue,"timeframe":tf,
                         "direction":direction,"event_index":index,
                         "event_time_ms":event_ms,"event_label":label,
                         "event_matured":matured,"series_length":len(candles),
-                        "bars_to_barrier":bars,**context,**features,
+                        "bars_to_barrier":bars,
+                        "btc_daily_direction":btc_context.get("daily_direction"),
+                        "btc_daily_adx":btc_context.get("daily_adx"),
+                        "btc_daily_er":btc_context.get("daily_er"),
+                        "btc_roc3":btc_roc3,"relative_roc3":relative_roc3,
+                        **context,**features,
                     })
     return events
 
@@ -170,8 +193,17 @@ def evaluate_cross_rules(events):
         "adx_rising":lambda r:r["adx_rising"],
         "er_ge_0_20":lambda r:r["er"] is not None and r["er"]>=.20,
         "volume_ratio_ge_1_2":lambda r:r["volume_ratio"] is not None and r["volume_ratio"]>=1.2,
+        "active_ratio20_ge_0_5":lambda r:r["active_ratio20"]>=.5,
+        "ema20_slope_aligned":lambda r:r["ema20_slope_atr"] is not None and r["ema20_slope_atr"]*(1 if r["direction"]=="BUY" else -1)>0,
+        "macd_hist_acceleration_aligned":lambda r:r["macd_hist_change3_atr"] is not None and r["macd_hist_change3_atr"]*(1 if r["direction"]=="BUY" else -1)>0,
+        "roc3_aligned":lambda r:r["roc3"] is not None and r["roc3"]*(1 if r["direction"]=="BUY" else -1)>0,
+        "btc_relative_strength_aligned":lambda r:r["relative_roc3"] is not None and r["relative_roc3"]*(1 if r["direction"]=="BUY" else -1)>0,
+        "close_location_directional":lambda r:r["close_location"]>=.65 if r["direction"]=="BUY" else r["close_location"]<=.35,
+        "range_expansion_ge_1_2_atr":lambda r:r["range_atr"] is not None and r["range_atr"]>=1.2,
+        "daily_aligned_btc_aligned":lambda r:r["daily_direction"]==r["direction"] and r["btc_daily_direction"]==r["direction"],
         "adx_rising_and_er":lambda r:r["adx_rising"] and r["er"] is not None and r["er"]>=.20,
         "daily_aligned_adx_er":lambda r:r["daily_direction"]==r["direction"] and r["adx_rising"] and r["er"] is not None and r["er"]>=.20,
+        "daily_aligned_ema_hist":lambda r:r["daily_direction"]==r["direction"] and r["ema20_slope_atr"] is not None and r["macd_hist_change3_atr"] is not None and r["ema20_slope_atr"]*(1 if r["direction"]=="BUY" else -1)>0 and r["macd_hist_change3_atr"]*(1 if r["direction"]=="BUY" else -1)>0,
     }
     out={}
     for tf in ("1h","4h"):
@@ -204,6 +236,11 @@ def oos_cross_rules(events):
                 "daily_aligned":lambda r:r["daily_direction"]==r["direction"],
                 "daily_not_opposed":lambda r:r["daily_direction"] in (None,r["direction"]),
                 "adx_rising_er":lambda r:r["adx_rising"] and r["er"] is not None and r["er"]>=.20,
+                "ema20_slope_aligned":lambda r:r["ema20_slope_atr"] is not None and r["ema20_slope_atr"]*(1 if r["direction"]=="BUY" else -1)>0,
+                "macd_hist_acceleration_aligned":lambda r:r["macd_hist_change3_atr"] is not None and r["macd_hist_change3_atr"]*(1 if r["direction"]=="BUY" else -1)>0,
+                "btc_relative_strength_aligned":lambda r:r["relative_roc3"] is not None and r["relative_roc3"]*(1 if r["direction"]=="BUY" else -1)>0,
+                "daily_aligned_btc_aligned":lambda r:r["daily_direction"]==r["direction"] and r["btc_daily_direction"]==r["direction"],
+                "daily_aligned_ema_hist":lambda r:r["daily_direction"]==r["direction"] and r["ema20_slope_atr"] is not None and r["macd_hist_change3_atr"] is not None and r["ema20_slope_atr"]*(1 if r["direction"]=="BUY" else -1)>0 and r["macd_hist_change3_atr"]*(1 if r["direction"]=="BUY" else -1)>0,
                 "daily_aligned_adx_er":lambda r:r["daily_direction"]==r["direction"] and r["adx_rising"] and r["er"] is not None and r["er"]>=.20,
             }.items():
                 sel=[r for r in test if fn(r)]

@@ -125,7 +125,8 @@ def discover_cross_events(data_dir, coverage):
                         continue
                     last_seen[direction]=event_ms
                     label,bars,_maturity_check=first_barrier_label(candles,index,tf,atr)
-                    matured=bool(index+HORIZONS[tf] < len(candles))
+                    last_close_ms=int(candles[-1].time)+TF_MS[tf]
+                    matured=bool(event_ms+HORIZONS[tf]*TF_MS[tf] <= last_close_ms)
                     context=daily_context(daily,event_ms)
                     features=event_features(candles,index,tf,md,signal,atr,adx)
                     events.append({
@@ -345,6 +346,9 @@ def main():
             "matured":sum(bool(r.get("event_matured")) for r in subset),
             "index_min":min((int(r["event_index"]) for r in subset),default=None),
             "index_max":max((int(r["event_index"]) for r in subset),default=None),
+            "series_lengths":sorted({int(r["series_length"]) for r in subset}),
+            "event_time_min":min((int(r["event_time_ms"]) for r in subset),default=None),
+            "event_time_max":max((int(r["event_time_ms"]) for r in subset),default=None),
         }
     payload={
         "dataset":{"assets":len({k[0] for k in coverage}),"coverage_rows":len(coverage),

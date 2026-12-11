@@ -313,16 +313,22 @@ def make_chart(sym,path,direction=None):
         _format_chart_time_axis(ax,cs)
     price.set_ylabel("Price");im1.set_ylabel("Impulse");ra.set_ylabel("RSI");im15.set_ylabel("Impulse");im5.set_ylabel("Impulse")
     fig.savefig(path,dpi=130,bbox_inches="tight");plt.close(fig)
-def send_signal_charts(symbols,signals):
+def send_signal_charts(symbols,signals,archive_dir=None):
     token=os.getenv("TELEGRAM_BOT_TOKEN","").strip();chat=os.getenv("TELEGRAM_CHAT_ID","").strip()
-    if not token or not chat:return
+    if (not token or not chat) and archive_dir is None:return
     import requests
     dirs={x["symbol"]:x["direction"] for x in signals}
+    archive_charts=Path(archive_dir)/"charts" if archive_dir else None
+    if archive_charts is not None:archive_charts.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory() as d:
         for i,sym in enumerate(dict.fromkeys(symbols)):
             try:
                 path=str(Path(d)/f"scanner5_{i}.png");make_chart(sym,path,dirs.get(sym))
-                with open(path,"rb") as f:
-                    r=requests.post(f"https://api.telegram.org/bot{token}/sendPhoto",data={"chat_id":chat,"caption":f"Scanner 5 chart | {sym}"},files={"photo":f},timeout=90);r.raise_for_status()
-                    if not r.json().get("ok"):raise RuntimeError("Telegram sendPhoto returned ok=false")
+                if archive_charts is not None:
+                    safe_symbol="".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in str(sym))
+                    (archive_charts/f"{safe_symbol}.png").write_bytes(Path(path).read_bytes())
+                if token and chat:
+                    with open(path,"rb") as f:
+                        r=requests.post(f"https://api.telegram.org/bot{token}/sendPhoto",data={"chat_id":chat,"caption":f"Scanner 5 chart | {sym}"},files={"photo":f},timeout=90);r.raise_for_status()
+                        if not r.json().get("ok"):raise RuntimeError("Telegram sendPhoto returned ok=false")
             except Exception as e:print(f"Chart skipped {sym}: {e}")

@@ -7,6 +7,8 @@ on:
       - "scanner5_display.py"
       - "scanner5_continuous.py"
       - "SCANNER5_SPEC.md"
+      - "README.md"
+      - "daily_report_state.json"
       - ".github/workflows/scanner5-live.yml"
       - "requirements.txt"
   workflow_dispatch:
@@ -18,6 +20,9 @@ on:
       - "scanner5_continuous.py"
       - ".github/workflows/scanner5-validation.yml"
       - "requirements.txt"
+      - "SCANNER5_SPEC.md"
+      - "README.md"
+      - "daily_report_state.json"
 permissions:
   contents: read
 jobs:
@@ -40,6 +45,10 @@ jobs:
           candles = [scanner.Candle(i * 3600000, 100+i*0.1, 101+i*0.1, 99+i*0.1, 100.5+i*0.1, 1000) for i in range(300)]
           assert scanner.calculate_technical_rating(candles) in {"BUY", "SELL", "NEUTRAL"}
           assert scanner.signal_slope(candles) == 0
+          flat = [scanner.Candle(i*3600000, 100, 100, 100, 100, 0) for i in range(300)]
+          assert scanner.rsi([c.close for c in flat])[-1] == 50.0
+          assert scanner.adx_values(flat)[-1] == 0.0
+          assert scanner.ticker_price({}) is None and scanner.fmt_price(None) == "N/A"
           phase = scanner.analyze_hourly_market_phase(candles)
           assert "regime" in phase and "phase" in phase
           original = scanner.impulse
@@ -48,6 +57,30 @@ jobs:
           scanner.impulse = original
           import math, os, tempfile
           import scanner5_display as display
+          import scanner5_continuous as continuous
+          from pathlib import Path
+          from datetime import datetime
+          from zoneinfo import ZoneInfo
+          continuous.DAILY_STATE = Path(os.path.join(tempfile.gettempdir(), "scanner5-validation-daily-state.json"))
+          try: os.unlink(continuous.DAILY_STATE)
+          except FileNotFoundError: pass
+          due = datetime(2026, 12, 11, 23, 50, tzinfo=ZoneInfo("Asia/Tehran"))
+          assert continuous.due_daily(due)
+          continuous.mark_daily(due.date().isoformat())
+          assert not continuous.due_daily(due)
+          os.unlink(continuous.DAILY_STATE)
+          original_slope = scanner.signal_slope
+          original_cross = scanner.last_closed_cross
+          original_smc = scanner.latest_confirmed_smc_box
+          scanner.fetch_candles = lambda _symbol, _tf: candles
+          scanner.signal_slope = lambda _cs: 1
+          scanner.last_closed_cross = lambda _cs: {"direction":"BUY","time":candles[-1].time,"index":len(candles)-1}
+          scanner.latest_confirmed_smc_box = lambda _cs: {"bias":1,"kind":"internal","created_time":candles[-1].time}
+          assert scanner.analyze_symbol("TEST", {"bias":1})[1]["confirmed"]
+          assert not scanner.analyze_symbol("TEST", {"bias":-1})[1]["confirmed"]
+          scanner.signal_slope = original_slope
+          scanner.last_closed_cross = original_cross
+          scanner.latest_confirmed_smc_box = original_smc
           original_fetch = scanner.fetch_candles
           def fake_candles(_symbol, _tf):
               result = []

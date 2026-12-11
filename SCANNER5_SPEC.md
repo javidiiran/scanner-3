@@ -1,22 +1,40 @@
 # Scanner 5 — independent production contract
 
 ## Scope and isolation
-- Only this repository hosts Scanner 5. Scanner 7.97 is not modified or imported.
-- Kraken Futures only: every active/tradeable Futures instrument is scanned. No baskets, rankings, spot instruments, order execution, or inherited Scanner 4/7.97 signal engines.
-- BTC (PF_XBTUSD) and XAUT (PF_XAUTUSD) remain permanent report-context symbols.
+- Scanner 5 lives only in this repository. Scanner 7.97 is not modified or imported.
+- Kraken Futures only: scan every active, tradeable Futures instrument. No baskets, rankings, spot instruments, order execution, or inherited Scanner 4/7.97 signal engines.
+- BTC (PF_XBTUSD) and XAUT (PF_XAUTUSD) are permanent report-context symbols.
 
 ## Signal engine
-1. Closed Kraken Futures candles only.
+1. Use closed Kraken Futures candles only; the still-forming candle is discarded.
 2. On 1h, detect the cross of LazyBear Impulse MACD MD and its 9-period SMA signal line.
-3. The cross direction is eligible on its own closed 1h cross candle and the next three closed 1h candles (age 0–3). A later opposite cross replaces the active cross because only the latest closed 1h cross is considered.
-4. Sole confirmation: slope of RSI Signal, calculated as EMA(9) of RSI(14), the two-line RSI construction. The latest closed EMA(9) value must be higher than its prior closed value for BUY, or lower for SELL, simultaneously on 1h, 5m and 1m.
-5. No other filter, gate, score, basket, cooldown, SMC condition or market-state condition blocks a signal.
+3. The cross candle and the next five closed 1h candles are eligible (age 0–5). A newer opposite or same-direction cross replaces the older cross because only the latest closed cross is evaluated. Emit at most one signal per symbol/cross.
+4. Calculate RSI(14), then EMA(9) of the RSI values as the RSI Signal line. The latest closed Signal-line value must be higher than its prior value for BUY, or lower for SELL, simultaneously on 1h, 5m and 1m.
+5. Dual SMC confirmation is required: the latest still-active, unmitigated 15m order block for the symbol AND the latest still-active, unmitigated 15m order block for BTC must both have the signal direction. Internal and Swing OBs are considered; the newest surviving block across those types wins. Missing or opposite-direction blocks reject the signal. BTC data is fetched once per scan cycle and reused.
+6. No ADX/ER, Technical Rating, RSI-fatigue, basket, or market-phase condition blocks a signal. Technical Ratings and BTC/XAUT market phase are report-only.
 
-## Display and reports
-- Telegram control buttons, manual report, automatic 23:50 Tehran daily report, BTC/XAUT context, per-signal charts and chart overlays.
-- SMC is display-only. The 15m order-block overlay is drawn on the 1h price chart; it is not read by the engine.
-- Charts include 1h price with 15m SMC boxes, 1h Impulse MD + signal, 1h RSI + EMA(9) signal, 15m Impulse and 5m Impulse.
-- Daily history stores signal time and entry price for the manual report. No orders are placed.
+## Reports and controls
+- Telegram controls: START SCAN, STOP SCAN, MANUAL DAILY REPORT, CLEAR TODAY SIGNALS.
+- Manual reports remain available while market scanning is stopped or running. Manual and scheduled reports run independently of the market scan.
+- Automatic signal reports are sent when a new signal is emitted; the daily aggregate report runs from 23:50 Tehran time and is marked sent only after successful Telegram delivery.
+- Manual/daily reports include today's Tehran-time signal history, entry and current prices (current price is N/A when no live ticker is available), movement against signal direction, per-symbol Technical Rating and Impulse status on 5m/15m/30m/1h/4h/1d, and BTC/XAUT 1h context.
+- Historical records without the dual-SMC engine metadata are explicitly labeled as legacy; they are not retroactively represented as dual-SMC-confirmed.
 
-## State
-All Scanner 4/7.97 state is discarded; Scanner 5 starts with a fresh scanner5_v1 state namespace.
+## Charts
+Each BTC, XAUT and signaled-symbol chart has five stacked panels:
+1. 1h price candles with active 15m Internal/Swing SMC order-block overlays.
+2. 1h Impulse MD and Signal lines.
+3. 1h RSI(14) and RSI Signal EMA(9).
+4. 15m Impulse MD and Signal lines.
+5. 5m Impulse MD and Signal lines.
+
+## Technical calculations
+- Impulse MD uses typical price, SMMA(34) of highs/lows, ZLEMA(34), and the difference outside the SMMA channel; the signal is SMA(9) of MD.
+- RSI uses Wilder smoothing with period 14; a fully flat market yields RSI 50. The RSI Signal is EMA(9) of valid RSI values.
+- Technical Rating is an internal TradingView-style approximation using 15 moving-average and 11 oscillator votes; it is informational, not an entry gate.
+- BTC/XAUT hourly phase uses ADX(14), ER(20), volatility compression, EMA(20/50), RSI(14), Impulse alignment/histogram and 48-bar range location. It is informational only.
+
+## State and safety
+- Runtime signal history is stored under the scanner5_v1 namespace; the daily-report receipt is stored separately so a live scan cannot overwrite the 23:50 delivery marker.
+- Existing legacy signal history is retained but labeled.
+- No orders are ever placed.

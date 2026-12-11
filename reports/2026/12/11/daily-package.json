@@ -1,0 +1,137 @@
+{
+  "date_tehran": "2026-12-11",
+  "updated_at_tehran": "2026-12-11T23:28:36.182375+03:30",
+  "signal_count": 4,
+  "signals": [
+    {
+      "symbol": "PF_DEXEUSD",
+      "direction": "SELL",
+      "signal_time_ms": 1797015688226,
+      "signal_price": 0.872,
+      "cross_time_ms": 1797008400000,
+      "age": 1,
+      "slopes": {
+        "1h": -1,
+        "5m": -1,
+        "1m": -1
+      },
+      "smc": {
+        "bias": -1,
+        "kind": "internal",
+        "created_time": 1797001200000
+      },
+      "btc_smc": {
+        "bias": -1,
+        "kind": "internal",
+        "created_time": 1796999400000,
+        "opposite_touch_by_direction": {
+          "BUY": true,
+          "SELL": false
+        }
+      },
+      "symbol_counter_smc_touch": false,
+      "btc_counter_smc_touch": false,
+      "engine_version": "scanner5-dual-smc-v4"
+    },
+    {
+      "symbol": "PF_CTSIUSD",
+      "direction": "SELL",
+      "signal_time_ms": 1797015688226,
+      "signal_price": 0.01726,
+      "cross_time_ms": 1797012000000,
+      "age": 0,
+      "slopes": {
+        "1h": -1,
+        "5m": -1,
+        "1m": -1
+      },
+      "smc": {
+        "bias": -1,
+        "kind": "internal",
+        "created_time": 1796999400000
+      },
+      "btc_smc": {
+        "bias": -1,
+        "kind": "internal",
+        "created_time": 1796999400000,
+        "opposite_touch_by_direction": {
+          "BUY": true,
+          "SELL": false
+        }
+      },
+      "symbol_counter_smc_touch": false,
+      "btc_counter_smc_touch": false,
+      "engine_version": "scanner5-dual-smc-v4"
+    },
+    {
+      "symbol": "PF_MOGUSD",
+      "direction": "SELL",
+      "signal_time_ms": 1797015688226,
+      "signal_price": 6.106e-08,
+      "cross_time_ms": 1797012000000,
+      "age": 0,
+      "slopes": {
+        "1h": -1,
+        "5m": -1,
+        "1m": -1
+      },
+      "smc": {
+        "bias": -1,
+        "kind": "internal",
+        "created_time": 1797012900000
+      },
+      "btc_smc": {
+        "bias": -1,
+        "kind": "internal",
+        "created_time": 1796999400000,
+        "opposite_touch_by_direction": {
+          "BUY": true,
+          "SELL": false
+        }
+      },
+      "symbol_counter_smc_touch": false,
+      "btc_counter_smc_touch": false,
+      "engine_version": "scanner5-dual-smc-v4"
+    },
+    {
+      "symbol": "PF_PORTALUSD",
+      "direction": "SELL",
+      "signal_time_ms": 1797016031005,
+      "signal_price": 0.01956,
+      "cross_time_ms": 1797012000000,
+      "age": 0,
+      "slopes": {
+        "1h": -1,
+        "5m": -1,
+        "1m": -1
+      },
+      "smc": {
+        "bias": -1,
+        "kind": "internal",
+        "created_time": 1796997600000
+      },
+      "btc_smc": {
+        "bias": -1,
+        "kind": "internal",
+        "created_time": 1796999400000,
+        "opposite_touch_by_direction": {
+          "BUY": true,
+          "SELL": false
+        }
+      },
+      "symbol_counter_smc_touch": false,
+      "btc_counter_smc_touch": false,
+      "engine_version": "scanner5-dual-smc-v4"
+    }
+  ],
+  "reports": [
+    {
+      "cycle_id": "20261211T232828_748445-2498",
+      "report_type": "automatic",
+      "created_at_tehran": "2026-12-11T23:28:36.181828+03:30",
+      "report_file": "20261211T232828_748445-2498/automatic-report.txt",
+      "metadata_file": "20261211T232828_748445-2498/metadata.json",
+      "charts": []
+    }
+  ]
+}\n

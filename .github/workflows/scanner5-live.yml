@@ -16,7 +16,6 @@ on:
     - cron: "0 */6 * * *"
 permissions:
   contents: write
-  actions: write
 concurrency:
   group: scanner5-live
   cancel-in-progress: true
@@ -28,57 +27,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: true
-      - name: Delete all previous completed Actions runs
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPOSITORY: ${{ github.repository }}
-        run: |
-          python - <<'PY'
-          import os
-          import requests
-
-          repository = os.environ["REPOSITORY"]
-          token = os.environ["GH_TOKEN"]
-          api = f"https://api.github.com/repos/{repository}/actions/runs"
-          headers = {
-              "Accept": "application/vnd.github+json",
-              "Authorization": f"Bearer {token}",
-              "X-GitHub-Api-Version": "2022-11-28",
-          }
-          session = requests.Session()
-          session.headers.update(headers)
-
-          # Collect IDs before deleting: deleting during pagination can shift pages.
-          completed_runs = []
-          page = 1
-          while True:
-              response = session.get(
-                  api, params={"per_page": 100, "page": page}, timeout=30
-              )
-              response.raise_for_status()
-              runs = response.json().get("workflow_runs", [])
-              if not runs:
-                  break
-              completed_runs.extend(
-                  run["id"] for run in runs if run.get("status") == "completed"
-              )
-              if len(runs) < 100:
-                  break
-              page += 1
-
-          deleted = 0
-          for run_id in completed_runs:
-              response = session.delete(f"{api}/{run_id}", timeout=30)
-              if response.status_code in (204, 404):
-                  deleted += 1
-              else:
-                  response.raise_for_status()
-
-          print(
-              f"Deleted {deleted} previous completed Actions runs. "
-              "All non-completed runs were preserved."
-          )
-          PY
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -218,7 +166,75 @@ jobs:
           scanner.fetch_candles = saved_fetch
           scanner.last_closed_cross = saved_cross
           scanner.impulse = saved_impulse
+          # Golden bypass must still pass every remaining RSI/SMC gate.
+          saved_latest_smc = scanner.latest_confirmed_smc_box
+          saved_opposite_touch = display._smc_recent_opposite_touch
+          scanner.signal_slope = lambda _cs: 1
+          scanner.latest_confirmed_smc_box = lambda _cs: {"bias":1,"kind":"internal","created_time":candles[-2].time}
+          display._smc_recent_opposite_touch = lambda _cs, _direction, _count: False
+          btc_buy_smc = {"bias":1,"kind":"internal","created_time":candles[-2].time,
+                         "opposite_touch_by_direction":{"BUY":False,"SELL":True}}
+          _, full_pass = scanner.analyze_symbol(
+              "TEST", btc_buy_smc,
+              {"direction":"BUY","age":3,"golden":True,
+               "cross":{"direction":"BUY","time":candles[-4].time}}
+          )
+          assert full_pass["confirmed"] is True
+          scanner.latest_confirmed_smc_box = lambda _cs: {"bias":-1,"kind":"internal","created_time":candles[-2].time}
+          _, symbol_smc_fail = scanner.analyze_symbol(
+              "TEST", btc_buy_smc,
+              {"direction":"BUY","age":3,"golden":True,
+               "cross":{"direction":"BUY","time":candles[-4].time}}
+          )
+          assert symbol_smc_fail["confirmed"] is False
+          assert symbol_smc_fail["filter_trace"]["symbol_smc"]["passed"] is False
+          scanner.latest_confirmed_smc_box = lambda _cs: {"bias":1,"kind":"internal","created_time":candles[-2].time}
+          display._smc_recent_opposite_touch = lambda _cs, _direction, _count: True
+          _, symbol_touch_fail = scanner.analyze_symbol(
+              "TEST", btc_buy_smc,
+              {"direction":"BUY","age":3,"golden":True,
+               "cross":{"direction":"BUY","time":candles[-4].time}}
+          )
+          assert symbol_touch_fail["confirmed"] is False
+          assert symbol_touch_fail["filter_trace"]["symbol_no_opposite_touch"]["passed"] is False
+          display._smc_recent_opposite_touch = lambda _cs, _direction, _count: False
+          _, btc_smc_fail = scanner.analyze_symbol(
+              "TEST", {"bias":-1,"opposite_touch_by_direction":{"BUY":False}},
+              {"direction":"BUY","age":3,"golden":True,
+               "cross":{"direction":"BUY","time":candles[-4].time}}
+          )
+          assert btc_smc_fail["confirmed"] is False
+          assert btc_smc_fail["filter_trace"]["btc_smc_direction"]["passed"] is False
+          _, btc_touch_fail = scanner.analyze_symbol(
+              "TEST", {"bias":1,"opposite_touch_by_direction":{"BUY":True}},
+              {"direction":"BUY","age":3,"golden":True,
+               "cross":{"direction":"BUY","time":candles[-4].time}}
+          )
+          assert btc_touch_fail["confirmed"] is False
+          assert btc_touch_fail["filter_trace"]["btc_no_opposite_touch"]["passed"] is False
+          # BTC and XAUT cannot use the altcoin golden-time bypass.
+          _, xaut_no_bypass = scanner.analyze_symbol(
+              "PF_XAUTUSD", None,
+              {"direction":"BUY","age":3,"golden":True,
+               "cross":{"direction":"BUY","time":candles[-4].time}}
+          )
+          assert xaut_no_bypass.get("golden_btc_bypass") is not True
+          assert xaut_no_bypass.get("cross") is None
+          scanner.latest_confirmed_smc_box = saved_latest_smc
+          display._smc_recent_opposite_touch = saved_opposite_touch
           scanner.signal_slope = saved_slope
+          summary = scanner.summarize_filter_results({
+              "native":{"cross":{"direction":"BUY","time":1},"age":2,"filter_trace":{}},
+              "golden":{"cross":{"direction":"BUY","time":1},"age":3,
+                        "golden_btc_bypass":True,"filter_trace":{}},
+              "expired":{"cross":{"direction":"SELL","time":2},"age":7,"filter_trace":{}},
+              "none":{"cross":None,"filter_trace":{}},
+          })
+          assert summary["symbol_cross_found"] == 2
+          assert summary["symbol_cross_expired"] == 1
+          assert summary["golden_btc_bypass"] == 1
+          assert summary["golden_btc_valid"] == 1
+          assert summary["valid_cross"] == 2
           btc_expired = {"direction":"BUY","age":6,"golden":False}
           assert not scanner.is_golden_signal("BUY", btc_expired)
           golden_text = scanner.build_message(

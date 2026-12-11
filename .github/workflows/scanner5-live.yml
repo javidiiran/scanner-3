@@ -164,9 +164,7 @@ jobs:
           assert bypass_result["cross_source"] == "btc_golden_impulse_alignment"
           assert bypass_result["filter_trace"]["rsi_slope"]["entered"] is True
           assert bypass_result["confirmed"] is False
-          scanner.fetch_candles = saved_fetch
-          scanner.last_closed_cross = saved_cross
-          scanner.impulse = saved_impulse
+          # Keep the mocks active through the full golden-bypass gate tests.
           # Golden bypass must still pass every remaining RSI/SMC gate.
           saved_latest_smc = scanner.latest_confirmed_smc_box
           saved_opposite_touch = display._smc_recent_opposite_touch
@@ -224,6 +222,9 @@ jobs:
           scanner.latest_confirmed_smc_box = saved_latest_smc
           display._smc_recent_opposite_touch = saved_opposite_touch
           scanner.signal_slope = saved_slope
+          scanner.fetch_candles = saved_fetch
+          scanner.last_closed_cross = saved_cross
+          scanner.impulse = saved_impulse
           summary = scanner.summarize_filter_results({
               "native":{"cross":{"direction":"BUY","time":1},"age":2,"filter_trace":{}},
               "golden":{"cross":{"direction":"BUY","time":1},"age":3,

@@ -1204,40 +1204,46 @@ def _momentum_color_rows(item: dict[str, Any]) -> list[str]:
     ]
 
 
-def _advance_post_smc_macd_engine(data: dict[str, Any], bundles: dict[str, Any],
-                                  now_ms: int) -> list[dict[str, Any]]:
-    """Independent one-hour post-SMC 5m SQZMOM color-transition monitor."""
+def _activate_post_smc_macd_monitors(data: dict[str, Any],
+                                     reported_signals: list[dict[str, Any]],
+                                     activated_at_ms: int) -> int:
+    """Start a fresh 60-minute window only after the original motor report is delivered."""
     monitors = data.setdefault("post_smc_macd_monitors", {})
-    event_keys = set(data.setdefault("post_smc_macd_event_keys", []))
-    candidates = data.setdefault("candidates", {})
-
-    for candidate in candidates.values():
-        if not isinstance(candidate, dict):
+    activated = 0
+    for signal in reported_signals:
+        if not isinstance(signal, dict) or signal.get("motor_id") not in ("motor1", "motor2", "motor3"):
             continue
-        try:
-            smc_time = int(candidate.get("smc_confirmed_at_ms", 0) or 0)
-            direction = str(candidate.get("direction", "")).upper()
-            symbol = str(candidate.get("symbol", ""))
-        except (TypeError, ValueError):
-            continue
+        symbol = str(signal.get("symbol", ""))
+        direction = str(signal.get("direction", "")).upper()
+        smc_time = int(signal.get("smc_confirmed_at_ms", 0) or 0)
+        signal_time = int(signal.get("confirmed_at", 0) or 0)
         if not symbol or direction not in ("BUY", "SELL") or smc_time <= 0:
             continue
-        expires_at = smc_time + 60 * 60 * 1000
-        if now_ms > expires_at:
+        monitor_key = f"{symbol}|{direction}|{signal_time or smc_time}"
+        if monitor_key in monitors:
             continue
-        monitor_key = f"{symbol}|{direction}|{smc_time}"
-        monitors.setdefault(monitor_key, {
+        monitors[monitor_key] = {
             "symbol": symbol, "direction": direction,
-            "motor_id": candidate.get("motor_id"),
-            "basket_id": candidate.get("basket_id"),
-            "trigger_bar_time_ms": candidate.get("trigger_bar_time_ms"),
-            "trigger_confirmed_at_ms": candidate.get("trigger_confirmed_at_ms"),
+            "motor_id": signal.get("motor_id"),
+            "basket_id": signal.get("basket_id"),
+            "trigger_bar_time_ms": signal.get("trigger_bar_time_ms"),
+            "trigger_confirmed_at_ms": signal.get("trigger_confirmed_at_ms"),
             "smc_confirmed_at_ms": smc_time,
-            "smc_order_block": candidate.get("smc_order_block", {}),
-            "activated_at_ms": now_ms, "expires_at_ms": expires_at,
+            "smc_order_block": signal.get("smc_order_block", {}),
+            "activated_at_ms": activated_at_ms,
+            "monitor_started_at_ms": activated_at_ms,
+            "expires_at_ms": activated_at_ms + 60 * 60 * 1000,
             "last_checked_bar_time_ms": -1,
-        })
+        }
+        activated += 1
+    return activated
 
+
+def _advance_post_smc_macd_engine(data: dict[str, Any], bundles: dict[str, Any],
+                                  now_ms: int) -> list[dict[str, Any]]:
+    """Independent one-hour post-report 5m SQZMOM color-transition monitor."""
+    monitors = data.setdefault("post_smc_macd_monitors", {})
+    event_keys = set(data.setdefault("post_smc_macd_event_keys", []))
     emitted = []
     sell_transitions = {("LIGHT_GREEN", "DARK_GREEN"), ("DARK_RED", "LIGHT_RED")}
     buy_transitions = {("LIGHT_RED", "DARK_RED"), ("DARK_GREEN", "LIGHT_GREEN")}
@@ -1248,7 +1254,9 @@ def _advance_post_smc_macd_engine(data: dict[str, Any], bundles: dict[str, Any],
         symbol = str(monitor.get("symbol", ""))
         direction = str(monitor.get("direction", "")).upper()
         smc_time = int(monitor.get("smc_confirmed_at_ms", 0) or 0)
-        expires_at = int(monitor.get("expires_at_ms", smc_time + 60 * 60 * 1000) or 0)
+        monitor_started_at = int(monitor.get("monitor_started_at_ms",
+                                              monitor.get("activated_at_ms", smc_time)) or smc_time)
+        expires_at = int(monitor.get("expires_at_ms", monitor_started_at + 60 * 60 * 1000) or 0)
         bundle = bundles.get(symbol)
         if bundle and direction in ("BUY", "SELL"):
             candles5 = bundle.get("c5", [])
@@ -1260,7 +1268,7 @@ def _advance_post_smc_macd_engine(data: dict[str, Any], bundles: dict[str, Any],
                 candle = candles5[index]
                 bar_time = int(candle.time)
                 closed_at = bar_time + TIMEFRAMES["5m"]
-                if bar_time <= last_checked or closed_at <= smc_time or closed_at > now_ms or closed_at > expires_at:
+                if bar_time <= last_checked or closed_at <= monitor_started_at or closed_at > now_ms or closed_at > expires_at:
                     continue
                 previous_color, current_color = colors[index - 1], colors[index]
                 newest_checked = max(newest_checked, bar_time)
@@ -1641,6 +1649,11 @@ def run_cycle(manual_report=False) -> int:
     if report_signals or not data.get("initial_status_report_sent"):
         delivered = send_report(report_signals, state, manual=False)
         if delivered:
+            activated = _activate_post_smc_macd_monitors(
+                data, report_signals, int(time.time() * 1000)
+            )
+            if activated:
+                LOG.info("Activated %d independent post-SMC 5m monitor window(s) after report delivery", activated)
             data["pending_signal_delivery"] = []
             data["initial_status_report_sent"] = True
             data["last_always_watch_status_report_hour_utc"] = utc_hour

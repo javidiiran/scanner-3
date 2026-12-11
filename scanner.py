@@ -133,11 +133,14 @@ def analyze_symbol(symbol):
         return symbol,{"cross":cross,"age":age,"direction":direction,"slopes":slopes,"confirmed":all(x==expected for x in slopes.values()),"price":m1[-1].close}
     except Exception as e:LOG.warning("%s scan error: %s",symbol,e);return symbol,{"error":str(e)}
 def context_text(symbol,ticker):
-    cs=fetch_candles(symbol,"1h");ctx=market_context(cs)
+    cs=fetch_candles(symbol,"1h");phase=analyze_hourly_market_phase(cs)
     try:price=float(ticker.get("markPrice") or ticker.get("last") or ticker.get("lastPrice") or cs[-1].close)
     except Exception:price=cs[-1].close if cs else None
-    return f"{symbol}: {ctx['direction']} / {ctx['stage']} | Impulse 1H: {ctx['impulse']} | RSI 1H: {ctx['rsi'] if ctx['rsi'] is not None else 'N/A'} | قیمت: {fmt_price(price)}"
+    trend=phase.get("trend_score");rng=phase.get("range_score")
+    return (f"{symbol}: {compact_hourly_market_label(phase)} | Trend {trend if trend is not None else 'N/A'}/100 | Range {rng if rng is not None else 'N/A'}/100 | "
+            f"Impulse event: {phase.get('macd_event','N/A')} | {phase.get('detail','داده کافی نیست')} | قیمت: {fmt_price(price)}")
 ADX_LENGTH=14
+EXHAUSTION_RSI_LENGTH=14
 rsi_values = rsi
 
 def rolling_extreme(values: list[float], length: int, highest: bool) -> list[float | None]:
@@ -432,6 +435,184 @@ def calculate_technical_rating(candles: list[Candle]) -> str:
         return "N/A"
     total_score = ((ma_score or 0.0)+(other_score or 0.0))/2.0 if ma_score is not None and other_score is not None else (ma_score if ma_score is not None else other_score)
     return _rating_status(total_score)
+
+def analyze_hourly_market_phase(candles: list[Candle]) -> dict[str, Any]:
+    """Analyze 1H regime/phase and MACD-location for reporting and end-phase gating."""
+    unavailable = {
+        "regime": "نامشخص", "phase": "نامشخص",
+        "trend_score": None, "range_score": None,
+        "macd_event": "بدون داده کافی", "detail": "داده کافی نیست",
+    }
+    # fetch_candles() already removes the still-forming candle.
+    if len(candles) < 80:
+        return unavailable
+
+    closes = [c.close for c in candles]
+    highs = [c.high for c in candles]
+    lows = [c.low for c in candles]
+    adx = adx_values(candles, 14)
+    rsi = rsi_values(closes, 14)
+    md, sig = impulse(candles)
+    if any(v is None for v in (adx[-1], adx[-4], rsi[-1], md[-1], sig[-1])):
+        return unavailable
+
+    lookback = 20
+    travel = abs(closes[-1] - closes[-1-lookback])
+    path = sum(abs(closes[i] - closes[i-1])
+               for i in range(len(closes)-lookback, len(closes)))
+    efficiency = travel / path if path > 0 else 0.0
+
+    widths = []
+    for end_idx in range(len(closes)-50, len(closes)+1):
+        window = closes[end_idx-20:end_idx]
+        if len(window) == 20:
+            mean = sum(window) / 20.0
+            variance = sum((x-mean)**2 for x in window) / 20.0
+            widths.append(4.0 * math.sqrt(variance) / mean if mean else 0.0)
+    baseline = sorted(widths[:-1])[len(widths[:-1])//2] if len(widths) > 2 else None
+    compressed = bool(widths and baseline is not None and widths[-1] <= baseline * 1.10)
+
+    adx_now, adx_prior = float(adx[-1]), float(adx[-4])
+    range_score = ((35 if adx_now < 20 else 0)
+                   + (35 if efficiency < 0.25 else 0)
+                   + (30 if compressed else 0))
+    hi, lo = max(highs[-48:]), min(lows[-48:])
+    location = (closes[-1]-lo)/(hi-lo) if hi > lo else 0.5
+    near_high, near_low = location >= 0.80, location <= 0.20
+
+    histogram = [
+        float(a)-float(b) if a is not None and b is not None else None
+        for a, b in zip(md, sig)
+    ]
+    cross_age = None
+    cross_direction = None
+    for age in range(9):
+        idx = len(histogram)-1-age
+        if idx <= 0 or histogram[idx] is None or histogram[idx-1] is None:
+            continue
+        previous, current = float(histogram[idx-1]), float(histogram[idx])
+        if previous <= 0 < current:
+            cross_age, cross_direction = age, "bullish"
+            break
+        if previous >= 0 > current:
+            cross_age, cross_direction = age, "bearish"
+            break
+
+    macd_event = "بدون تقاطع تازه"
+    warning = ""
+    if cross_age is not None and cross_age <= 3:
+        if cross_direction == "bearish" and near_high:
+            macd_event = "تقاطع نزولی نزدیک سقف"
+            warning = "هشدار برگشت/تضعیف صعود؛ نیازمند تأیید قیمت"
+        elif cross_direction == "bullish" and near_low:
+            macd_event = "تقاطع صعودی نزدیک کف"
+            warning = "هشدار برگشت/تضعیف نزول؛ نیازمند تأیید قیمت"
+        elif cross_direction == "bullish" and near_high:
+            macd_event = "تقاطع صعودی نزدیک سقف"
+            warning = "شتاب صعودی/احتمال شکست؛ نه الزاماً برگشت"
+        elif cross_direction == "bearish" and near_low:
+            macd_event = "تقاطع نزولی نزدیک کف"
+            warning = "شتاب نزولی/احتمال شکست کف؛ نه الزاماً برگشت"
+
+    if range_score >= 65:
+        return {
+            "regime": "رنج", "phase": "بازار خنثی",
+            "trend_score": 100-range_score, "range_score": range_score,
+            "macd_event": macd_event,
+            "detail": "ADX %.1f | ER %.2f | فشردگی نوسان %s | جایگاه %.0f%%" %
+                      (adx_now, efficiency, "بله" if compressed else "خیر", location*100)
+                      + ((" | " + warning) if warning else ""),
+        }
+
+    e20, e50 = ema(closes, 20), ema(closes, 50)
+    bull = (e20[-1] is not None and e50[-1] is not None
+            and e20[-1] > e50[-1] and e20[-1] > e20[-4])
+    bear = (e20[-1] is not None and e50[-1] is not None
+            and e20[-1] < e50[-1] and e20[-1] < e20[-4])
+    hist_tail = [float(x) for x in histogram[-4:] if x is not None]
+    if len(hist_tail) < 4:
+        return unavailable
+    hist_rising = hist_tail[-1] > hist_tail[-2] > hist_tail[-3]
+    hist_falling = hist_tail[-1] < hist_tail[-2] < hist_tail[-3]
+    macd_bull = float(md[-1]) > float(sig[-1])
+    macd_bear = float(md[-1]) < float(sig[-1])
+
+    # Early trend recognition: do not wait for EMA20/EMA50 alignment or a
+    # high 1h ADX reading. Require price/EMA20 structure, EMA20 slope,
+    # aligned Impulse MACD, a strengthening histogram, and minimum ER.
+    ema20_rising = float(e20[-1]) > float(e20[-4])
+    ema20_falling = float(e20[-1]) < float(e20[-4])
+    early_bull = (
+        not bull and closes[-1] > float(e20[-1]) and ema20_rising
+        and macd_bull and hist_rising and efficiency >= 0.25
+    )
+    early_bear = (
+        not bear and closes[-1] < float(e20[-1]) and ema20_falling
+        and macd_bear and hist_falling and efficiency >= 0.25
+    )
+    early_direction = "صعودی" if early_bull else "نزولی" if early_bear else None
+    direction = ("صعودی" if bull and macd_bull else
+                 "نزولی" if bear and macd_bear else early_direction)
+    weakening = (hist_falling if direction == "صعودی" else
+                 hist_rising if direction == "نزولی" else False)
+    rsi_now = float(rsi[-1])
+
+    trend_score = min(100, (30 if adx_now >= 25 else 15 if adx_now >= 20 else 0)
+                      + (25 if efficiency >= 0.45 else 12 if efficiency >= 0.30 else 0)
+                      + (25 if direction else 0)
+                      + (20 if ((hist_rising if direction == "صعودی" else hist_falling)
+                                and direction) else 0))
+    if direction is None:
+        phase = "گذار / نامشخص"
+    elif early_direction is not None:
+        phase = "ابتدای روند"
+    elif cross_age is not None and cross_age <= 4 and adx_now < 25:
+        phase = "ابتدای روند"
+    elif adx_now >= 22 and not weakening and efficiency >= 0.30:
+        phase = "میانه روند"
+    elif weakening and (adx_now < adx_prior
+                        or (direction == "صعودی" and (rsi_now >= 68 or near_high))
+                        or (direction == "نزولی" and (rsi_now <= 32 or near_low))):
+        phase = "انتهای روند / احتمال فرسودگی"
+    else:
+        phase = "روند در حال شکل‌گیری"
+
+    return {
+        "regime": "روند " + direction if direction else "گذار / بدون جهت معتبر",
+        "phase": phase, "trend_score": trend_score, "range_score": range_score,
+        "macd_event": macd_event,
+        "detail": "ADX %.1f | ER %.2f | RSI %.1f | جایگاه محدوده %.0f%%" %
+                  (adx_now, efficiency, rsi_now, location*100)
+                  + ((" | " + warning) if warning else ""),
+    }
+
+def compact_hourly_market_label(phase: dict[str, Any] | None) -> str:
+    """Return concise Persian 1h direction and phase; never expose numeric scores."""
+    if not isinstance(phase, dict):
+        return "نامشخص - نامشخص"
+    regime = str(phase.get("regime", "نامشخص"))
+    if regime == "رنج":
+        return "رنج -"
+    if "صعودی" in regime:
+        direction = "صعودی"
+    elif "نزولی" in regime:
+        direction = "نزولی"
+    else:
+        direction = "گذار"
+    phase_name = str(phase.get("phase", "نامشخص"))
+    if "ابتدای روند" in phase_name:
+        stage = "ابتدای روند"
+    elif "میانه روند" in phase_name:
+        stage = "میانه روند"
+    elif "انتهای روند" in phase_name:
+        stage = "انتهای روند"
+    elif "شکل‌گیری" in phase_name:
+        stage = "در حال شکل‌گیری"
+    elif "خنثی" in phase_name:
+        stage = "خنثی"
+    else:
+        stage = "نامشخص"
+    return f"{direction} - {stage}"
 
 def report_indicator_lines(symbol):
     timeframes=("5m","15m","30m","1h","4h","1d")

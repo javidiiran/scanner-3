@@ -30,6 +30,7 @@ class TelegramControl:
         if not isinstance(s,dict):s={}
         n=len(s.get("daily_signal_history",[]));s["daily_signal_history"]=[];s["daily_signal_history_date_tehran"]=datetime.now(ZoneInfo("Asia/Tehran")).date().isoformat();d[KEY]=s
         tmp=STATE.with_suffix(".tmp");tmp.write_text(json.dumps(d,ensure_ascii=False,indent=2)+"\n");tmp.replace(STATE)
+        self.manual.set()
         self.api("sendMessage",{"chat_id":self.chat,"text":f"Daily signal history cleared: {n}"})
     def handle(self,u):
         cb=u.get("callback_query") or {};msg=cb.get("message") or {}
@@ -69,6 +70,42 @@ def mark_daily():
     except Exception:d={}
     s=d.setdefault(KEY,{});s["last_auto_daily_report"]=datetime.now(ZoneInfo("Asia/Tehran")).date().isoformat()
     tmp=STATE.with_suffix(".tmp");tmp.write_text(json.dumps(d,ensure_ascii=False,indent=2)+"\n");tmp.replace(STATE)
+
+def persist_runtime_state(force=False):
+    """Persist only meaningful Scanner 5 state changes to this repository."""
+    if os.getenv("GITHUB_ACTIONS","").lower() != "true":
+        return
+    try:
+        control_dirty = subprocess.run(
+            ["git","diff","--quiet","--","scan_control.json"],
+            cwd=ROOT,check=False
+        ).returncode != 0
+        if not force and not control_dirty:
+            try:
+                state=json.loads(STATE.read_text()).get(KEY,{})
+                if int(state.get("last_signals_count",0) or 0) <= 0:
+                    return
+            except Exception:
+                return
+        subprocess.run(["git","config","user.name","github-actions[bot]"],cwd=ROOT,check=True)
+        subprocess.run(["git","config","user.email","41898282+github-actions[bot]@users.noreply.github.com"],cwd=ROOT,check=True)
+        subprocess.run(["git","fetch","origin","main"],cwd=ROOT,check=True,timeout=60)
+        rebase=subprocess.run(["git","rebase","origin/main"],cwd=ROOT,check=False,timeout=120)
+        if rebase.returncode:
+            subprocess.run(["git","rebase","--abort"],cwd=ROOT,check=False)
+            LOG.error("Could not rebase Scanner 5 state onto main; preserving local state for next attempt")
+            return
+        subprocess.run(["git","add","state.json","scan_control.json"],cwd=ROOT,check=True)
+        staged=subprocess.run(["git","diff","--cached","--quiet"],cwd=ROOT,check=False)
+        if staged.returncode == 0:
+            return
+        subprocess.run(["git","commit","-m","Persist Scanner 5 runtime state"],cwd=ROOT,check=True,timeout=60)
+        pushed=subprocess.run(["git","push","origin","HEAD:main"],cwd=ROOT,check=False,timeout=120)
+        if pushed.returncode:
+            LOG.error("Scanner 5 state push failed; next cycle will retry")
+    except Exception:
+        LOG.exception("Scanner 5 state persistence failed; scanning continues")
+
 def run_session():
     ctl=TelegramControl();ctl.start();deadline=time.time()+SESSION_MINUTES*60
     while time.time()<deadline and not ctl.stop.is_set():
@@ -82,7 +119,9 @@ def run_session():
             try:r=subprocess.run(cmd,cwd=ROOT,timeout=3300);LOG.info("Scanner 5 exit code %s",r.returncode)
             except Exception:LOG.exception("Scanner 5 child failed")
             if scheduled and r.returncode==0:mark_daily()
-        else:LOG.info("Scanner 5 paused; waiting for START or manual report")
+        else:
+            LOG.info("Scanner 5 paused; waiting for START or manual report")
+            persist_runtime_state(force=False)
         for _ in range(60):
             if time.time()>=deadline or ctl.stop.is_set():break
             if ctl.manual.wait(1):break

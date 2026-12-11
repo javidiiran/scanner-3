@@ -72,13 +72,12 @@ def mark_daily():
     tmp=STATE.with_suffix(".tmp");tmp.write_text(json.dumps(d,ensure_ascii=False,indent=2)+"\n");tmp.replace(STATE)
 
 def persist_runtime_state(force=False):
-    """Persist only meaningful Scanner 5 state changes to this repository."""
+    """Persist meaningful Scanner 5 state changes to GitHub without interrupting scans."""
     if os.getenv("GITHUB_ACTIONS","").lower() != "true":
         return
     try:
         control_dirty = subprocess.run(
-            ["git","diff","--quiet","--","scan_control.json"],
-            cwd=ROOT,check=False
+            ["git","diff","--quiet","--","scan_control.json"], cwd=ROOT, check=False
         ).returncode != 0
         if not force and not control_dirty:
             try:
@@ -89,20 +88,19 @@ def persist_runtime_state(force=False):
                 return
         subprocess.run(["git","config","user.name","github-actions[bot]"],cwd=ROOT,check=True)
         subprocess.run(["git","config","user.email","41898282+github-actions[bot]@users.noreply.github.com"],cwd=ROOT,check=True)
+        subprocess.run(["git","add","state.json","scan_control.json"],cwd=ROOT,check=True)
+        staged=subprocess.run(["git","diff","--cached","--quiet"],cwd=ROOT,check=False)
+        if staged.returncode != 0:
+            subprocess.run(["git","commit","-m","Persist Scanner 5 runtime state"],cwd=ROOT,check=True,timeout=60)
         subprocess.run(["git","fetch","origin","main"],cwd=ROOT,check=True,timeout=60)
         rebase=subprocess.run(["git","rebase","origin/main"],cwd=ROOT,check=False,timeout=120)
         if rebase.returncode:
             subprocess.run(["git","rebase","--abort"],cwd=ROOT,check=False)
-            LOG.error("Could not rebase Scanner 5 state onto main; preserving local state for next attempt")
+            LOG.error("Could not rebase Scanner 5 state onto main; preserving local commit for retry")
             return
-        subprocess.run(["git","add","state.json","scan_control.json"],cwd=ROOT,check=True)
-        staged=subprocess.run(["git","diff","--cached","--quiet"],cwd=ROOT,check=False)
-        if staged.returncode == 0:
-            return
-        subprocess.run(["git","commit","-m","Persist Scanner 5 runtime state"],cwd=ROOT,check=True,timeout=60)
         pushed=subprocess.run(["git","push","origin","HEAD:main"],cwd=ROOT,check=False,timeout=120)
         if pushed.returncode:
-            LOG.error("Scanner 5 state push failed; next cycle will retry")
+            LOG.error("Scanner 5 state push failed; next signal/manual persistence will retry")
     except Exception:
         LOG.exception("Scanner 5 state persistence failed; scanning continues")
 

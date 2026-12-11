@@ -275,6 +275,20 @@ def market_metrics_text(symbol,ticker):
     return (f"روزانه {fmt_change(metrics['daily_change'])} | "
             f"ساعتی {fmt_change(metrics['hourly_change'])} | RSI 1H {rsi_text}")
 
+def bitcoin_impulse_context(candles=None):
+    """Snapshot BTC's latest closed 1h Impulse MACD cross and its age."""
+    cs=candles if candles is not None else fetch_candles("PF_XBTUSD","1h")
+    cross=last_closed_cross(cs)
+    if not cross:
+        return {"cross":None,"direction":None,"age":None,"golden":False}
+    age=max(0,(len(cs)-1)-cross["index"])
+    return {"cross":cross,"direction":cross["direction"],"age":age,
+            "golden":0<=age<=5}
+
+def is_golden_signal(direction,btc_context):
+    return bool(isinstance(btc_context,dict) and btc_context.get("golden")
+                and direction==btc_context.get("direction"))
+
 def context_text(symbol,ticker):
     metrics=market_metrics(symbol,ticker)
     cs=metrics["candles"]
@@ -284,10 +298,11 @@ def context_text(symbol,ticker):
         cross=last_closed_cross(cs)
         if cross:
             age=max(0,(len(cs)-1)-cross["index"])
-            validity="معتبر" if age<=5 else "منقضی"
-            cross_status=f" | تقاطع آخر Impulse 1H: {cross['direction']}، {age} کندل قبل ({validity})"
+            validity="در پنجره پنج‌ساعته" if age<=5 else "خارج از پنجره"
+            cross_status=(f" | تقاطع آخر Impulse MACD 1H: جهت {cross['direction']} | "
+                          f"کندل‌های عبوری از تقاطع: {age} ({validity})")
         else:
-            cross_status=" | تقاطع آخر Impulse 1H: یافت نشد"
+            cross_status=" | تقاطع آخر Impulse MACD 1H: یافت نشد"
     return f"{symbol}: {compact_hourly_market_label(phase)} | {market_metrics_text(symbol,ticker)}{cross_status}"
 ADX_LENGTH=14
 EXHAUSTION_RSI_LENGTH=14
@@ -821,8 +836,10 @@ def summarize_filter_results(results):
         "chain_valid":all(chain_checks.values()),"chain_checks":chain_checks,
     }
 
-def build_message(signals,state,tickers,manual=False):
-    lines=[f"🔷 Scanner 5 | Kraken Futures | {datetime.now(REPORT_TZ):%Y-%m-%d %H:%M:%S} Tehran",
+def build_message(signals,state,tickers,manual=False,btc_context=None):
+    btc_context=btc_context if isinstance(btc_context,dict) else {"golden":False}
+    title_prefix="🟡 زمان طلایی | " if btc_context.get("golden") else ""
+    lines=[f"{title_prefix}🔷 Scanner 5 | Kraken Futures | {datetime.now(REPORT_TZ):%Y-%m-%d %H:%M:%S} Tehran",
            "","━━ BTC STATUS ━━"]
     for sym in ("PF_XBTUSD","PF_XAUTUSD"):
         try:txt=context_text(sym,tickers.get(sym,{}))
@@ -858,7 +875,8 @@ def build_message(signals,state,tickers,manual=False):
                 current=None;movement=None;mark="⚪"
             metrics=market_metrics_text(symbol,tickers.get(symbol,{}))
             movement_text=fmt_change(movement) if movement is not None else "N/A"
-            direction_icon="🟢" if direction=="BUY" else "🔴" if direction=="SELL" else "⚪"
+            direction_icon=("🟡" if item.get("golden_time") else
+                             "🟢" if direction=="BUY" else "🔴" if direction=="SELL" else "⚪")
             lines.append(
                 f"{dt:%H:%M:%S} | {symbol} {direction_icon} {direction} | {metrics} | "
                 f"قیمت سیگنال {fmt_price(item.get('signal_price'))} | "
@@ -906,7 +924,7 @@ def build_message(signals,state,tickers,manual=False):
         for item in signals:
             symbol=item.get("symbol","N/A")
             direction=item.get("direction","")
-            direction_icon="🟢" if direction=="BUY" else "🔴" if direction=="SELL" else "⚪"
+            direction_icon="🟡" if is_golden_signal(direction,btc_context) else "🟢" if direction=="BUY" else "🔴" if direction=="SELL" else "⚪"
             lines.append(f"🔵 {symbol} {direction_icon} | {market_metrics_text(symbol,tickers.get(symbol,{}))}")
             lines.extend(report_indicator_lines(symbol))
     return "\n".join(lines)
@@ -917,6 +935,10 @@ def run(manual_report=False,status_report=False):
     except Exception as exc:
         LOG.warning("Ticker snapshot unavailable; scanning/report continues with N/A live prices: %s",exc)
         tickers={}
+    try:btc_context=bitcoin_impulse_context()
+    except Exception as exc:
+        LOG.warning("BTC 1h Impulse context unavailable: %s",exc)
+        btc_context={"cross":None,"direction":None,"age":None,"golden":False}
     if manual_report:
         cycle_id=datetime.now(REPORT_TZ).strftime("%Y%m%dT%H%M%S_%f")+f"-{os.getpid()}"
         archive_dir=Path(__file__).resolve().parent/"reports"/datetime.now(REPORT_TZ).strftime("%Y/%m/%d")/cycle_id
@@ -926,14 +948,14 @@ def run(manual_report=False,status_report=False):
             # Manual report charts are context-only: BTC and XAUT, never signal-history symbols.
             send_signal_charts(["PF_XBTUSD","PF_XAUTUSD"],[],archive_dir=str(archive_dir))
         except Exception as e:LOG.warning("Charts unavailable for manual report; text continues: %s",e)
-        report_text=build_message([],state,tickers,True)
+        report_text=build_message([],state,tickers,True,btc_context)
         (archive_dir/"manual-report.txt").write_text(report_text+"",encoding="utf-8")
         metadata={"cycle_id":cycle_id,"report_type":"manual","created_at_tehran":datetime.now(REPORT_TZ).isoformat(),"symbols":["PF_XBTUSD","PF_XAUTUSD"],"signal_count":0}
         (archive_dir/"metadata.json").write_text(json.dumps(metadata,ensure_ascii=False,indent=2)+"",encoding="utf-8")
         return 0 if send_text(report_text) else 1
     pending=state.get("pending_signal_report")
     if isinstance(pending,list) and pending:
-        if not send_text(build_message(pending,state,tickers)):
+        if not send_text(build_message(pending,state,tickers,btc_context=btc_context)):
             LOG.error("Previously generated signal report is still pending Telegram delivery")
             return -1
         state.pop("pending_signal_report",None)
@@ -968,7 +990,7 @@ def run(manual_report=False,status_report=False):
         if not d.get("confirmed"):continue
         c=d["cross"];key=emitted_cross_key(sym,d["direction"],c["time"])
         if key in keys:continue
-        item={"symbol":sym,"direction":d["direction"],"signal_time_ms":int(time.time()*1000),"signal_price":d["price"],"cross_time_ms":c["time"],"age":d["age"],"slopes":d["slopes"],"smc":d.get("smc"),"btc_smc":d.get("btc_smc"),"symbol_counter_smc_touch":d.get("symbol_counter_smc_touch"),"btc_counter_smc_touch":d.get("btc_counter_smc_touch"),"engine_version":ENGINE_VERSION}
+        item={"symbol":sym,"direction":d["direction"],"signal_time_ms":int(time.time()*1000),"signal_price":d["price"],"cross_time_ms":c["time"],"age":d["age"],"slopes":d["slopes"],"smc":d.get("smc"),"btc_smc":d.get("btc_smc"),"symbol_counter_smc_touch":d.get("symbol_counter_smc_touch"),"btc_counter_smc_touch":d.get("btc_counter_smc_touch"),"golden_time":is_golden_signal(d["direction"],btc_context),"btc_cross_direction":btc_context.get("direction"),"btc_cross_age":btc_context.get("age"),"engine_version":ENGINE_VERSION}
         signals.append(item);history.append(item);keys.add(key)
     data_errors=sum(1 for x in results.values() if x.get("error"))
     filter_report=summarize_filter_results(results)
@@ -983,7 +1005,7 @@ def run(manual_report=False,status_report=False):
             from scanner5_display import send_signal_charts
             send_signal_charts(report_symbols,signals,archive_dir=str(archive_dir))
         except Exception as e:LOG.warning("Charts unavailable; text report continues: %s",e)
-        report_text=build_message(signals,state,tickers)
+        report_text=build_message(signals,state,tickers,btc_context=btc_context)
         (archive_dir/"automatic-report.txt").write_text(report_text+"",encoding="utf-8")
         metadata={"cycle_id":cycle_id,"report_type":"automatic","created_at_tehran":datetime.now(REPORT_TZ).isoformat(),"symbols":report_symbols,"signal_count":len(signals),"signals":signals}
         (archive_dir/"metadata.json").write_text(json.dumps(metadata,ensure_ascii=False,indent=2)+"",encoding="utf-8")

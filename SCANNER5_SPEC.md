@@ -11,6 +11,7 @@
 3. The cross candle and the next five closed 1h candles are eligible (age 0–5). A newer opposite or same-direction cross replaces the older cross because only the latest closed cross is evaluated. Emit at most one signal per symbol/cross.
 4. Calculate RSI(14), then EMA(9) of the RSI values as the RSI Signal line. The latest closed Signal-line value must be higher than its prior value for BUY, or lower for SELL, simultaneously on 1h, 5m and 1m.
 5. Dual SMC confirmation is required: the latest still-active, unmitigated 15m order block for the symbol AND the latest still-active, unmitigated 15m order block for BTC must both have the signal direction. Internal and Swing OBs are considered; the newest surviving block across those types wins. Missing or opposite-direction blocks reject the signal. BTC data is fetched once per scan cycle and reused.
+6. BTC anti-contact confirmation is also required: none of the last five fully closed BTC 15m candles may touch any active opposing-direction Internal or Swing order block that existed before that candle. The complete candle range (wicks included) is checked against the OB zone; boundary contact counts. Insufficient history or an indeterminate result blocks the signal.
 6. No ADX/ER, Technical Rating, RSI-fatigue, basket, or market-phase condition blocks a signal. Technical Ratings and BTC/XAUT market phase are report-only.
 
 ## Reports and controls
@@ -30,7 +31,7 @@ Each BTC, XAUT and signaled-symbol chart has five stacked panels:
 
 ## Technical calculations
 - Impulse MD uses typical price, SMMA(34) of highs/lows, ZLEMA(34), and the difference outside the SMMA channel; the signal is SMA(9) of MD.
-- RSI uses Wilder smoothing with period 14; a fully flat market yields RSI 50. The RSI Signal is EMA(9) of valid RSI values.
+- RSI(14) uses Wilder smoothing: initial average gain/loss is the simple average of the first 14 close-to-close gains/losses; each later average is `(prior_average * 13 + current_gain_or_loss) / 14`; RSI is `100 - 100/(1 + average_gain/average_loss)` with explicit 50/100 edge cases. The RSI Signal is EMA(9) of valid RSI values, seeded from the first valid RSI value, with alpha `2/(9+1)=0.2` and recurrence `Signal_t = 0.2*RSI_t + 0.8*Signal_(t-1)`. Directional slope is the sign of `Signal_t - Signal_(t-1)` using the two latest closed-candle values; it is a one-bar direction test, not a regression slope.
 - Technical Rating is an internal TradingView-style approximation using 15 moving-average and 11 oscillator votes; it is informational, not an entry gate.
 - BTC/XAUT hourly phase uses ADX(14), ER(20), volatility compression, EMA(20/50), RSI(14), Impulse alignment/histogram and 48-bar range location. It is informational only.
 

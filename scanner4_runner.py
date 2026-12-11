@@ -83,6 +83,8 @@ def _default_state() -> dict[str, Any]:
             "removed_memberships_until_rebuild": [],
             "candidates": {},
             "signal_cooldowns_until_ms": {},
+            "post_smc_macd_monitors": {},
+            "post_smc_macd_event_keys": [],
             "daily_signal_history": [],
             "pending_signal_delivery": [],
             "daily_signal_history_date_tehran": None,
@@ -109,10 +111,10 @@ def load_state() -> dict[str, Any]:
     defaults = _default_state()[STATE_KEY]
     for key, value in defaults.items():
         data.setdefault(key, value)
-    for key in ("futures_basket", "spot_basket", "movers_basket", "volume_growth_basket", "removed_until_rebuild", "removed_memberships_until_rebuild", "daily_signal_history", "pending_signal_delivery"):
+    for key in ("futures_basket", "spot_basket", "movers_basket", "volume_growth_basket", "removed_until_rebuild", "removed_memberships_until_rebuild", "daily_signal_history", "pending_signal_delivery", "post_smc_macd_event_keys"):
         if not isinstance(data.get(key), list):
             data[key] = []
-    for key in ("basket_metrics", "candidates", "last_cycle_filter_rejections", "always_watch_status", "signal_cooldowns_until_ms"):
+    for key in ("basket_metrics", "candidates", "last_cycle_filter_rejections", "always_watch_status", "signal_cooldowns_until_ms", "post_smc_macd_monitors"):
         if not isinstance(data.get(key), dict):
             data[key] = {}
     # Candidate states from the pre-window state machine are incompatible
@@ -617,6 +619,8 @@ def _motor_label(motor_id: str | None) -> str:
         return "موتور ۲ | تریگر ۳۰دقیقه، پنجره ۴ کندلی + هم‌جهتی ۱ساعته و ۴ساعته"
     if motor_id == "motor3":
         return "موتور ۳ | تریگر ۱۵دقیقه، پنجره ۴ کندلی + هم‌جهتی ۳۰دقیقه، ۱ساعته و ۴ساعته"
+    if motor_id == "post_smc_macd5":
+        return "موتور مستقل پس از SMC | تغییر رنگ هیستوگرام ۵دقیقه"
     return "موتور نامشخص"
 
 
@@ -748,6 +752,7 @@ def _always_watch_status_text(data: dict[str, Any], signals: list[dict[str, Any]
         lines.append(f"{labels[symbol]} | قیمت: {market._format_price(item.get('price'))} | جهت روزانه: {direction} | 7d: {_fmt(item.get('change7d'))} | 1d: {_fmt(item.get('change1d'))} | 1h: {_fmt(item.get('change1h'))}")
         lines.extend(_indicator_rows(item.get("report_technical_ratings", {}),
                                      item.get("report_impulse_macd", {})))
+        lines.extend(_momentum_color_rows(item))
         signal = signal_by_asset.get(_asset_key(symbol))
         if signal:
             lines.append(
@@ -770,8 +775,9 @@ def _always_watch_status_text(data: dict[str, Any], signals: list[dict[str, Any]
 def _signal_text(signals: list[dict[str, Any]], data: dict[str, Any], manual=False) -> str:
     today, number = _report_number(data)
     lines = [
-        f"🔷 𝗥𝗘𝗣𝗢𝗥𝗧 #{str(number).translate(str.maketrans('0123456789','𝟬𝟭𝟮𝟯𝟰𝟱𝟲𝟳𝟴𝟵'))} | Scanner 4 | چهار سبد + سه موتور",
-        "معیار شیب: اتصال انتهای میله‌های هیستوگرام Impulse MACD (MD)؛ جهت شیب از تغییر مقدار MD بین کندل‌های بسته محاسبه می‌شود.",
+        f"🔷 𝗥𝗘𝗣𝗢𝗥𝗧 #{str(number).translate(str.maketrans('0123456789','𝟬𝟭𝟮𝟯𝟰𝟱𝟲𝟳𝟴𝟵'))} | Scanner 4 | چهار سبد + سه موتور + موتور مستقل SMC/5m",
+        "معیار شیب موتورهای اصلی: اتصال انتهای میله‌های هیستوگرام Impulse MACD (MD)؛ جهت شیب از تغییر مقدار MD بین کندل‌های بسته محاسبه می‌شود.",
+        "موتور مستقل پس از SMC: پنجره یک‌ساعته برای تغییر رنگ هیستوگرام SQZMOM پنج‌دقیقه؛ هر رویداد معتبر یک سیگنال جداگانه و بدون محدودیت تکرار.",
         "موتور ۱: تریگر ۱ساعته + هم‌جهتی ۴ساعته؛ موتور ۲: تریگر ۳۰دقیقه + هم‌جهتی ۱ساعته/۴ساعته؛ موتور ۳: تریگر ۱۵دقیقه + هم‌جهتی ۳۰دقیقه/۱ساعته/۴ساعته.",
         "مسیر مشترک: پس از تریگر، فقط شکست قیمت از باکس معتبر SMC در ۱۵دقیقه؛ سپس هم‌جهتی شیب ۵دقیقه حداکثر تا ۳۰ دقیقه؛ سپس تغییر شیب ۱دقیقه بدون محدودیت زمانی؛ بدون بازگشت به مراحل قبل.",
         f"تاریخ تهران: {today} | زمان: {datetime.now(TEHRAN).strftime('%H:%M:%S')}",
@@ -828,6 +834,7 @@ def _signal_text(signals: list[dict[str, Any]], data: dict[str, Any], manual=Fal
                 item.get("report_technical_ratings", {}),
                 item.get("report_impulse_macd", {}),
             ))
+        lines.extend(_momentum_color_rows(item))
 
         changes = item.get("changes", {})
         if not isinstance(changes, dict):
@@ -867,6 +874,18 @@ def _signal_text(signals: list[dict[str, Any]], data: dict[str, Any], manual=Fal
             f"SMC: {ob.get('ob_kind','N/A')} | OB [{ob.get('ob_low','N/A')} .. {ob.get('ob_high','N/A')}] | "
             "عبور قیمت با کندل بسته 15m"
         )
+        transition = item.get("post_smc_color_transition")
+        if transition:
+            color_names = {
+                "LIGHT_GREEN":"سبز روشن", "DARK_GREEN":"سبز تیره",
+                "LIGHT_RED":"قرمز روشن", "DARK_RED":"قرمز تیره",
+            }
+            lines.append(
+                "تغییر رنگ تأییدکننده 5m: "
+                f"{color_names.get(transition.get('from'), 'N/A')} ← "
+                f"{color_names.get(transition.get('to'), 'N/A')} | "
+                f"زمان بسته‌شدن: {_local_time(transition.get('closed_at_ms'))}"
+            )
         lines.append("")
 
     removed = set(data.get("removed_until_rebuild", []))
@@ -1118,11 +1137,172 @@ def send_report(signals: list[dict[str, Any]], state: dict[str, Any], manual=Fal
     return delivered
 
 
+def _wma_nullable(values: list[float | None], length: int) -> list[float | None]:
+    """Weighted moving average that preserves indicator warm-up gaps."""
+    out: list[float | None] = [None] * len(values)
+    denominator = length * (length + 1) / 2.0
+    for index in range(length - 1, len(values)):
+        window = values[index - length + 1:index + 1]
+        if any(value is None for value in window):
+            continue
+        out[index] = sum(float(value) * weight
+                         for weight, value in enumerate(window, 1)) / denominator
+    return out
+
+
+def _pure_momentum_colors(candles) -> list[str | None]:
+    """MisinkoMaster Pure Momentum colors on closed bars; report-only."""
+    rows = list(candles)
+    if not rows:
+        return []
+    length = 45
+    close_ema = market.ema([float(c.close) for c in rows], length)
+    doubled_close = [
+        (2.0 * float(c.close) - float(close_ema[i])) if close_ema[i] is not None else None
+        for i, c in enumerate(rows)
+    ]
+    cda = _wma_nullable(doubled_close, length)
+    atr = market.atr_values(rows, length)
+    colors: list[str | None] = [None] * len(rows)
+    trend = None
+    for i in range(1, len(rows)):
+        if cda[i] is None or cda[i - 1] is None or atr[i] is None or float(atr[i]) <= 0:
+            colors[i] = trend
+            continue
+        change = (float(cda[i]) - float(cda[i - 1])) / float(atr[i])
+        if change > 0.05:
+            trend = "GREEN"
+        elif change < -0.05:
+            trend = "RED"
+        colors[i] = trend
+    return colors
+
+
+def _momentum_color_fields(bundle) -> dict[str, str | None]:
+    candles15 = bundle.get("c15", [])
+    if not candles15:
+        return {"sqzmom_15m_color": None, "pure_momentum_15m_color": None}
+    sqz = market.histogram_colors(market.sqzmom_histogram(candles15))
+    pure = _pure_momentum_colors(candles15)
+    return {
+        "sqzmom_15m_color": sqz[-1] if sqz else None,
+        "pure_momentum_15m_color": pure[-1] if pure else None,
+    }
+
+
+def _momentum_color_rows(item: dict[str, Any]) -> list[str]:
+    labels = {
+        "LIGHT_GREEN": "سبز روشن", "DARK_GREEN": "سبز تیره",
+        "LIGHT_RED": "قرمز روشن", "DARK_RED": "قرمز تیره",
+        "GREEN": "سبز", "RED": "قرمز",
+    }
+    sqz = item.get("sqzmom_15m_color")
+    pure = item.get("pure_momentum_15m_color")
+    return [
+        "رنگ آخرین کندل بسته ۱۵m: "
+        f"SQZMOM: {labels.get(sqz, 'N/A')} | Pure Momentum: {labels.get(pure, 'N/A')}"
+    ]
+
+
+def _advance_post_smc_macd_engine(data: dict[str, Any], bundles: dict[str, Any],
+                                  now_ms: int) -> list[dict[str, Any]]:
+    """Independent one-hour post-SMC 5m SQZMOM color-transition monitor."""
+    monitors = data.setdefault("post_smc_macd_monitors", {})
+    event_keys = set(data.setdefault("post_smc_macd_event_keys", []))
+    candidates = data.setdefault("candidates", {})
+
+    for candidate in candidates.values():
+        if not isinstance(candidate, dict):
+            continue
+        try:
+            smc_time = int(candidate.get("smc_confirmed_at_ms", 0) or 0)
+            direction = str(candidate.get("direction", "")).upper()
+            symbol = str(candidate.get("symbol", ""))
+        except (TypeError, ValueError):
+            continue
+        if not symbol or direction not in ("BUY", "SELL") or smc_time <= 0:
+            continue
+        expires_at = smc_time + 60 * 60 * 1000
+        if now_ms > expires_at:
+            continue
+        monitor_key = f"{symbol}|{direction}|{smc_time}"
+        monitors.setdefault(monitor_key, {
+            "symbol": symbol, "direction": direction,
+            "motor_id": candidate.get("motor_id"),
+            "basket_id": candidate.get("basket_id"),
+            "trigger_bar_time_ms": candidate.get("trigger_bar_time_ms"),
+            "trigger_confirmed_at_ms": candidate.get("trigger_confirmed_at_ms"),
+            "smc_confirmed_at_ms": smc_time,
+            "smc_order_block": candidate.get("smc_order_block", {}),
+            "activated_at_ms": now_ms, "expires_at_ms": expires_at,
+            "last_checked_bar_time_ms": -1,
+        })
+
+    emitted = []
+    sell_transitions = {("LIGHT_GREEN", "DARK_GREEN"), ("DARK_RED", "LIGHT_RED")}
+    buy_transitions = {("LIGHT_RED", "DARK_RED"), ("DARK_GREEN", "LIGHT_GREEN")}
+    for monitor_key, monitor in list(monitors.items()):
+        if not isinstance(monitor, dict):
+            monitors.pop(monitor_key, None)
+            continue
+        symbol = str(monitor.get("symbol", ""))
+        direction = str(monitor.get("direction", "")).upper()
+        smc_time = int(monitor.get("smc_confirmed_at_ms", 0) or 0)
+        expires_at = int(monitor.get("expires_at_ms", smc_time + 60 * 60 * 1000) or 0)
+        bundle = bundles.get(symbol)
+        if bundle and direction in ("BUY", "SELL"):
+            candles5 = bundle.get("c5", [])
+            colors = market.histogram_colors(market.sqzmom_histogram(candles5))
+            last_checked = int(monitor.get("last_checked_bar_time_ms", -1) or -1)
+            transitions = buy_transitions if direction == "BUY" else sell_transitions
+            newest_checked = last_checked
+            for index in range(1, min(len(candles5), len(colors))):
+                candle = candles5[index]
+                bar_time = int(candle.time)
+                closed_at = bar_time + TIMEFRAMES["5m"]
+                if bar_time <= last_checked or closed_at <= smc_time or closed_at > now_ms or closed_at > expires_at:
+                    continue
+                previous_color, current_color = colors[index - 1], colors[index]
+                newest_checked = max(newest_checked, bar_time)
+                if previous_color is None or current_color is None:
+                    continue
+                if (previous_color, current_color) not in transitions:
+                    continue
+                event_key = f"{symbol}|{direction}|{bar_time}"
+                if event_key in event_keys:
+                    continue
+                event_keys.add(event_key)
+                emitted.append({
+                    "symbol": symbol, "direction": direction,
+                    "motor_id": "post_smc_macd5",
+                    "basket_id": monitor.get("basket_id"),
+                    "trigger_bar_time_ms": monitor.get("trigger_bar_time_ms"),
+                    "trigger_confirmed_at_ms": monitor.get("trigger_confirmed_at_ms"),
+                    "smc_confirmed_at_ms": smc_time,
+                    "five_minute_confirmed_at_ms": closed_at,
+                    "one_minute_confirmed_at_ms": None,
+                    "confirmed_at": closed_at, "signal_time_ms": closed_at,
+                    "signal_price": float(candle.close),
+                    "smc_order_block": monitor.get("smc_order_block", {}),
+                    "post_smc_color_transition": {
+                        "from": previous_color, "to": current_color,
+                        "bar_time_ms": bar_time, "closed_at_ms": closed_at,
+                    },
+                    "post_smc_monitor_expires_at_ms": expires_at,
+                })
+            monitor["last_checked_bar_time_ms"] = newest_checked
+        if now_ms > expires_at:
+            monitors.pop(monitor_key, None)
+    data["post_smc_macd_event_keys"] = sorted(event_keys)[-2000:]
+    return emitted
+
+
 def _signal_reporting(item, bundle):
-    # Report-only values copied from the Scanner 3 display layer; never used as gates.
+    # All display values below are report-only; existing motor gates are untouched.
     ratings, impulse = market.fetch_signal_reporting_indicators(item["symbol"], bundle)
     item["report_technical_ratings"] = ratings
     item["report_impulse_macd"] = impulse
+    item.update(_momentum_color_fields(bundle))
 
 
 @_serialize_cycle
@@ -1221,7 +1401,17 @@ def run_cycle(manual_report=False) -> int:
                        for symbol, _ in basket_memberships}
     basket_memberships.extend((symbol, "always_watch") for symbol in ALWAYS_WATCH_SYMBOLS
                               if _asset_key(symbol) not in assigned_assets)
-    symbols = list(dict.fromkeys(symbol for symbol, _ in basket_memberships))
+    active_monitors = data.setdefault("post_smc_macd_monitors", {})
+    monitor_symbols = {
+        str(monitor.get("symbol"))
+        for monitor in active_monitors.values()
+        if isinstance(monitor, dict)
+        and int(monitor.get("expires_at_ms", 0) or 0) >= now
+        and monitor.get("symbol")
+    }
+    symbols = list(dict.fromkeys(
+        [symbol for symbol, _ in basket_memberships] + sorted(monitor_symbols)
+    ))
     bundles = {}
     errors = {}
     with ThreadPoolExecutor(max_workers=WORKERS) as pool:
@@ -1350,6 +1540,11 @@ def run_cycle(manual_report=False) -> int:
                     signals.append(item)
                     cooldowns[cooldown_key] = int(item["confirmed_at"]) + 60 * 60 * 1000
 
+    # Run the separate post-SMC monitor after the original motors have updated
+    # their candidate states. This engine has no cooldown or signal-count cap.
+    post_smc_signals = _advance_post_smc_macd_engine(data, bundles, now)
+    signals.extend(post_smc_signals)
+
     # Honor basket deletions received while the current market fetch was in flight.
     latest_state = load_state()
     latest_data = latest_state.get(STATE_KEY, {})
@@ -1359,7 +1554,8 @@ def run_cycle(manual_report=False) -> int:
         basket_memberships = [(symbol, basket_id) for symbol, basket_id in basket_memberships
                               if symbol not in latest_removed
                               and f"{basket_id}|{symbol}" not in latest_removed_memberships]
-        still_used = {symbol for symbol, _ in basket_memberships} | set(ALWAYS_WATCH_SYMBOLS)
+        still_used = ({symbol for symbol, _ in basket_memberships}
+                      | monitor_symbols | set(ALWAYS_WATCH_SYMBOLS))
         symbols = [symbol for symbol in symbols if symbol in still_used]
         bundles = {symbol: bundle for symbol, bundle in bundles.items() if symbol in still_used}
         removed.update(latest_removed)
@@ -1649,6 +1845,7 @@ def _self_test():
     assert _motor_label("motor1").startswith("موتور ۱ | تریگر ۱ساعته، پنجره ۴ کندلی")
     assert _motor_label("motor2").startswith("موتور ۲ | تریگر ۳۰دقیقه، پنجره ۴ کندلی")
     assert _motor_label("motor3").startswith("موتور ۳ | تریگر ۱۵دقیقه، پنجره ۴ کندلی")
+    assert _motor_label("post_smc_macd5").startswith("موتور مستقل پس از SMC")
     assert _basket_label("futures_adxer").startswith("سبد ۱")
     assert _basket_label("spot_adxer").startswith("سبد ۲")
     assert _basket_label("futures_movers").startswith("سبد ۳")
@@ -1658,6 +1855,10 @@ def _self_test():
     assert _indicator_circle("NEUTRAL") == "⚪" and _indicator_circle("N/A") == "⚪"
     assert all("BUY" not in row and "SELL" not in row for row in _indicator_rows(
         {"5m":"BUY"}, {"5m":"SELL"}))
+    assert _pure_momentum_colors([]) == []
+    assert _momentum_color_rows({"sqzmom_15m_color":"LIGHT_GREEN",
+                                 "pure_momentum_15m_color":"RED"})[0].endswith(
+        "SQZMOM: سبز روشن | Pure Momentum: قرمز")
     print("Scanner 4 runner self-tests: OK")
 
 

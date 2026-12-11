@@ -922,7 +922,7 @@ def build_message(signals,state,tickers,manual=False,btc_context=None):
             f"سیگنال‌های همان چرخه: {state.get('last_signals_count',0)}"
         )
         fr=state.get("last_filter_report")
-        if isinstance(fr,dict) and fr.get("report_version")=="sequential-funnel-v3":
+        if isinstance(fr,dict) and fr.get("report_version") in ("sequential-funnel-v3","sequential-funnel-v4"):
             lines.append(
                 f"تقاطع مستقل ارزها: {fr.get('symbol_cross_found',fr.get('cross_found',0))} | "
                 f"بدون تقاطع مستقل: {fr.get('no_symbol_cross',fr.get('no_cross',0))} | "

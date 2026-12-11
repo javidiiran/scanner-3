@@ -1,0 +1,38 @@
+name: Scanner 5 Live Continuous Runner
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "scanner.py"
+      - "scanner5_display.py"
+      - "scanner5_continuous.py"
+      - ".github/workflows/scanner5-live.yml"
+      - "requirements.txt"
+  schedule:
+    - cron: "0 */6 * * *"
+permissions:
+  contents: write
+  actions: write
+concurrency:
+  group: scanner5-live
+  cancel-in-progress: true
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Run Scanner 5 continuous session
+        env:
+          TELEGRAM_BOT_TOKEN: \${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: \${{ secrets.TELEGRAM_CHAT_ID }}
+          PYTHONUNBUFFERED: "1"
+        run: python -u scanner5_continuous.py

@@ -1,0 +1,25 @@
+name: Scanner 5 Validation
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "scanner.py"
+      - "scanner5_display.py"
+      - "scanner5_continuous.py"
+      - "SCANNER5_SPEC.md"
+      - ".github/workflows/scanner5-live.yml"
+      - "requirements.txt"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements.txt
+      - name: Syntax validation
+        run: python -m py_compile scanner.py scanner5_display.py scanner5_continuous.py

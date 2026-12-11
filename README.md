@@ -1,17 +1,11 @@
-# Scanner 4
+# Scanner 5
 
-Scanner 4 is the live Kraken Futures + Spot market scanner. It evaluates four hourly-rebuilt baskets in both BUY and SELL directions using three independent trigger motors and a shared sequential confirmation path.
+Independent Kraken Futures scanner. Every active Futures contract is scanned; no baskets and no order execution.
 
-- Basket 1: top 20 Futures by daily ADX+ER.
-- Basket 2: top 20 Spot by daily ADX+ER, excluding Basket 1 underlyings.
-- Basket 3: 10 top positive + 10 top negative rolling-24h Futures price movers.
-- Basket 4: top 10 Futures by percentage growth in rolling 24h traded volume.
-- Motor 1: 1h histogram-slope trigger; 4h alignment.
-- Motor 2: 30m histogram-slope trigger; 1h + 4h alignment.
-- Motor 3: 15m histogram-slope trigger; 30m + 1h + 4h alignment.
-- Shared confirmation: 15m slope + confirmed LuxAlgo SMC breakout, then 5m slope within 30 minutes, then unlimited 1m slope turn.
-- MACD slope is measured by connecting the endpoints of LazyBear Impulse-MACD histogram (MD) bars.
-- One-hour cooldown per symbol, motor, and direction, shared across basket memberships.
-- Telegram automatic/manual reports and basket controls. No order execution and no live-workflow backtest.
+- Trigger: 1h LazyBear Impulse MACD MD/signal crossover.
+- Validity: cross candle plus the next three closed 1h candles.
+- Sole confirmation: RSI(14) EMA(9) signal-line slope agrees on 1h, 5m and 1m.
+- SMC order blocks are visual chart overlays only.
+- Telegram START/STOP, manual daily report, clear daily history and automatic 23:50 Tehran report.
 
-See [SCANNER4_SPEC.md](SCANNER4_SPEC.md) for the full production contract.
+See SCANNER5_SPEC.md.

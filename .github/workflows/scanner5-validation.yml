@@ -52,6 +52,14 @@ jobs:
           expected_signal = scanner.ema(valid_rsi, 9)
           assert returned_rsi == raw_rsi
           assert abs(signal_line[-1] - expected_signal[-1]) < 1e-12
+          original_signal_line = scanner.rsi_signal_line
+          scanner.rsi_signal_line = lambda _closes: ([40.0, 42.0], [])
+          assert scanner.signal_slope(candles) == 1
+          scanner.rsi_signal_line = lambda _closes: ([42.0, 40.0], [])
+          assert scanner.signal_slope(candles) == -1
+          scanner.rsi_signal_line = lambda _closes: ([42.0, 42.0], [])
+          assert scanner.signal_slope(candles) == 0
+          scanner.rsi_signal_line = original_signal_line
           flat = [scanner.Candle(i*3600000, 100, 100, 100, 100, 0) for i in range(300)]
           assert scanner.rsi([c.close for c in flat])[-1] == 50.0
           assert scanner.adx_values(flat)[-1] == 0.0
@@ -131,6 +139,7 @@ jobs:
           assert display._smc_recent_opposite_touch(bear_candles, 1, 5) is True
           bear_candles[206] = scanner.Candle(206*900000, 101.0, 101.5, 100.5, 101.2, 1000)
           assert display._smc_recent_opposite_touch(bear_candles, 1, 5) is False
+          assert display._smc_recent_opposite_touch(bear_candles[:206], 1, 5) is None
           display._smc_pine_leg_values = original_legs
           def fake_candles(_symbol, _tf):
               result = []

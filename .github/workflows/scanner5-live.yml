@@ -40,6 +40,7 @@ jobs:
         run: |
           python - <<'PY'
           import scanner
+          import scanner5_display as display
           candles = [scanner.Candle(i * 3600000, 100+i*0.1, 101+i*0.1, 99+i*0.1, 100.5+i*0.1, 1000) for i in range(300)]
           assert scanner.calculate_technical_rating(candles) in {"BUY", "SELL", "NEUTRAL"}
           assert scanner.signal_slope(candles) == 0

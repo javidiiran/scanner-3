@@ -727,11 +727,16 @@ def _report_number(data):
     return today, number
 
 
-def _always_watch_status_text(data: dict[str, Any]) -> str:
+def _always_watch_status_text(data: dict[str, Any], signals: list[dict[str, Any]] | None = None) -> str:
     status = data.get("always_watch_status", {})
     lines = ["━━ وضعیت دائمی بیت‌کوین و طلا ━━"]
     labels = {"PF_XBTUSD": "BTC (بیت‌کوین)", "PF_XAUTUSD": "XAUT (طلا)"}
-    for symbol in ALWAYS_WATCH_SYMBOLS:
+    signal_by_asset = {
+        _asset_key(item.get("symbol", "")): item
+        for item in (signals or [])
+        if _asset_key(item.get("symbol", "")) in ("BTC", "XAUT")
+    }
+    for symbol in ("PF_XBTUSD", "PF_XAUTUSD"):
         item = status.get(symbol, {})
         if not item:
             lines.append(f"{labels[symbol]} | دادهٔ وضعیت هنوز دریافت نشده")
@@ -743,6 +748,22 @@ def _always_watch_status_text(data: dict[str, Any]) -> str:
         lines.append(f"{labels[symbol]} | قیمت: {market._format_price(item.get('price'))} | جهت روزانه: {direction} | 7d: {_fmt(item.get('change7d'))} | 1d: {_fmt(item.get('change1d'))} | 1h: {_fmt(item.get('change1h'))}")
         lines.extend(_indicator_rows(item.get("report_technical_ratings", {}),
                                      item.get("report_impulse_macd", {})))
+        signal = signal_by_asset.get(_asset_key(symbol))
+        if signal:
+            lines.append(
+                f"سیگنال نهایی: {signal.get('direction', 'N/A')} | "
+                f"{_motor_label(signal.get('motor_id'))} | {_basket_label(signal.get('basket_id'))} | "
+                f"قیمت صدور: {market._format_price(signal.get('signal_price'))}"
+            )
+            lines.append(
+                "زمان‌ها (تهران): "
+                f"تریگر {_local_time(signal.get('trigger_confirmed_at_ms'))} | "
+                f"شکست SMC {_local_time(signal.get('smc_confirmed_at_ms'))} | "
+                f"تأیید ۵m {_local_time(signal.get('five_minute_confirmed_at_ms'))} | "
+                f"تأیید نهایی ۱m {_local_time(signal.get('one_minute_confirmed_at_ms', signal.get('confirmed_at')))}"
+            )
+            ob = signal.get("smc_order_block", {})
+            lines.append(f"SMC: {ob.get('ob_kind','N/A')} | OB [{ob.get('ob_low','N/A')} .. {ob.get('ob_high','N/A')}]")
     return "\n".join(lines)
 
 
@@ -754,60 +775,106 @@ def _signal_text(signals: list[dict[str, Any]], data: dict[str, Any], manual=Fal
         "موتور ۱: تریگر ۱ساعته + هم‌جهتی ۴ساعته؛ موتور ۲: تریگر ۳۰دقیقه + هم‌جهتی ۱ساعته/۴ساعته؛ موتور ۳: تریگر ۱۵دقیقه + هم‌جهتی ۳۰دقیقه/۱ساعته/۴ساعته.",
         "مسیر مشترک: پس از تریگر، فقط شکست قیمت از باکس معتبر SMC در ۱۵دقیقه؛ سپس هم‌جهتی شیب ۵دقیقه حداکثر تا ۳۰ دقیقه؛ سپس تغییر شیب ۱دقیقه بدون محدودیت زمانی؛ بدون بازگشت به مراحل قبل.",
         f"تاریخ تهران: {today} | زمان: {datetime.now(TEHRAN).strftime('%H:%M:%S')}",
+        "",
+        _always_watch_status_text(data, signals),
     ]
-    if signals:
-        lines.extend(["", "━━ FINAL SIGNALS ━━"])
-        for item in signals:
-            direction = item["direction"]
-            icon = "🟢" if direction == "BUY" else "🔴"
-            metrics = data.get("basket_metrics", {}).get(item["symbol"], {})
-            market_name = "SPOT" if item["symbol"].startswith("SPOT:") else "FUTURES"
-            motor_label = _motor_label(item.get("motor_id"))
-            basket_label = _basket_label(item.get("basket_id"))
-            lines.append(f"{icon} {item['symbol']} | {direction} | {motor_label} | {basket_label} | MARKET: {market_name} | قیمت صدور: {market._format_price(item.get('signal_price'))}")
-            lines.append(
-                "زمان‌ها (تهران): "
-                f"تریگر { _local_time(item.get('trigger_confirmed_at_ms')) } | "
-                f"شکست SMC { _local_time(item.get('smc_confirmed_at_ms')) } | "
-                f"تأیید ۵m { _local_time(item.get('five_minute_confirmed_at_ms')) } | "
-                f"تأیید نهایی ۱m { _local_time(item.get('one_minute_confirmed_at_ms', item.get('confirmed_at'))) }"
+
+    metrics_by_symbol = data.get("basket_metrics", {})
+
+    def daily_change(item):
+        changes = item.get("changes", {})
+        value = changes.get("change1d") if isinstance(changes, dict) else None
+        if value is None:
+            value = metrics_by_symbol.get(item.get("symbol"), {}).get("change1d")
+        try:
+            number_value = float(value)
+            return number_value if math.isfinite(number_value) else None
+        except (TypeError, ValueError, OverflowError):
+            return None
+
+    # BTC and XAUT are reported above in fixed order; only altcoin SMC
+    # breakouts remain in this list. Sort by signed 1d change, strongest first.
+    altcoin_signals = [
+        item for item in signals
+        if _asset_key(item.get("symbol", "")) not in ("BTC", "XAUT")
+    ]
+    altcoin_signals.sort(
+        key=lambda item: (
+            daily_change(item) is None,
+            -(daily_change(item) if daily_change(item) is not None else 0.0),
+            str(item.get("symbol", "")),
+        )
+    )
+
+    lines.extend(["", "━━ آلت‌کوین‌های عبورکرده از باکس SMC | مرتب‌شده بر اساس تغییر روزانه ━━"])
+    if not altcoin_signals:
+        lines.append("در این چرخه آلت‌کوینی از باکس SMC عبور نکرده و سیگنال نهایی ندارد.")
+    for item in altcoin_signals:
+        direction = item["direction"]
+        icon = "🟢" if direction == "BUY" else "🔴"
+        symbol = item["symbol"]
+        metrics = metrics_by_symbol.get(symbol, {})
+        market_name = "SPOT" if str(symbol).startswith("SPOT:") else "FUTURES"
+        motor_label = _motor_label(item.get("motor_id"))
+        basket_label = _basket_label(item.get("basket_id"))
+        lines.append(
+            f"{icon} {symbol} | {direction} | {motor_label} | {basket_label} | "
+            f"MARKET: {market_name} | قیمت صدور: {market._format_price(item.get('signal_price'))}"
+        )
+
+        # Technical Rating for this symbol is always printed before its SMC details.
+        if not manual:
+            lines.extend(_indicator_rows(
+                item.get("report_technical_ratings", {}),
+                item.get("report_impulse_macd", {}),
+            ))
+
+        changes = item.get("changes", {})
+        if not isinstance(changes, dict):
+            changes = {}
+        change_1d = changes.get("change1d", metrics.get("change1d"))
+        change_7d = changes.get("change7d", metrics.get("change7d"))
+        change_1h = changes.get("change1h", metrics.get("change1h"))
+        lines.append(f"تغییرات: 1d {_fmt(change_1d)} | 7d {_fmt(change_7d)} | 1h {_fmt(change_1h)}")
+
+        if item.get("basket_id") == "futures_movers":
+            rank_text = f"رتبه رشد/افت قیمت: {metrics.get('movers_rank','N/A')}/10 ({metrics.get('movers_side','N/A')}) | تغییر قیمت ۲۴ساعته: {_fmt(metrics.get('change24h'))}"
+        elif item.get("basket_id") == "futures_volume_growth":
+            rank_text = f"رتبه رشد حجم: {metrics.get('volume_growth_rank','N/A')}/10 | رشد حجم ۲۴ساعته در مقایسه با ۲۴ساعت قبل: {_fmt(metrics.get('volume_change24h'))}"
+        elif item.get("basket_id") == "always_watch":
+            rank_text = "پایش دائمی BTC/طلا؛ خارج از سهمیهٔ چهار سبد"
+        else:
+            rank_text = f"رتبه ADX/ER روزانه: {metrics.get('daily_rank','N/A')}/{metrics.get('daily_rank_total','N/A')} | ADX: {metrics.get('adx_1d','N/A')} | ER: {metrics.get('er_1d','N/A')} | امتیاز: {metrics.get('daily_score','N/A')}"
+        lines.append(rank_text)
+
+        lines.append(
+            "زمان‌ها (تهران): "
+            f"تریگر {_local_time(item.get('trigger_confirmed_at_ms'))} | "
+            f"شکست SMC {_local_time(item.get('smc_confirmed_at_ms'))} | "
+            f"تأیید ۵m {_local_time(item.get('five_minute_confirmed_at_ms'))} | "
+            f"تأیید نهایی ۱m {_local_time(item.get('one_minute_confirmed_at_ms', item.get('confirmed_at')))}"
+        )
+        slope_values = item.get("histogram_endpoint_slopes", {})
+        lines.append(
+            "شیب خط اتصال انتهای هیستوگرام MD: "
+            + " | ".join(
+                f"{tf}: {_slope_label(slope_values.get(tf))}"
+                for tf in ("1m", "5m", "15m", "30m", "1h", "4h")
             )
-            slope_values = item.get("histogram_endpoint_slopes", {})
-            lines.append(
-                "شیب خط اتصال انتهای هیستوگرام MD: "
-                + " | ".join(
-                    f"{tf}: {_slope_label(slope_values.get(tf))}"
-                    for tf in ("1m", "5m", "15m", "30m", "1h", "4h")
-                )
-            )
-            if item.get("basket_id") == "futures_movers":
-                rank_text = f"رتبه رشد/افت قیمت: {metrics.get('movers_rank','N/A')}/10 ({metrics.get('movers_side','N/A')}) | تغییر قیمت ۲۴ساعته: {_fmt(metrics.get('change24h'))}"
-            elif item.get("basket_id") == "futures_volume_growth":
-                rank_text = f"رتبه رشد حجم: {metrics.get('volume_growth_rank','N/A')}/10 | رشد حجم ۲۴ساعته در مقایسه با ۲۴ساعت قبل: {_fmt(metrics.get('volume_change24h'))}"
-            elif item.get("basket_id") == "always_watch":
-                rank_text = "پایش دائمی BTC/طلا؛ خارج از سهمیهٔ چهار سبد"
-            else:
-                rank_text = f"رتبه ADX/ER روزانه: {metrics.get('daily_rank','N/A')}/{metrics.get('daily_rank_total','N/A')} | ADX: {metrics.get('adx_1d','N/A')} | ER: {metrics.get('er_1d','N/A')} | امتیاز: {metrics.get('daily_score','N/A')}"
-            lines.append(rank_text)
-            changes = item.get("changes", {})
-            lines.append(f"7d: {_fmt(changes.get('change7d'))} | 1d: {_fmt(changes.get('change1d'))} | 1h: {_fmt(changes.get('change1h'))}")
-            if not manual:
-                ratings = item.get("report_technical_ratings", {})
-                impulse = item.get("report_impulse_macd", {})
-                lines.extend(_indicator_rows(ratings, impulse))
-                ob = item.get("smc_order_block", {})
-                lines.append(f"SMC: {ob.get('ob_kind','N/A')} | OB [{ob.get('ob_low','N/A')} .. {ob.get('ob_high','N/A')}] | شکست قیمت با کندل بسته 15m؛ بدون شرط شیب 15m")
-            lines.append("")
-    else:
-        lines.extend(["", "━━ وضعیت چرخه ━━", "در این چرخه سیگنال نهایی صادر نشد."])
+        )
+        ob = item.get("smc_order_block", {})
+        lines.append(
+            f"SMC: {ob.get('ob_kind','N/A')} | OB [{ob.get('ob_low','N/A')} .. {ob.get('ob_high','N/A')}] | "
+            "عبور قیمت با کندل بسته 15m"
+        )
+        lines.append("")
+
     removed = set(data.get("removed_until_rebuild", []))
-    lines.extend(["", _always_watch_status_text(data)])
-    lines.append(f"\nسبد ۱ Futures ADX+ER: {len(data.get('futures_basket', []))}/20 | سبد ۲ Spot ADX+ER: {len(data.get('spot_basket', []))}/20 | سبد ۳ Futures Price Movers: {len(data.get('movers_basket', []))}/20 | سبد ۴ Futures Volume Growth: {len(data.get('volume_growth_basket', []))}/10")
+    lines.append(f"سبد ۱ Futures ADX+ER: {len(data.get('futures_basket', []))}/20 | سبد ۲ Spot ADX+ER: {len(data.get('spot_basket', []))}/20 | سبد ۳ Futures Price Movers: {len(data.get('movers_basket', []))}/20 | سبد ۴ Futures Volume Growth: {len(data.get('volume_growth_basket', []))}/10")
     active_memberships = sum(1 for key in ("futures_basket","spot_basket","movers_basket","volume_growth_basket")
                              for symbol in data.get(key, []) if symbol not in removed)
     lines.append(f"تعداد اعضای فعال با احتساب هم‌پوشانی: {active_memberships}")
     return "\n".join(lines)
-
 
 def _manual_report_text(data: dict[str, Any]) -> str:
     today = datetime.now(TEHRAN).date().isoformat()

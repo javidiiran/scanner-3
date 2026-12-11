@@ -1,4 +1,4 @@
-"""Scanner 5 chart rendering only. SMC overlays are never signal gates."""
+"""Scanner 5 chart rendering and shared SMC order-block calculations."""
 from __future__ import annotations
 import os,tempfile,math
 from pathlib import Path
@@ -137,7 +137,10 @@ def _smc_build_order_blocks(candles: list[Candle], length=SMC_INTERNAL_LENGTH, k
             if not invalid: survivors.append(ob)
         active=survivors
     if return_latest:
-        return [(kind,latest_created)] if latest_created is not None else []
+        # A newly created block can be mitigated by a later closed candle.
+        # Return the newest surviving/active block, not that stale creation.
+        latest_active=max(active,key=lambda ob:ob.created_index,default=None)
+        return [(kind,latest_active)] if latest_active is not None else []
     return [(kind,ob) for ob in active[:SMC_OB_DISPLAY_COUNT]]
 
 def _smc_build_all_boxes(candles: list[Candle]):
@@ -293,4 +296,5 @@ def send_signal_charts(symbols,signals):
                 path=str(Path(d)/f"scanner5_{i}.png");make_chart(sym,path,dirs.get(sym))
                 with open(path,"rb") as f:
                     r=requests.post(f"https://api.telegram.org/bot{token}/sendPhoto",data={"chat_id":chat,"caption":f"Scanner 5 chart | {sym}"},files={"photo":f},timeout=90);r.raise_for_status()
+                    if not r.json().get("ok"):raise RuntimeError("Telegram sendPhoto returned ok=false")
             except Exception as e:print(f"Chart skipped {sym}: {e}")

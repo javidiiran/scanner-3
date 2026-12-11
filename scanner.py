@@ -730,7 +730,7 @@ def build_message(signals,state,tickers,manual=False):
     else:
         if not signals:lines.append("در این چرخه سیگنال تأییدشده‌ای وجود ندارد.")
         for x in signals:
-            lines.append(f"🔵 {x['symbol']} {'🟢 BUY' if x['direction']=='BUY' else '🔴 SELL'} | قیمت {fmt_price(x['price'])} | سن تقاطع {x['age']} کندل | RSI Signal slopes: 1H {x['slopes']['1h']:+d} / 5m {x['slopes']['5m']:+d} / 1m {x['slopes']['1m']:+d} | SMC ارز: {'🟢' if x.get('smc',{}).get('bias')==1 else '🔴'} {x.get('smc',{}).get('kind','N/A')} | SMC BTC: {'🟢' if x.get('btc_smc',{}).get('bias')==1 else '🔴'} {x.get('btc_smc',{}).get('kind','N/A')}")
+            lines.append(f"🔵 {x['symbol']} {'🟢 BUY' if x['direction']=='BUY' else '🔴 SELL'} | قیمت {fmt_price(x.get('price',x.get('signal_price')))} | سن تقاطع {x['age']} کندل | RSI Signal slopes: 1H {x['slopes']['1h']:+d} / 5m {x['slopes']['5m']:+d} / 1m {x['slopes']['1m']:+d} | SMC ارز: {'🟢' if x.get('smc',{}).get('bias')==1 else '🔴'} {x.get('smc',{}).get('kind','N/A')} | SMC BTC: {'🟢' if x.get('btc_smc',{}).get('bias')==1 else '🔴'} {x.get('btc_smc',{}).get('kind','N/A')}")
             lines.extend(report_indicator_lines(x["symbol"]))
     return "\n".join(lines)
 def run(manual_report=False,status_report=False):
@@ -747,6 +747,13 @@ def run(manual_report=False,status_report=False):
             send_signal_charts(syms,todays)
         except Exception as e:LOG.warning("Manual report charts unavailable; text continues: %s",e)
         return 0 if send_text(build_message([],state,tickers,True)) else 1
+    pending=state.get("pending_signal_report")
+    if isinstance(pending,list) and pending:
+        if not send_text(build_message(pending,state,tickers)):
+            LOG.error("Previously generated signal report is still pending Telegram delivery")
+            return -1
+        state.pop("pending_signal_report",None)
+        save_state(state)
     symbols=get_instruments();LOG.info("Scanning %d active Futures contracts",len(symbols));results={}
     try:
         btc_smc=latest_confirmed_smc_box(fetch_candles("PF_XBTUSD","15m"))
@@ -775,7 +782,12 @@ def run(manual_report=False,status_report=False):
             from scanner5_display import send_signal_charts
             send_signal_charts(["PF_XBTUSD","PF_XAUTUSD"]+[x["symbol"] for x in signals],signals)
         except Exception as e:LOG.warning("Charts unavailable; text report continues: %s",e)
-        send_text(build_message(signals,state,tickers))
+        if not send_text(build_message(signals,state,tickers)):
+            if signals:
+                state["pending_signal_report"]=signals
+                save_state(state)
+            LOG.error("Telegram report delivery failed; cycle will retry")
+            return -1
     return len(signals)
 if __name__=="__main__":
     logging.basicConfig(level=os.getenv("LOG_LEVEL","INFO"),format="%(asctime)s %(levelname)s %(message)s")

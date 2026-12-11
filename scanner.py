@@ -174,7 +174,7 @@ def latest_confirmed_smc_box(candles_15m):
     return {"bias":int(ob.bias),"kind":kind,
             "created_time":int(candles_15m[ob.created_index].time)}
 
-def analyze_symbol(symbol,btc_smc):
+def analyze_symbol(symbol,btc_smc,btc_context=None):
     trace={}
     def record(name,passed):
         trace[name]={"entered":True,"passed":bool(passed)}
@@ -183,17 +183,37 @@ def analyze_symbol(symbol,btc_smc):
         if min(len(h1),len(m5),len(m1))<60:
             return symbol,{"error":"داده ناکافی","filter_trace":trace}
         cross=last_closed_cross(h1)
-        if not cross:
-            return symbol,{"cross":None,"filter_trace":trace}
-        age=(len(h1)-1)-cross["index"]
-        if age<0 or age>5:
-            return symbol,{"cross":cross,"age":age,"filter_trace":trace}
+        cross_source="symbol"
+        age=None
+        # BTC golden-time exception: aligned altcoins may enter the remaining
+        # mandatory filters without an independent 1h cross of their own.
+        if (symbol not in ("PF_XBTUSD","PF_XAUTUSD")
+                and isinstance(btc_context,dict) and btc_context.get("golden")
+                and isinstance(btc_context.get("cross"),dict)
+                and btc_context.get("direction") in ("BUY","SELL")):
+            md,sg=impulse(h1)
+            live_direction=("BUY" if md and sg and md[-1] is not None and sg[-1] is not None and md[-1]>sg[-1]
+                            else "SELL" if md and sg and md[-1] is not None and sg[-1] is not None and md[-1]<sg[-1]
+                            else None)
+            if live_direction==btc_context["direction"]:
+                cross={"direction":live_direction,"time":btc_context["cross"]["time"],
+                       "index":max(0,(len(h1)-1)-int(btc_context.get("age",0)))}
+                age=int(btc_context.get("age",0))
+                cross_source="btc_golden_impulse_alignment"
+        if cross_source=="symbol":
+            if not cross:
+                return symbol,{"cross":None,"filter_trace":trace}
+            age=(len(h1)-1)-cross["index"]
+            if age<0 or age>5:
+                return symbol,{"cross":cross,"age":age,"filter_trace":trace}
         direction=cross["direction"];expected=1 if direction=="BUY" else -1
         # The three timeframe slopes are one combined RSI-signal filter.
         record("rsi_slope",False)
         slopes={"1h":signal_slope(h1),"5m":signal_slope(m5),"1m":signal_slope(m1)}
         slope_confirmed=all(value==expected for value in slopes.values())
         base={"cross":cross,"age":age,"direction":direction,"slopes":slopes,
+              "cross_source":cross_source,
+              "golden_btc_bypass":cross_source=="btc_golden_impulse_alignment",
               "slope_confirmed":slope_confirmed,"price":m1[-1].close,
               "filter_trace":trace}
         record("rsi_slope",slope_confirmed)
@@ -974,7 +994,7 @@ def run(manual_report=False,status_report=False):
     except Exception as exc:
         btc_smc=None;LOG.warning("BTC 15m SMC unavailable; all directional signals will be blocked: %s",exc)
     with concurrent.futures.ThreadPoolExecutor(max_workers=WORKERS) as pool:
-        fs=[pool.submit(analyze_symbol,s,btc_smc) for s in symbols]
+        fs=[pool.submit(analyze_symbol,s,btc_smc,btc_context) for s in symbols]
         for f in concurrent.futures.as_completed(fs):
             sym,d=f.result();results[sym]=d
     history=state.get("daily_signal_history",[]);history=history if isinstance(history,list) else []
@@ -991,7 +1011,7 @@ def run(manual_report=False,status_report=False):
         if not d.get("confirmed"):continue
         c=d["cross"];key=emitted_cross_key(sym,d["direction"],c["time"])
         if key in keys:continue
-        item={"symbol":sym,"direction":d["direction"],"signal_time_ms":int(time.time()*1000),"signal_price":d["price"],"cross_time_ms":c["time"],"age":d["age"],"slopes":d["slopes"],"smc":d.get("smc"),"btc_smc":d.get("btc_smc"),"symbol_counter_smc_touch":d.get("symbol_counter_smc_touch"),"btc_counter_smc_touch":d.get("btc_counter_smc_touch"),"golden_time":is_golden_signal(d["direction"],btc_context),"btc_cross_direction":btc_context.get("direction"),"btc_cross_age":btc_context.get("age"),"engine_version":ENGINE_VERSION}
+        item={"symbol":sym,"direction":d["direction"],"signal_time_ms":int(time.time()*1000),"signal_price":d["price"],"cross_time_ms":c["time"],"age":d["age"],"cross_source":d.get("cross_source","symbol"),"golden_btc_bypass":bool(d.get("golden_btc_bypass")),"slopes":d["slopes"],"smc":d.get("smc"),"btc_smc":d.get("btc_smc"),"symbol_counter_smc_touch":d.get("symbol_counter_smc_touch"),"btc_counter_smc_touch":d.get("btc_counter_smc_touch"),"golden_time":is_golden_signal(d["direction"],btc_context),"btc_cross_direction":btc_context.get("direction"),"btc_cross_age":btc_context.get("age"),"engine_version":ENGINE_VERSION}
         signals.append(item);history.append(item);keys.add(key)
     data_errors=sum(1 for x in results.values() if x.get("error"))
     filter_report=summarize_filter_results(results)

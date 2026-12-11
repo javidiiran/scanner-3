@@ -10,6 +10,14 @@ on:
       - ".github/workflows/scanner5-live.yml"
       - "requirements.txt"
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "scanner.py"
+      - "scanner5_display.py"
+      - "scanner5_continuous.py"
+      - ".github/workflows/scanner5-validation.yml"
+      - "requirements.txt"
 permissions:
   contents: read
 jobs:

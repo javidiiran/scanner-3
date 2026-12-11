@@ -57,8 +57,14 @@ class TelegramControl:
     def start(self):
         if self.token and self.chat:
             self.thread=threading.Thread(target=self.loop,daemon=True);self.thread.start()
-            try:self.panel()
-            except Exception as e:LOG.warning("Panel send failed: %s",e)
+            panel_sent=False
+            for attempt in range(5):
+                try:
+                    self.panel();panel_sent=True;break
+                except Exception as e:
+                    LOG.warning("Control panel delivery attempt %d/5 failed: %s",attempt+1,e)
+                    if attempt<4:time.sleep(5)
+            if not panel_sent:LOG.error("Scanner 5 control panel could not be delivered after five attempts")
 def due_daily():
     n=datetime.now(ZoneInfo("Asia/Tehran"))
     if n.hour!=23 or n.minute<50:return False

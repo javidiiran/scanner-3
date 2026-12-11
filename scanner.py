@@ -113,10 +113,30 @@ def save_state(s):
     d[STATE_KEY]=s;STATE_PATH.parent.mkdir(parents=True,exist_ok=True);tmp=STATE_PATH.with_suffix(".tmp");tmp.write_text(json.dumps(d,ensure_ascii=False,indent=2)+"\n");tmp.replace(STATE_PATH)
 def send_text(message):
     token=os.getenv("TELEGRAM_BOT_TOKEN","").strip();chat=os.getenv("TELEGRAM_CHAT_ID","").strip()
-    if not token or not chat:LOG.warning("Telegram credentials are missing");return False
-    try:
-        r=SESSION.post(f"https://api.telegram.org/bot{token}/sendMessage",data={"chat_id":chat,"text":message,"disable_web_page_preview":True},timeout=60);r.raise_for_status();return bool(r.json().get("ok"))
-    except Exception as e:LOG.warning("Telegram send failed: %s",e);return False
+    if not token or not chat:
+        LOG.warning("Telegram credentials are missing");return False
+    # Telegram text messages are limited to 4096 characters. Split at line
+    # boundaries so a broad Futures scan cannot lose its report to one 400.
+    chunks=[];current=""
+    for line in str(message).splitlines() or [""]:
+        pieces=[line[i:i+3500] for i in range(0,len(line),3500)] or [""]
+        for piece in pieces:
+            candidate=piece if not current else current+"\n"+piece
+            if len(candidate)>3800 and current:
+                chunks.append(current);current=piece
+            else:current=candidate
+    if current:chunks.append(current)
+    for index,chunk in enumerate(chunks,1):
+        try:
+            response=SESSION.post(f"https://api.telegram.org/bot{token}/sendMessage",
+                data={"chat_id":chat,"text":chunk,"disable_web_page_preview":True},timeout=60)
+            response.raise_for_status()
+            if not response.json().get("ok"):raise RuntimeError("Telegram sendMessage returned ok=false")
+        except Exception as exc:
+            LOG.warning("Telegram report chunk %d/%d failed: %s",index,len(chunks),exc)
+            return False
+    return True
+
 def fmt_price(v):
     try:return f"{float(v):.10g}"
     except Exception:return "N/A"

@@ -236,6 +236,7 @@ def run_session():
     daily_process=None
     daily_process_day=None
     daily_retry_after=0.0
+    scan_retry_after=0.0
     try:
         while time.monotonic()<deadline and not control.stop.is_set():
             if control.state_dirty.is_set():
@@ -254,8 +255,12 @@ def run_session():
             today=now.date().isoformat()
             if daily_process is None and time.monotonic()>=daily_retry_after and due_daily(now):
                 daily_process_day=today
-                daily_process=_launch(["--manual-report"])
-                LOG.info("Independent 23:50 Tehran daily report started for %s",today)
+                if manual_process is not None and manual_process.poll() is None:
+                    daily_process=manual_process
+                    LOG.info("The active manual report will also satisfy the 23:50 daily report")
+                else:
+                    daily_process=_launch(["--manual-report"])
+                    LOG.info("Independent 23:50 Tehran daily report started for %s",today)
 
             if manual_process is not None and manual_process.poll() is not None:
                 code=manual_process.returncode
@@ -276,7 +281,7 @@ def run_session():
                 daily_process=None
                 daily_process_day=None
 
-            if control.enabled and scan_process is None:
+            if control.enabled and scan_process is None and time.monotonic()>=scan_retry_after:
                 args=["--status-report"] if control.status.is_set() else []
                 if args:control.status.clear()
                 scan_process=_launch(args)
@@ -290,6 +295,12 @@ def run_session():
                 code=scan_process.returncode
                 LOG.info("Market scan cycle finished with exit code %s",code)
                 scan_process=None
+                if code!=0:
+                    control.status.set()
+                    scan_retry_after=time.monotonic()+30
+                    LOG.error("Scan cycle failed; retrying with a status report in 30 seconds")
+                else:
+                    scan_retry_after=0.0
                 persist_runtime_state(force=False)
 
             time.sleep(1)

@@ -46,4 +46,22 @@ jobs:
           scanner.impulse = lambda _candles: ([0.0, 2.0], [1.0, 1.0])
           assert scanner.last_closed_cross(candles[:2])["direction"] == "BUY"
           scanner.impulse = original
+          import math, os, tempfile
+          import scanner5_display as display
+          original_fetch = scanner.fetch_candles
+          def fake_candles(_symbol, _tf):
+              result = []
+              for i in range(300):
+                  close = 100 + i*0.02 + math.sin(i/8)*3
+                  open_price = close + math.sin(i/3)*0.2
+                  result.append(scanner.Candle(i*3600000, open_price, max(open_price,close)+0.5, min(open_price,close)-0.5, close, 1000))
+              return result
+          scanner.fetch_candles = fake_candles
+          assert len(scanner.report_indicator_lines("PF_XBTUSD")) == 2
+          display.fetch_candles = fake_candles
+          with tempfile.TemporaryDirectory() as directory:
+              chart = os.path.join(directory, "scanner5-smoke.png")
+              display.make_chart("PF_XBTUSD", chart, "BUY")
+              assert os.path.getsize(chart) > 1000
+          scanner.fetch_candles = original_fetch
           PY

@@ -815,9 +815,9 @@ def run(manual_report=False,status_report=False):
             send_signal_charts(["PF_XBTUSD","PF_XAUTUSD"],[],archive_dir=str(archive_dir))
         except Exception as e:LOG.warning("Charts unavailable for manual report; text continues: %s",e)
         report_text=build_message([],state,tickers,True)
-        (archive_dir/"manual-report.txt").write_text(report_text+"\\n",encoding="utf-8")
+        (archive_dir/"manual-report.txt").write_text(report_text+"",encoding="utf-8")
         metadata={"cycle_id":cycle_id,"report_type":"manual","created_at_tehran":datetime.now(REPORT_TZ).isoformat(),"symbols":["PF_XBTUSD","PF_XAUTUSD"],"signal_count":0}
-        (archive_dir/"metadata.json").write_text(json.dumps(metadata,ensure_ascii=False,indent=2)+"\\n",encoding="utf-8")
+        (archive_dir/"metadata.json").write_text(json.dumps(metadata,ensure_ascii=False,indent=2)+"",encoding="utf-8")
         return 0 if send_text(report_text) else 1
     pending=state.get("pending_signal_report")
     if isinstance(pending,list) and pending:
@@ -872,9 +872,9 @@ def run(manual_report=False,status_report=False):
             send_signal_charts(report_symbols,signals,archive_dir=str(archive_dir))
         except Exception as e:LOG.warning("Charts unavailable; text report continues: %s",e)
         report_text=build_message(signals,state,tickers)
-        (archive_dir/"automatic-report.txt").write_text(report_text+"\\n",encoding="utf-8")
+        (archive_dir/"automatic-report.txt").write_text(report_text+"",encoding="utf-8")
         metadata={"cycle_id":cycle_id,"report_type":"automatic","created_at_tehran":datetime.now(REPORT_TZ).isoformat(),"symbols":report_symbols,"signal_count":len(signals),"signals":signals}
-        (archive_dir/"metadata.json").write_text(json.dumps(metadata,ensure_ascii=False,indent=2)+"\\n",encoding="utf-8")
+        (archive_dir/"metadata.json").write_text(json.dumps(metadata,ensure_ascii=False,indent=2)+"",encoding="utf-8")
         if not send_text(report_text):
             if signals:
                 state["pending_signal_report"]=signals

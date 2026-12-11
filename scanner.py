@@ -806,12 +806,19 @@ def run(manual_report=False,status_report=False):
         LOG.warning("Ticker snapshot unavailable; scanning/report continues with N/A live prices: %s",exc)
         tickers={}
     if manual_report:
+        cycle_id=datetime.now(REPORT_TZ).strftime("%Y%m%dT%H%M%S_%f")+f"-{os.getpid()}"
+        archive_dir=Path(__file__).resolve().parent/"reports"/datetime.now(REPORT_TZ).strftime("%Y/%m/%d")/cycle_id
+        archive_dir.mkdir(parents=True,exist_ok=True)
         try:
             from scanner5_display import send_signal_charts
             # Manual report charts are context-only: BTC and XAUT, never signal-history symbols.
-            send_signal_charts(["PF_XBTUSD","PF_XAUTUSD"],[])
-        except Exception as e:LOG.warning("Manual report charts unavailable; text continues: %s",e)
-        return 0 if send_text(build_message([],state,tickers,True)) else 1
+            send_signal_charts(["PF_XBTUSD","PF_XAUTUSD"],[],archive_dir=str(archive_dir))
+        except Exception as e:LOG.warning("Charts unavailable for manual report; text continues: %s",e)
+        report_text=build_message([],state,tickers,True)
+        (archive_dir/"manual-report.txt").write_text(report_text+"\\n",encoding="utf-8")
+        metadata={"cycle_id":cycle_id,"report_type":"manual","created_at_tehran":datetime.now(REPORT_TZ).isoformat(),"symbols":["PF_XBTUSD","PF_XAUTUSD"],"signal_count":0}
+        (archive_dir/"metadata.json").write_text(json.dumps(metadata,ensure_ascii=False,indent=2)+"\\n",encoding="utf-8")
+        return 0 if send_text(report_text) else 1
     pending=state.get("pending_signal_report")
     if isinstance(pending,list) and pending:
         if not send_text(build_message(pending,state,tickers)):
@@ -856,11 +863,19 @@ def run(manual_report=False,status_report=False):
     state.update({"daily_signal_history":history[-1000:],"daily_signal_history_date_tehran":today,"emitted_cross_keys":list(keys)[-5000:],"last_cycle_at_ms":int(time.time()*1000),"last_symbols_scanned":len(symbols),"last_data_errors":data_errors,"last_signals_count":len(signals),"last_filter_report":filter_report})
     save_state(state)
     if signals or status_report:
+        cycle_id=datetime.now(REPORT_TZ).strftime("%Y%m%dT%H%M%S_%f")+f"-{os.getpid()}"
+        archive_dir=Path(__file__).resolve().parent/"reports"/datetime.now(REPORT_TZ).strftime("%Y/%m/%d")/cycle_id
+        archive_dir.mkdir(parents=True,exist_ok=True)
+        report_symbols=["PF_XBTUSD","PF_XAUTUSD"]+[x["symbol"] for x in signals]
         try:
             from scanner5_display import send_signal_charts
-            send_signal_charts(["PF_XBTUSD","PF_XAUTUSD"]+[x["symbol"] for x in signals],signals)
+            send_signal_charts(report_symbols,signals,archive_dir=str(archive_dir))
         except Exception as e:LOG.warning("Charts unavailable; text report continues: %s",e)
-        if not send_text(build_message(signals,state,tickers)):
+        report_text=build_message(signals,state,tickers)
+        (archive_dir/"automatic-report.txt").write_text(report_text+"\\n",encoding="utf-8")
+        metadata={"cycle_id":cycle_id,"report_type":"automatic","created_at_tehran":datetime.now(REPORT_TZ).isoformat(),"symbols":report_symbols,"signal_count":len(signals),"signals":signals}
+        (archive_dir/"metadata.json").write_text(json.dumps(metadata,ensure_ascii=False,indent=2)+"\\n",encoding="utf-8")
+        if not send_text(report_text):
             if signals:
                 state["pending_signal_report"]=signals
                 save_state(state)

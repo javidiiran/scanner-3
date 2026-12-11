@@ -8,7 +8,6 @@ on:
       - "scanner5_display.py"
       - "scanner5_continuous.py"
       - ".github/workflows/scanner5-live.yml"
-      - ".github/workflows/scanner5-validation.yml"
       - "SCANNER5_SPEC.md"
       - "README.md"
       - "daily_report_state.json"

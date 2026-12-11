@@ -761,74 +761,41 @@ def report_indicator_lines(symbol):
     ]
 
 def summarize_filter_results(results):
-    """Aggregate explicit per-symbol stage traces into a strictly sequential funnel."""
+    """Build the funnel only from per-symbol execution traces; never mix legacy counters."""
     rows=list(results.values())
-    scanned=len(rows)
     errors=sum(1 for d in rows if d.get("error"))
-    no_cross=sum(1 for d in rows if not d.get("error") and d.get("cross") is None)
     crossed=[d for d in rows if isinstance(d.get("cross"),dict)]
     expired=[d for d in crossed if d.get("age") is None or d.get("age")<0 or d.get("age")>5]
     eligible=[d for d in crossed if d.get("age") is not None and 0<=d.get("age")<=5]
     stage_names=("rsi_slope","symbol_smc","symbol_no_opposite_touch",
                  "btc_smc_direction","btc_no_opposite_touch")
-    legacy_inputs={
-        "rsi_slope":eligible,
-        "symbol_smc":[d for d in eligible if isinstance(d.get("slopes"),dict)
-                      and all(d["slopes"].get(tf)==(1 if d.get("direction")=="BUY" else -1)
-                              for tf in ("1h","5m","1m"))],
-        "symbol_no_opposite_touch":[d for d in eligible if d.get("symbol_smc_confirmed") is True],
-        "btc_smc_direction":[d for d in eligible if d.get("symbol_smc_confirmed") is True
-                             and d.get("symbol_counter_smc_touch") is False],
-        "btc_no_opposite_touch":[d for d in eligible if d.get("symbol_smc_confirmed") is True
-                                 and d.get("symbol_counter_smc_touch") is False
-                                 and isinstance(d.get("btc_smc"),dict)
-                                 and d["btc_smc"].get("bias")== (1 if d.get("direction")=="BUY" else -1)],
-    }
-    legacy_passed={
-        "rsi_slope":[d for d in eligible if isinstance(d.get("slopes"),dict)
-                     and all(d["slopes"].get(tf)==(1 if d.get("direction")=="BUY" else -1)
-                             for tf in ("1h","5m","1m"))],
-        "symbol_smc":[d for d in eligible if d.get("symbol_smc_confirmed") is True],
-        "symbol_no_opposite_touch":[d for d in eligible if d.get("symbol_smc_confirmed") is True
-                                    and d.get("symbol_counter_smc_touch") is False],
-        "btc_smc_direction":[d for d in eligible if d.get("symbol_smc_confirmed") is True
-                             and d.get("symbol_counter_smc_touch") is False
-                             and isinstance(d.get("btc_smc"),dict)
-                             and d["btc_smc"].get("bias")== (1 if d.get("direction")=="BUY" else -1)],
-        "btc_no_opposite_touch":[d for d in eligible if d.get("confirmed") is True],
-    }
     funnel={}
     for name in stage_names:
-        entered=[];passed=[]
+        entered=passed=0
         for d in rows:
-            trace=d.get("filter_trace",{})
+            trace=d.get("filter_trace")
             item=trace.get(name) if isinstance(trace,dict) else None
-            if isinstance(item,dict):
-                if item.get("entered") is True:
-                    entered.append(d)
-                    if item.get("passed") is True: passed.append(d)
-            else:
-                if d in legacy_inputs[name]:
-                    entered.append(d)
-                    if d in legacy_passed[name]: passed.append(d)
-        funnel[name]={"entered":len(entered),"passed":len(passed),
-                      "rejected":len(entered)-len(passed)}
-    def val(name,key):
-        return funnel[name][key]
+            if isinstance(item,dict) and item.get("entered") is True:
+                entered+=1
+                if item.get("passed") is True:
+                    passed+=1
+        funnel[name]={"entered":entered,"passed":passed,"rejected":entered-passed}
+    chain_checks={}
+    for i,name in enumerate(stage_names[:-1]):
+        nxt=stage_names[i+1]
+        chain_checks[name+"->"+nxt]=(funnel[name]["passed"]==funnel[nxt]["entered"])
+    final_count=funnel[stage_names[-1]]["passed"]
+    confirmed=sum(1 for d in rows if d.get("confirmed") is True)
+    chain_checks["last_stage->confirmed"]=(final_count==confirmed)
     return {
-        "report_version":"sequential-funnel-v2",
-        "scanned":scanned,"data_errors":errors,"no_cross":no_cross,
+        "report_version":"sequential-funnel-v3",
+        "scanned":len(rows),"data_errors":errors,
+        "no_cross":sum(1 for d in rows if not d.get("error") and d.get("cross") is None),
         "cross_found":len(crossed),"cross_expired":len(expired),
         "valid_cross":len(eligible),
-        "rsi_slope_pass":val("rsi_slope","passed"),
-        "symbol_smc_pass":val("symbol_smc","passed"),
-        "symbol_clear":val("symbol_no_opposite_touch","passed"),
-        "symbol_touched":funnel["symbol_no_opposite_touch"]["rejected"],
-        "btc_smc_pass":val("btc_smc_direction","passed"),
-        "btc_clear":val("btc_no_opposite_touch","passed"),
-        "btc_touched":funnel["btc_no_opposite_touch"]["rejected"],
-        "final_pass":val("btc_no_opposite_touch","passed"),
-        "funnel":funnel,
+        "funnel":funnel,"final_pass":final_count,
+        "confirmed_signals":confirmed,
+        "chain_valid":all(chain_checks.values()),"chain_checks":chain_checks,
     }
 
 def build_message(signals,state,tickers,manual=False):
@@ -844,7 +811,7 @@ def build_message(signals,state,tickers,manual=False):
         lines.extend(["", "━━ LAST COMPLETED CYCLE ━━", f"نمادهای اسکن‌شده: {state.get('last_symbols_scanned',0)} | خطاهای داده: {state.get('last_data_errors',0)} | سیگنال‌های چرخه: {state.get('last_signals_count',0)}"])
         fr=state.get("last_filter_report")
         lines.extend(["", "━━ FILTER RESULTS — LAST CYCLE ━━"])
-        if isinstance(fr,dict) and fr.get("report_version")=="sequential-funnel-v2":
+        if isinstance(fr,dict) and fr.get("report_version")=="sequential-funnel-v3":
             lines.append(f"کل نمادهای اسکن‌شده: {fr.get('scanned',0)} | خطای داده و خروج پیش از فیلتر: {fr.get('data_errors',0)}")
             lines.append(f"تقاطع یک‌ساعته پیدا شد: {fr.get('cross_found',0)} | بدون تقاطع: {fr.get('no_cross',0)} | تقاطع منقضی‌شده: {fr.get('cross_expired',0)}")
             lines.append(f"ورودی معتبر به زنجیره فیلترها پس از حذف تقاطع‌های منقضی: {fr.get('valid_cross',0)}")
@@ -855,6 +822,7 @@ def build_message(signals,state,tickers,manual=False):
                     item=funnel.get(key,{})
                     lines.append(f"{label} | واردشده: {item.get('entered',0)} | عبور: {item.get('passed',0)} | ردشده در همین مرحله: {item.get('rejected',0)}")
                 lines.append(f"عبور نهایی از تمام مراحل: {fr.get('final_pass',0)}")
+                lines.append("کنترل زنجیره ورودی/خروجی مراحل: "+("سالم" if fr.get("chain_valid") else "ناسازگار — این چرخه نیازمند بررسی است"))
             else:
                 lines.append("آمار این چرخه با قالب قبلی ذخیره شده است؛ چون هم‌پوشانی قبولی فیلترها ثبت نشده، تعداد ورود/عبور/ردِ زنجیره‌ای آن قابل محاسبه دقیق نیست. آمار ترتیبی از چرخه بعد ثبت می‌شود.")
         else:

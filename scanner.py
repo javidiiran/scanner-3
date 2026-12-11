@@ -8,7 +8,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 import requests
 BASE="https://futures.kraken.com"; INSTRUMENTS=f"{BASE}/derivatives/api/v3/instruments"; TICKERS=f"{BASE}/derivatives/api/v3/tickers"; CHARTS=f"{BASE}/api/charts/v1"
-STATE_PATH=Path(os.getenv("STATE_PATH","state.json")); STATE_KEY="scanner5_v1"; REPORT_TZ=ZoneInfo("Asia/Tehran"); ENGINE_VERSION="scanner5-dual-smc-v3"
+STATE_PATH=Path(os.getenv("STATE_PATH","state.json")); STATE_KEY="scanner5_v1"; REPORT_TZ=ZoneInfo("Asia/Tehran"); ENGINE_VERSION="scanner5-dual-smc-v4"
 INTERVALS={"1m":60000,"5m":300000,"15m":900000,"30m":1800000,"1h":3600000,"4h":14400000,"1d":86400000}; CANDLE_LIMIT=500; IMPULSE_LENGTH=34; IMPULSE_SIGNAL_LENGTH=9; RSI_LENGTH=14; RSI_SIGNAL_LENGTH=9
 WORKERS=max(4,min(20,int(os.getenv("SCAN_WORKERS","12")))); LOG=logging.getLogger("scanner5"); SESSION=requests.Session()
 SESSION.headers.update({"User-Agent":"Scanner5-Kraken-Futures/1.0","Accept":"application/json"})
@@ -191,9 +191,14 @@ def analyze_symbol(symbol,btc_smc):
               "slope_confirmed":slope_confirmed,"price":m1[-1].close}
         if not slope_confirmed:
             return symbol,{**base,"confirmed":False}
-        # Sequential SMC gates: symbol 15m OB first, then BTC 15m OB direction,
-        # and only then the BTC opposing-box touch check.
+        # Sequential independent SMC gates:
+        # 1) symbol's newest active OB direction;
+        # 2) symbol's last-five-closed-candle opposing-OB touch;
+        # 3) BTC newest active OB direction;
+        # 4) BTC last-five-closed-candle opposing-OB touch.
+        from scanner5_display import _smc_recent_opposite_touch
         if symbol=="PF_XBTUSD":
+            m15=fetch_candles("PF_XBTUSD","15m")
             symbol_smc=btc_smc
         else:
             m15=fetch_candles(symbol,"15m")
@@ -201,6 +206,15 @@ def analyze_symbol(symbol,btc_smc):
         symbol_smc_confirmed=symbol_smc is not None and symbol_smc["bias"]==expected
         base.update({"smc":symbol_smc,"symbol_smc_confirmed":symbol_smc_confirmed})
         if not symbol_smc_confirmed:
+            return symbol,{**base,"confirmed":False}
+        if symbol=="PF_XBTUSD":
+            symbol_counter_touch=(btc_smc or {}).get("opposite_touch_by_direction",{}).get(direction)
+        else:
+            symbol_counter_touch=_smc_recent_opposite_touch(m15,expected,5)
+        symbol_no_counter_touch=symbol_counter_touch is False
+        base.update({"symbol_counter_smc_touch":symbol_counter_touch,
+                     "symbol_smc_clear":symbol_no_counter_touch})
+        if not symbol_no_counter_touch:
             return symbol,{**base,"confirmed":False}
         btc_smc_direction_confirmed=(btc_smc is not None and btc_smc["bias"]==expected)
         base.update({"btc_smc":btc_smc,"btc_smc_direction_confirmed":btc_smc_direction_confirmed})
@@ -731,7 +745,9 @@ def summarize_filter_results(results):
     slope_ok=[d for d in eligible if all(d["slopes"].get(tf)==expected(d) for tf in ("1h","5m","1m"))]
     symbol_input=slope_ok
     symbol_ok=[d for d in symbol_input if d.get("symbol_smc_confirmed") is True]
-    btc_bias_input=symbol_ok
+    symbol_touch_input=symbol_ok
+    symbol_touch_ok=[d for d in symbol_touch_input if d.get("symbol_counter_smc_touch") is False]
+    btc_bias_input=symbol_touch_ok
     def btc_bias(d):
         return d.get("btc_smc",{}).get("bias") if isinstance(d.get("btc_smc"),dict) else None
     btc_bias_ok=[d for d in btc_bias_input
@@ -742,6 +758,7 @@ def summarize_filter_results(results):
     funnel={
         "rsi_slope":stage(eligible,slope_ok),
         "symbol_smc":stage(symbol_input,symbol_ok),
+        "symbol_no_opposite_touch":stage(symbol_touch_input,symbol_touch_ok),
         "btc_smc_direction":stage(btc_bias_input,btc_bias_ok),
         "btc_no_opposite_touch":stage(btc_clear_input,btc_clear_ok),
     }
@@ -749,14 +766,18 @@ def summarize_filter_results(results):
         "scanned":scanned,"data_errors":errors,"no_cross":no_cross,
         "cross_found":len(crossed),"cross_expired":len(expired),
         "valid_cross":len(eligible),"rsi_slope_pass":len(slope_ok),
-        "symbol_smc_pass":len(symbol_ok),"btc_smc_pass":len(btc_bias_ok),
+        "symbol_smc_pass":len(symbol_ok),
+        "symbol_clear":len(symbol_touch_ok),
+        "symbol_touched":sum(1 for d in symbol_touch_input if d.get("symbol_counter_smc_touch") is True),
+        "symbol_touch_unknown":sum(1 for d in symbol_touch_input if d.get("symbol_counter_smc_touch") is None),
+        "btc_smc_pass":len(btc_bias_ok),
         "btc_clear":len(btc_clear_ok),"btc_touched":sum(1 for d in btc_clear_input if d.get("btc_counter_smc_touch") is True),
         "btc_unknown":sum(1 for d in btc_clear_input if d.get("btc_counter_smc_touch") is None),
         "final_pass":len(btc_clear_ok),"funnel":funnel,
     }
 
 def build_message(signals,state,tickers,manual=False):
-    lines=[f"🔷 Scanner 5 | Kraken Futures | {datetime.now(REPORT_TZ):%Y-%m-%d %H:%M:%S} Tehran","موتور: تقاطع MD و Signal در Impulse MACD یک‌ساعته؛ اعتبار تا پنج کندل یک‌ساعته بسته پس از تقاطع؛ شیب EMA9 روی RSI14 در 1H/5m/1m؛ هم‌جهتی آخرین باکس فعال SMC ارز و BTC در 15m؛ و عدم تماس پنج کندل بسته اخیر BTC با هیچ باکس فعال مخالف.","","━━ BTC STATUS ━━"]
+    lines=[f"🔷 Scanner 5 | Kraken Futures | {datetime.now(REPORT_TZ):%Y-%m-%d %H:%M:%S} Tehran","موتور: تقاطع MD و Signal در Impulse MACD یک‌ساعته؛ اعتبار تا پنج کندل یک‌ساعته بسته پس از تقاطع؛ شیب EMA9 روی RSI14 در 1H/5m/1m؛ هم‌جهتی آخرین باکس فعال SMC خود ارز و BTC به‌صورت مستقل در 15m؛ و عدم تماس پنج کندل بسته اخیر هرکدام با هیچ باکس فعال مخالف همان بازار.","","━━ BTC STATUS ━━"]
     for sym in ("PF_XBTUSD","PF_XAUTUSD"):
         try:txt=context_text(sym,tickers.get(sym,{}))
         except Exception as e:txt=f"{sym}: داده وضعیت در دسترس نیست ({e})"
@@ -774,7 +795,7 @@ def build_message(signals,state,tickers,manual=False):
             lines.append(f"ورودی معتبر به زنجیره فیلترها پس از حذف تقاطع‌های منقضی: {fr.get('valid_cross',0)}")
             funnel=fr.get("funnel")
             if isinstance(funnel,dict):
-                labels=(("rsi_slope","شیب EMA9 خط RSI14 در 1H/5m/1m"),("symbol_smc","آخرین باکس SMC خود ارز در 15m"),("btc_smc_direction","هم‌جهتی آخرین باکس SMC بیت‌کوین در 15m"),("btc_no_opposite_touch","عدم تماس ۵ کندل بسته BTC با باکس مخالف"))
+                labels=(("rsi_slope","فیلتر ترکیبی شیب EMA9 خط RSI14 در 1H/5m/1m"),("symbol_smc","هم‌جهتی آخرین باکس فعال SMC خود ارز در 15m"),("symbol_no_opposite_touch","عدم تماس ۵ کندل بسته خود ارز با هیچ باکس فعال مخالف"),("btc_smc_direction","هم‌جهتی آخرین باکس فعال SMC بیت‌کوین در 15m"),("btc_no_opposite_touch","عدم تماس ۵ کندل بسته BTC با هیچ باکس فعال مخالف"))
                 for key,label in labels:
                     item=funnel.get(key,{})
                     lines.append(f"{label} | واردشده: {item.get('entered',0)} | عبور: {item.get('passed',0)} | ردشده در همین مرحله: {item.get('rejected',0)}")
@@ -874,13 +895,13 @@ def run(manual_report=False,status_report=False):
     # resend crosses that were already reported by Scanner 5 v2.
     for old_key in list(keys):
         prefix,separator,version=old_key.rpartition("|")
-        if separator and version=="scanner5-dual-smc-v2":
+        if separator and version in ("scanner5-dual-smc-v2","scanner5-dual-smc-v3"):
             keys.add(prefix+"|"+ENGINE_VERSION)
     for sym,d in results.items():
         if not d.get("confirmed"):continue
         c=d["cross"];key=emitted_cross_key(sym,d["direction"],c["time"])
         if key in keys:continue
-        item={"symbol":sym,"direction":d["direction"],"signal_time_ms":int(time.time()*1000),"signal_price":d["price"],"cross_time_ms":c["time"],"age":d["age"],"slopes":d["slopes"],"smc":d.get("smc"),"btc_smc":d.get("btc_smc"),"btc_counter_smc_touch":d.get("btc_counter_smc_touch"),"engine_version":ENGINE_VERSION}
+        item={"symbol":sym,"direction":d["direction"],"signal_time_ms":int(time.time()*1000),"signal_price":d["price"],"cross_time_ms":c["time"],"age":d["age"],"slopes":d["slopes"],"smc":d.get("smc"),"btc_smc":d.get("btc_smc"),"symbol_counter_smc_touch":d.get("symbol_counter_smc_touch"),"btc_counter_smc_touch":d.get("btc_counter_smc_touch"),"engine_version":ENGINE_VERSION}
         signals.append(item);history.append(item);keys.add(key)
     data_errors=sum(1 for x in results.values() if x.get("error"))
     filter_report=summarize_filter_results(results)

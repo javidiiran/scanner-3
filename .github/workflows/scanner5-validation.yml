@@ -33,3 +33,15 @@ jobs:
         run: python -m py_compile scanner.py scanner5_display.py scanner5_continuous.py
       - name: Import validation
         run: python -c "import scanner; import scanner5_display; import scanner5_continuous; assert scanner.RSI_LENGTH == 14 and scanner.RSI_SIGNAL_LENGTH == 9"
+      - name: Indicator and crossover smoke test
+        run: |
+          python - <<'PY'
+          import scanner
+          candles = [scanner.Candle(i * 3600000, 100+i*0.1, 101+i*0.1, 99+i*0.1, 100.5+i*0.1, 1000) for i in range(300)]
+          assert scanner.calculate_technical_rating(candles) in {"BUY", "SELL", "NEUTRAL"}
+          assert scanner.signal_slope(candles) == 0
+          original = scanner.impulse
+          scanner.impulse = lambda _candles: ([0.0, 2.0], [1.0, 1.0])
+          assert scanner.last_closed_cross(candles[:2])["direction"] == "BUY"
+          scanner.impulse = original
+          PY

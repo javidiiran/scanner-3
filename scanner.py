@@ -706,6 +706,35 @@ def report_indicator_lines(symbol):
         "   Impulse MACD (5m→1d): "+" | ".join(f"{tf}: {icons.get(macd[tf], '⚪')}" for tf in timeframes)
     ]
 
+def summarize_filter_results(results):
+    """Persist last-cycle pass/reject counts for the manual report."""
+    rows=list(results.values())
+    scanned=len(rows)
+    errors=sum(1 for d in rows if d.get("error"))
+    no_cross=sum(1 for d in rows if not d.get("error") and d.get("cross") is None)
+    crossed=[d for d in rows if isinstance(d.get("cross"),dict)]
+    expired=[d for d in crossed if d.get("age") is None or d.get("age")<0 or d.get("age")>5]
+    eligible=[d for d in crossed if d.get("age") is not None and 0<=d.get("age")<=5 and isinstance(d.get("slopes"),dict)]
+    def expected(d):
+        return 1 if d.get("direction")=="BUY" else -1
+    slope_pass=sum(1 for d in eligible if all(d["slopes"].get(tf)==expected(d) for tf in ("1h","5m","1m")))
+    symbol_smc_pass=sum(1 for d in eligible if d.get("symbol_smc_confirmed") is True)
+    btc_smc_pass=sum(1 for d in eligible
+                     if isinstance(d.get("btc_smc"),dict)
+                     and d["btc_smc"].get("bias")==expected(d))
+    btc_clear=sum(1 for d in eligible if d.get("btc_counter_smc_touch") is False)
+    btc_touched=sum(1 for d in eligible if d.get("btc_counter_smc_touch") is True)
+    btc_unknown=sum(1 for d in eligible if d.get("btc_counter_smc_touch") is None)
+    final_pass=sum(1 for d in eligible if d.get("confirmed") is True)
+    return {
+        "scanned":scanned,"data_errors":errors,"no_cross":no_cross,
+        "cross_found":len(crossed),"cross_expired":len(expired),
+        "valid_cross":len(eligible),"rsi_slope_pass":slope_pass,
+        "symbol_smc_pass":symbol_smc_pass,"btc_smc_pass":btc_smc_pass,
+        "btc_clear":btc_clear,"btc_touched":btc_touched,
+        "btc_unknown":btc_unknown,"final_pass":final_pass,
+    }
+
 def build_message(signals,state,tickers,manual=False):
     lines=[f"🔷 Scanner 5 | Kraken Futures | {datetime.now(REPORT_TZ):%Y-%m-%d %H:%M:%S} Tehran","موتور: تقاطع MD و Signal در Impulse MACD یک‌ساعته؛ اعتبار تا پنج کندل یک‌ساعته بسته پس از تقاطع؛ شیب EMA9 روی RSI14 در 1H/5m/1m؛ هم‌جهتی آخرین باکس فعال SMC ارز و BTC در 15m؛ و عدم تماس پنج کندل بسته اخیر BTC با هیچ باکس فعال مخالف.","","━━ BTC STATUS ━━"]
     for sym in ("PF_XBTUSD","PF_XAUTUSD"):
@@ -717,6 +746,19 @@ def build_message(signals,state,tickers,manual=False):
     lines.extend(["","━━ "+("DAILY SIGNAL HISTORY" if manual else "NEW SIGNALS")+" ━━"])
     if manual:
         lines.extend(["", "━━ LAST COMPLETED CYCLE ━━", f"نمادهای اسکن‌شده: {state.get('last_symbols_scanned',0)} | خطاهای داده: {state.get('last_data_errors',0)} | سیگنال‌های چرخه: {state.get('last_signals_count',0)}"])
+        fr=state.get("last_filter_report")
+        lines.extend(["", "━━ FILTER RESULTS — LAST CYCLE ━━"])
+        if isinstance(fr,dict):
+            n=int(fr.get("valid_cross",0))
+            lines.append(f"تقاطع Impulse MACD یک‌ساعته: {fr.get('cross_found',0)} | بدون تقاطع: {fr.get('no_cross',0)} | تقاطع خارج از اعتبار ۵ کندل: {fr.get('cross_expired',0)}")
+            lines.append(f"کاندیدای دارای تقاطع معتبر: {n}")
+            lines.append(f"شیب EMA9 روی RSI14 در 1H/5m/1m هم‌جهت: {fr.get('rsi_slope_pass',0)} تأیید | {max(0,n-int(fr.get('rsi_slope_pass',0)))} رد")
+            lines.append(f"آخرین باکس SMC ارز در 15m هم‌جهت: {fr.get('symbol_smc_pass',0)} تأیید | {max(0,n-int(fr.get('symbol_smc_pass',0)))} رد/نامشخص")
+            lines.append(f"آخرین باکس SMC بیت‌کوین در 15m هم‌جهت: {fr.get('btc_smc_pass',0)} تأیید | {max(0,n-int(fr.get('btc_smc_pass',0)))} رد/نامشخص")
+            lines.append(f"۵ کندل بسته BTC بدون تماس با باکس مخالف: {fr.get('btc_clear',0)} تأیید | تماس با باکس مخالف: {fr.get('btc_touched',0)} | نامشخص: {fr.get('btc_unknown',0)}")
+            lines.append(f"عبور نهایی از تمام فیلترها: {fr.get('final_pass',0)}")
+        else:
+            lines.append("جزئیات فیلترها برای آخرین چرخه در state ثبت نشده است؛ از چرخه بعدی نمایش داده می‌شود.")
         today=datetime.now(REPORT_TZ).date();items=[]
         for x in state.get("daily_signal_history",[]):
             try:
@@ -810,7 +852,8 @@ def run(manual_report=False,status_report=False):
         item={"symbol":sym,"direction":d["direction"],"signal_time_ms":int(time.time()*1000),"signal_price":d["price"],"cross_time_ms":c["time"],"age":d["age"],"slopes":d["slopes"],"smc":d.get("smc"),"btc_smc":d.get("btc_smc"),"btc_counter_smc_touch":d.get("btc_counter_smc_touch"),"engine_version":ENGINE_VERSION}
         signals.append(item);history.append(item);keys.add(key)
     data_errors=sum(1 for x in results.values() if x.get("error"))
-    state.update({"daily_signal_history":history[-1000:],"daily_signal_history_date_tehran":today,"emitted_cross_keys":list(keys)[-5000:],"last_cycle_at_ms":int(time.time()*1000),"last_symbols_scanned":len(symbols),"last_data_errors":data_errors,"last_signals_count":len(signals)})
+    filter_report=summarize_filter_results(results)
+    state.update({"daily_signal_history":history[-1000:],"daily_signal_history_date_tehran":today,"emitted_cross_keys":list(keys)[-5000:],"last_cycle_at_ms":int(time.time()*1000),"last_symbols_scanned":len(symbols),"last_data_errors":data_errors,"last_signals_count":len(signals),"last_filter_report":filter_report})
     save_state(state)
     if signals or status_report:
         try:

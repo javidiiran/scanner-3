@@ -735,14 +735,21 @@ def build_message(signals,state,tickers,manual=False):
             except Exception:cur=None;pct=None;mark="⚪"
             movement=f"{pct:+.2f}%" if pct is not None else "قیمت فعلی در دسترس نیست"
             lines.append(f"{dt:%H:%M:%S} | {x['symbol']} | {x['direction']} | ورود {fmt_price(x['signal_price'])} | فعلی {fmt_price(cur)} | {mark} {movement}")
-            validation=("تأیید دوگانه SMC ارز و BTC" if x.get("engine_version")==ENGINE_VERSION and x.get("btc_smc") else "رکورد قدیمی؛ تأیید دوگانه SMC در آن ثبت نشده")
+            version=x.get("engine_version")
+            if version==ENGINE_VERSION:
+                validation="تأیید دوگانه SMC + فیلتر عدم تماس پنج کندل BTC"
+            elif version=="scanner5-dual-smc-v2" and x.get("btc_smc"):
+                validation="تأیید دوگانه SMC؛ فیلتر عدم تماس جدید در این رکورد اعمال نشده"
+            else:
+                validation="رکورد قدیمی؛ تأیید دوگانه SMC در آن ثبت نشده"
             lines.append("   اعتبار رکورد: "+validation)
-            if x.get("engine_version")==ENGINE_VERSION:
+            if version in (ENGINE_VERSION,"scanner5-dual-smc-v2") and x.get("btc_smc"):
                 symbol_ob=x.get("smc") or {};btc_ob=x.get("btc_smc") or {}
                 symbol_bias="صعودی" if symbol_ob.get("bias")==1 else "نزولی"
                 btc_bias="صعودی" if btc_ob.get("bias")==1 else "نزولی"
                 lines.append(f"   SMC ارز: {symbol_bias} {symbol_ob.get('kind','N/A')} | SMC BTC: {btc_bias} {btc_ob.get('kind','N/A')}")
-                lines.append("   پنج کندل آخر BTC بدون تماس با باکس مخالف: "+("بله" if x.get("btc_counter_smc_touch") is False else "خیر/نامشخص"))
+                if version==ENGINE_VERSION:
+                    lines.append("   پنج کندل آخر BTC بدون تماس با باکس مخالف: "+("بله" if x.get("btc_counter_smc_touch") is False else "خیر/نامشخص"))
             lines.extend(report_indicator_lines(x["symbol"]))
     else:
         if not signals:lines.append("در این چرخه سیگنال تأییدشده‌ای وجود ندارد.")

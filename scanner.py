@@ -138,6 +138,7 @@ def context_text(symbol,ticker):
     except Exception:price=cs[-1].close if cs else None
     return f"{symbol}: {ctx['direction']} / {ctx['stage']} | Impulse 1H: {ctx['impulse']} | RSI 1H: {ctx['rsi'] if ctx['rsi'] is not None else 'N/A'} | قیمت: {fmt_price(price)}"
 ADX_LENGTH=14
+rsi_values = rsi
 
 def rolling_extreme(values: list[float], length: int, highest: bool) -> list[float | None]:
     out: list[float | None] = [None] * len(values)
@@ -342,7 +343,7 @@ def calculate_technical_rating(candles: list[Candle]) -> str:
         add_rating(ma_ratings, 1.0 if bull else -1.0 if bear else 0.0)
 
     # 11 oscillator ratings, using TradingView TechnicalRating v3 conditions.
-    rsi = rsi(close, 14)
+    rsi = rsi_values(close, 14)
     if len(rsi) > 1 and rsi[-1] is not None and rsi[-2] is not None:
         add_rating(other_ratings, 1.0 if rsi[-1] < 30 and rsi[-2] < rsi[-1] else -1.0 if rsi[-1] > 70 and rsi[-2] > rsi[-1] else 0.0)
 

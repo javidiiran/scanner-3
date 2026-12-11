@@ -196,6 +196,29 @@ jobs:
           btc_golden = {"direction":"BUY","age":5,"golden":True}
           assert scanner.is_golden_signal("BUY", btc_golden)
           assert not scanner.is_golden_signal("SELL", btc_golden)
+          # BTC golden-time aligned altcoin bypasses only its own initial
+          # 1h-cross/age gate; the first mandatory RSI-slope filter still runs.
+          saved_fetch = scanner.fetch_candles
+          saved_cross = scanner.last_closed_cross
+          saved_impulse = scanner.impulse
+          saved_slope = scanner.signal_slope
+          scanner.fetch_candles = lambda _symbol, _tf: candles
+          scanner.last_closed_cross = lambda _cs: None
+          scanner.impulse = lambda _cs: ([2.0], [1.0])
+          scanner.signal_slope = lambda _cs: -1
+          bypass_symbol, bypass_result = scanner.analyze_symbol(
+              "TEST", None, {"direction":"BUY","age":3,"golden":True,
+                             "cross":{"direction":"BUY","time":candles[-4].time}}
+          )
+          assert bypass_symbol == "TEST"
+          assert bypass_result["golden_btc_bypass"] is True
+          assert bypass_result["cross_source"] == "btc_golden_impulse_alignment"
+          assert bypass_result["filter_trace"]["rsi_slope"]["entered"] is True
+          assert bypass_result["confirmed"] is False
+          scanner.fetch_candles = saved_fetch
+          scanner.last_closed_cross = saved_cross
+          scanner.impulse = saved_impulse
+          scanner.signal_slope = saved_slope
           btc_expired = {"direction":"BUY","age":6,"golden":False}
           assert not scanner.is_golden_signal("BUY", btc_expired)
           golden_text = scanner.build_message(

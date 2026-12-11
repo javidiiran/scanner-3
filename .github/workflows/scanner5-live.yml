@@ -121,21 +121,30 @@ jobs:
               "expired": {"cross": {"direction":"BUY"}, "age": 6},
               "passed": {"cross": {"direction":"BUY"}, "age": 2, "direction":"BUY",
                          "slopes":{"1h":1,"5m":1,"1m":1},
-                         "symbol_smc_confirmed":True,
+                         "symbol_smc_confirmed":True, "symbol_counter_smc_touch":False,
                          "btc_smc":{"bias":1}, "btc_counter_smc_touch":False,
                          "confirmed":True},
+              "symbol_touch_block": {"cross": {"direction":"BUY"}, "age": 2, "direction":"BUY",
+                          "slopes":{"1h":1,"5m":1,"1m":1},
+                          "symbol_smc_confirmed":True, "symbol_counter_smc_touch":True,
+                          "confirmed":False},
+              "btc_touch_block": {"cross": {"direction":"BUY"}, "age": 2, "direction":"BUY",
+                          "slopes":{"1h":1,"5m":1,"1m":1},
+                          "symbol_smc_confirmed":True, "symbol_counter_smc_touch":False,
+                          "btc_smc":{"bias":1}, "btc_counter_smc_touch":True,
+                          "confirmed":False},
               "blocked": {"cross": {"direction":"BUY"}, "age": 2, "direction":"BUY",
                           "slopes":{"1h":1,"5m":-1,"1m":1},
                           "symbol_smc_confirmed":False,
-                          "btc_smc":{"bias":1}, "btc_counter_smc_touch":True,
                           "confirmed":False},
           }
           filter_summary = scanner.summarize_filter_results(sample_filter_results)
-          assert filter_summary["scanned"] == 4
+          assert filter_summary["scanned"] == 6
           assert filter_summary["no_cross"] == 1 and filter_summary["cross_expired"] == 1
-          assert filter_summary["valid_cross"] == 2
-          assert filter_summary["rsi_slope_pass"] == 1
-          assert filter_summary["symbol_smc_pass"] == 1
+          assert filter_summary["valid_cross"] == 4
+          assert filter_summary["rsi_slope_pass"] == 3
+          assert filter_summary["symbol_smc_pass"] == 3
+          assert filter_summary["symbol_clear"] == 2 and filter_summary["symbol_touched"] == 1
           assert filter_summary["btc_smc_pass"] == 2
           assert filter_summary["btc_clear"] == 1 and filter_summary["btc_touched"] == 1
           assert filter_summary["final_pass"] == 1

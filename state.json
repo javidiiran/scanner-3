@@ -38139,30 +38139,8 @@
         "last_trigger_bar_time_ms": -1
       },
       "PF_FILUSD|motor3|SELL": {
-        "symbol": "PF_FILUSD",
-        "direction": "SELL",
-        "motor_id": "motor3",
-        "basket_id": "futures_adxer",
-        "stage": "WAIT_TRIGGER_WINDOW",
-        "created_at_ms": 1796974198516,
-        "trigger_bar_time_ms": 1796972400000,
-        "trigger_confirmed_at_ms": 1796973300000,
-        "trigger_deadline_ms": 1796976900000,
-        "last_trigger_bar_time_ms": 1796972400000,
-        "alignment_confirmed_at_ms": null,
-        "smc_confirmed_at_ms": 1796974200000,
-        "smc_order_block": {
-          "direction": "SELL",
-          "ob_kind": "internal",
-          "ob_bias": -1,
-          "ob_low": 0.3892,
-          "ob_high": 0.391,
-          "ob_source_index": 486,
-          "ob_created_index": 498,
-          "breakout_index": 498,
-          "breakout_close": 0.381,
-          "confirmation_rule": "latest_closed_candle_at_or_beyond_latest_internal_ob_edge"
-        }
+        "stage": "IDLE",
+        "last_trigger_bar_time_ms": 1796972400000
       },
       "PF_COMPUSD|motor1|BUY": {
         "stage": "IDLE",
@@ -38305,30 +38283,8 @@
         "last_trigger_bar_time_ms": -1
       },
       "PF_VIRTUALUSD|motor3|SELL": {
-        "symbol": "PF_VIRTUALUSD",
-        "direction": "SELL",
-        "motor_id": "motor3",
-        "basket_id": "futures_adxer",
-        "stage": "WAIT_TRIGGER_WINDOW",
-        "created_at_ms": 1796974198516,
-        "trigger_bar_time_ms": 1796972400000,
-        "trigger_confirmed_at_ms": 1796973300000,
-        "trigger_deadline_ms": 1796976900000,
-        "last_trigger_bar_time_ms": 1796972400000,
-        "alignment_confirmed_at_ms": null,
-        "smc_confirmed_at_ms": 1796974200000,
-        "smc_order_block": {
-          "direction": "SELL",
-          "ob_kind": "internal",
-          "ob_bias": -1,
-          "ob_low": 0.2646,
-          "ob_high": 0.2656,
-          "ob_source_index": 452,
-          "ob_created_index": 456,
-          "breakout_index": 498,
-          "breakout_close": 0.257,
-          "confirmation_rule": "latest_closed_candle_at_or_beyond_latest_internal_ob_edge"
-        }
+        "stage": "IDLE",
+        "last_trigger_bar_time_ms": 1796972400000
       },
       "PF_JTOUSD|motor1|BUY": {
         "stage": "IDLE",
@@ -38373,8 +38329,18 @@
         "last_trigger_bar_time_ms": 1796922000000
       },
       "PF_JTOUSD|motor3|SELL": {
-        "stage": "IDLE",
-        "last_trigger_bar_time_ms": -1
+        "symbol": "PF_JTOUSD",
+        "direction": "SELL",
+        "motor_id": "motor3",
+        "basket_id": "futures_adxer",
+        "stage": "WAIT_TRIGGER_WINDOW",
+        "created_at_ms": 1796977352926,
+        "trigger_bar_time_ms": 1796976000000,
+        "trigger_confirmed_at_ms": 1796976900000,
+        "trigger_deadline_ms": 1796980500000,
+        "last_trigger_bar_time_ms": 1796976000000,
+        "alignment_confirmed_at_ms": null,
+        "smc_confirmed_at_ms": null
       },
       "PF_BATUSD|motor1|BUY": {
         "stage": "IDLE",
@@ -38443,18 +38409,8 @@
         "last_trigger_bar_time_ms": 1796967000000
       },
       "PF_CHZUSD|motor3|BUY": {
-        "symbol": "PF_CHZUSD",
-        "direction": "BUY",
-        "motor_id": "motor3",
-        "basket_id": "futures_adxer",
-        "stage": "WAIT_TRIGGER_WINDOW",
-        "created_at_ms": 1796974258515,
-        "trigger_bar_time_ms": 1796972400000,
-        "trigger_confirmed_at_ms": 1796973300000,
-        "trigger_deadline_ms": 1796976900000,
-        "last_trigger_bar_time_ms": 1796972400000,
-        "alignment_confirmed_at_ms": null,
-        "smc_confirmed_at_ms": null
+        "stage": "IDLE",
+        "last_trigger_bar_time_ms": 1796972400000
       },
       "PF_CHZUSD|motor1|SELL": {
         "stage": "IDLE",
@@ -39800,8 +39756,18 @@
         "last_trigger_bar_time_ms": -1
       },
       "PF_ALICEUSD|motor3|BUY": {
-        "stage": "IDLE",
-        "last_trigger_bar_time_ms": -1
+        "symbol": "PF_ALICEUSD",
+        "direction": "BUY",
+        "motor_id": "motor3",
+        "basket_id": "futures_volume_growth",
+        "stage": "WAIT_TRIGGER_WINDOW",
+        "created_at_ms": 1796977352926,
+        "trigger_bar_time_ms": 1796976000000,
+        "trigger_confirmed_at_ms": 1796976900000,
+        "trigger_deadline_ms": 1796980500000,
+        "last_trigger_bar_time_ms": 1796976000000,
+        "alignment_confirmed_at_ms": null,
+        "smc_confirmed_at_ms": null
       },
       "PF_ALICEUSD|motor1|SELL": {
         "symbol": "PF_ALICEUSD",
@@ -39905,7 +39871,19 @@
         "trigger_deadline_ms": 1796990400000,
         "last_trigger_bar_time_ms": 1796972400000,
         "alignment_confirmed_at_ms": null,
-        "smc_confirmed_at_ms": null
+        "smc_confirmed_at_ms": 1796976900000,
+        "smc_order_block": {
+          "direction": "BUY",
+          "ob_kind": "internal",
+          "ob_bias": 1,
+          "ob_low": 3627.0,
+          "ob_high": 3632.1,
+          "ob_source_index": 482,
+          "ob_created_index": 497,
+          "breakout_index": 498,
+          "breakout_close": 3693.8,
+          "confirmation_rule": "latest_closed_candle_at_or_beyond_latest_internal_ob_edge"
+        }
       },
       "PF_XAUTUSD|motor2|BUY": {
         "symbol": "PF_XAUTUSD",
@@ -40050,14 +40028,28 @@
         "direction": "SELL",
         "motor_id": "motor2",
         "basket_id": "futures_movers",
-        "stage": "WAIT_TRIGGER_WINDOW",
+        "stage": "WAIT_5M",
         "created_at_ms": 1796976058518,
         "trigger_bar_time_ms": 1796974200000,
         "trigger_confirmed_at_ms": 1796976000000,
         "trigger_deadline_ms": 1796983200000,
         "last_trigger_bar_time_ms": 1796974200000,
         "alignment_confirmed_at_ms": 1796976058518,
-        "smc_confirmed_at_ms": null
+        "smc_confirmed_at_ms": 1796976900000,
+        "smc_order_block": {
+          "direction": "SELL",
+          "ob_kind": "internal",
+          "ob_bias": -1,
+          "ob_low": 29.36,
+          "ob_high": 29.6,
+          "ob_source_index": 493,
+          "ob_created_index": 498,
+          "breakout_index": 498,
+          "breakout_close": 28.88,
+          "confirmation_rule": "latest_closed_candle_at_or_beyond_latest_internal_ob_edge"
+        },
+        "stage_started_at_ms": 1796976900000,
+        "last_5m_checked_bar_time_ms": -1
       },
       "PF_SOXLUSD|motor3|SELL": {
         "stage": "IDLE",
@@ -40258,30 +40250,8 @@
         "last_trigger_bar_time_ms": -1
       },
       "PF_ALGOUSD|motor3|BUY": {
-        "symbol": "PF_ALGOUSD",
-        "direction": "BUY",
-        "motor_id": "motor3",
-        "basket_id": "futures_movers",
-        "stage": "WAIT_TRIGGER_WINDOW",
-        "created_at_ms": 1796974198516,
-        "trigger_bar_time_ms": 1796972400000,
-        "trigger_confirmed_at_ms": 1796973300000,
-        "trigger_deadline_ms": 1796976900000,
-        "last_trigger_bar_time_ms": 1796972400000,
-        "alignment_confirmed_at_ms": null,
-        "smc_confirmed_at_ms": 1796974200000,
-        "smc_order_block": {
-          "direction": "BUY",
-          "ob_kind": "internal",
-          "ob_bias": 1,
-          "ob_low": 0.09653,
-          "ob_high": 0.09719,
-          "ob_source_index": 481,
-          "ob_created_index": 486,
-          "breakout_index": 498,
-          "breakout_close": 0.10122,
-          "confirmation_rule": "latest_closed_candle_at_or_beyond_latest_internal_ob_edge"
-        }
+        "stage": "IDLE",
+        "last_trigger_bar_time_ms": 1796972400000
       },
       "PF_ALGOUSD|motor1|SELL": {
         "stage": "IDLE",
@@ -40292,8 +40262,18 @@
         "last_trigger_bar_time_ms": -1
       },
       "PF_ALGOUSD|motor3|SELL": {
-        "stage": "IDLE",
-        "last_trigger_bar_time_ms": 1796969700000
+        "symbol": "PF_ALGOUSD",
+        "direction": "SELL",
+        "motor_id": "motor3",
+        "basket_id": "futures_movers",
+        "stage": "WAIT_TRIGGER_WINDOW",
+        "created_at_ms": 1796977352926,
+        "trigger_bar_time_ms": 1796976000000,
+        "trigger_confirmed_at_ms": 1796976900000,
+        "trigger_deadline_ms": 1796980500000,
+        "last_trigger_bar_time_ms": 1796976000000,
+        "alignment_confirmed_at_ms": null,
+        "smc_confirmed_at_ms": null
       },
       "PF_CRCLXUSD|motor1|BUY": {
         "stage": "IDLE",
@@ -40463,7 +40443,19 @@
         "trigger_deadline_ms": 1796979600000,
         "last_trigger_bar_time_ms": 1796975100000,
         "alignment_confirmed_at_ms": null,
-        "smc_confirmed_at_ms": null
+        "smc_confirmed_at_ms": 1796976900000,
+        "smc_order_block": {
+          "direction": "SELL",
+          "ob_kind": "internal",
+          "ob_bias": -1,
+          "ob_low": 0.8566,
+          "ob_high": 0.8617,
+          "ob_source_index": 486,
+          "ob_created_index": 497,
+          "breakout_index": 498,
+          "breakout_close": 0.8512,
+          "confirmation_rule": "latest_closed_candle_at_or_beyond_latest_internal_ob_edge"
+        }
       },
       "PF_POLUSD|motor1|BUY": {
         "stage": "IDLE",
@@ -40613,7 +40605,19 @@
         "trigger_deadline_ms": 1796990400000,
         "last_trigger_bar_time_ms": 1796972400000,
         "alignment_confirmed_at_ms": null,
-        "smc_confirmed_at_ms": null
+        "smc_confirmed_at_ms": 1796976900000,
+        "smc_order_block": {
+          "direction": "BUY",
+          "ob_kind": "internal",
+          "ob_bias": 1,
+          "ob_low": 1.28943,
+          "ob_high": 1.28997,
+          "ob_source_index": 703,
+          "ob_created_index": 715,
+          "breakout_index": 719,
+          "breakout_close": 1.2943,
+          "confirmation_rule": "latest_closed_candle_at_or_beyond_latest_internal_ob_edge"
+        }
       },
       "SPOT:GBPUSD|motor2|BUY": {
         "stage": "IDLE",
@@ -40644,8 +40648,18 @@
         "last_trigger_bar_time_ms": 1796970600000
       },
       "SPOT:GOMININGUSD|motor3|BUY": {
-        "stage": "IDLE",
-        "last_trigger_bar_time_ms": 1796970600000
+        "symbol": "SPOT:GOMININGUSD",
+        "direction": "BUY",
+        "motor_id": "motor3",
+        "basket_id": "spot_adxer",
+        "stage": "WAIT_TRIGGER_WINDOW",
+        "created_at_ms": 1796977352926,
+        "trigger_bar_time_ms": 1796976000000,
+        "trigger_confirmed_at_ms": 1796976900000,
+        "trigger_deadline_ms": 1796980500000,
+        "last_trigger_bar_time_ms": 1796976000000,
+        "alignment_confirmed_at_ms": null,
+        "smc_confirmed_at_ms": null
       },
       "SPOT:GOMININGUSD|motor1|SELL": {
         "symbol": "SPOT:GOMININGUSD",
@@ -40771,7 +40785,19 @@
         "trigger_deadline_ms": 1796990400000,
         "last_trigger_bar_time_ms": 1796972400000,
         "alignment_confirmed_at_ms": null,
-        "smc_confirmed_at_ms": null
+        "smc_confirmed_at_ms": 1796976900000,
+        "smc_order_block": {
+          "direction": "BUY",
+          "ob_kind": "internal",
+          "ob_bias": 1,
+          "ob_low": 1.07629,
+          "ob_high": 1.07672,
+          "ob_source_index": 704,
+          "ob_created_index": 715,
+          "breakout_index": 719,
+          "breakout_close": 1.08161,
+          "confirmation_rule": "latest_closed_candle_at_or_beyond_latest_internal_ob_edge"
+        }
       },
       "SPOT:EURCUSD|motor2|BUY": {
         "stage": "IDLE",
@@ -41173,33 +41199,23 @@
         "trigger_deadline_ms": 1796983200000,
         "last_trigger_bar_time_ms": 1796974200000,
         "alignment_confirmed_at_ms": null,
-        "smc_confirmed_at_ms": null
-      },
-      "PF_LTCUSD|motor3|SELL": {
-        "symbol": "PF_LTCUSD",
-        "direction": "SELL",
-        "motor_id": "motor3",
-        "basket_id": "futures_movers",
-        "stage": "WAIT_TRIGGER_WINDOW",
-        "created_at_ms": 1796976058518,
-        "trigger_bar_time_ms": 1796972400000,
-        "trigger_confirmed_at_ms": 1796973300000,
-        "trigger_deadline_ms": 1796976900000,
-        "last_trigger_bar_time_ms": 1796972400000,
-        "alignment_confirmed_at_ms": null,
-        "smc_confirmed_at_ms": 1796975100000,
+        "smc_confirmed_at_ms": 1796976900000,
         "smc_order_block": {
           "direction": "SELL",
           "ob_kind": "internal",
           "ob_bias": -1,
           "ob_low": 36.59,
           "ob_high": 36.8,
-          "ob_source_index": 494,
-          "ob_created_index": 497,
-          "breakout_index": 497,
-          "breakout_close": 36.29,
+          "ob_source_index": 493,
+          "ob_created_index": 496,
+          "breakout_index": 498,
+          "breakout_close": 36.23,
           "confirmation_rule": "latest_closed_candle_at_or_beyond_latest_internal_ob_edge"
         }
+      },
+      "PF_LTCUSD|motor3|SELL": {
+        "stage": "IDLE",
+        "last_trigger_bar_time_ms": 1796972400000
       },
       "PF_ZECUSD|motor1|BUY": {
         "stage": "IDLE",
@@ -41246,14 +41262,28 @@
         "direction": "SELL",
         "motor_id": "motor2",
         "basket_id": "futures_movers",
-        "stage": "WAIT_TRIGGER_WINDOW",
+        "stage": "WAIT_5M",
         "created_at_ms": 1796976058518,
         "trigger_bar_time_ms": 1796974200000,
         "trigger_confirmed_at_ms": 1796976000000,
         "trigger_deadline_ms": 1796983200000,
         "last_trigger_bar_time_ms": 1796974200000,
         "alignment_confirmed_at_ms": 1796976058518,
-        "smc_confirmed_at_ms": null
+        "smc_confirmed_at_ms": 1796976900000,
+        "smc_order_block": {
+          "direction": "SELL",
+          "ob_kind": "internal",
+          "ob_bias": -1,
+          "ob_low": 0.04152,
+          "ob_high": 0.04164,
+          "ob_source_index": 487,
+          "ob_created_index": 497,
+          "breakout_index": 498,
+          "breakout_close": 0.04062,
+          "confirmation_rule": "latest_closed_candle_at_or_beyond_latest_internal_ob_edge"
+        },
+        "stage_started_at_ms": 1796976900000,
+        "last_5m_checked_bar_time_ms": -1
       },
       "PF_NIGHTUSD|motor3|SELL": {
         "symbol": "PF_NIGHTUSD",
@@ -41314,7 +41344,7 @@
       "spot_symbols_scanned": 20,
       "data_errors": 8,
       "daily_direction_missing": 4,
-      "candidates_waiting": 85,
+      "candidates_waiting": 84,
       "signals_emitted": 0,
       "active_signal_cooldowns": 1,
       "motor1:input": 126,
@@ -41325,24 +41355,26 @@
       "motor3:output": 0,
       "motor1:pending": 31,
       "motor2:pending": 25,
-      "motor3:pending": 29,
+      "motor3:pending": 28,
       "motor1:no_recent_trigger_within_four_candles": 105,
       "motor2:no_recent_trigger_within_four_candles": 106,
-      "motor3:no_recent_trigger_within_four_candles": 107,
-      "motor3:waiting_higher_timeframe_alignment": 8,
-      "motor3:waiting_alignment_and_smc": 7,
+      "motor3:no_recent_trigger_within_four_candles": 102,
+      "motor3:waiting_higher_timeframe_alignment": 5,
+      "motor3:four_candle_trigger_window_expired": 5,
       "motor3:waiting_5m_histogram_slope": 3,
-      "motor2:waiting_15m_smc_breakout": 6,
-      "motor1:waiting_higher_timeframe_alignment": 5,
-      "motor2:waiting_higher_timeframe_alignment": 5,
-      "motor2:waiting_alignment_and_smc": 8,
+      "motor2:waiting_15m_smc_breakout": 4,
+      "motor1:waiting_higher_timeframe_alignment": 8,
+      "motor3:waiting_alignment_and_smc": 10,
+      "motor2:waiting_higher_timeframe_alignment": 6,
+      "motor2:waiting_alignment_and_smc": 7,
       "data_unavailable": 8,
-      "motor1:waiting_alignment_and_smc": 12,
+      "motor1:waiting_alignment_and_smc": 9,
       "motor1:waiting_15m_smc_breakout": 4,
       "motor2:cooldown_active": 1,
+      "motor2:trigger_window_conditions_confirmed": 2,
       "motor3:waiting_15m_smc_breakout": 1
     },
-    "last_cycle_filter_rejections_at_ms": 1796976478519,
+    "last_cycle_filter_rejections_at_ms": 1796977352926,
     "report_date_tehran": "2026-12-11",
     "report_counter_tehran": 1,
     "initial_status_report_sent": true,
@@ -41377,7 +41409,7 @@
         "change1d": -6.408,
         "change7d": -12.159,
         "change1h": -2.285,
-        "updated_at_ms": 1796976478519,
+        "updated_at_ms": 1796977352926,
         "report_technical_ratings": {
           "5m": "SELL",
           "15m": "SELL",
@@ -41388,21 +41420,23 @@
         },
         "report_impulse_macd": {
           "5m": "SELL",
-          "15m": "BUY",
+          "15m": "SELL",
           "30m": "BUY",
           "1h": "SELL",
           "4h": "BUY",
           "1d": "SELL"
-        }
+        },
+        "sqzmom_15m_color": "LIGHT_RED",
+        "pure_momentum_15m_color": "RED"
       },
       "PF_XAUTUSD": {
         "symbol": "PF_XAUTUSD",
-        "price": 3690.3,
+        "price": 3690.4,
         "direction": "SELL",
         "change1d": -3.868,
         "change7d": -1.49,
         "change1h": 0.803,
-        "updated_at_ms": 1796976478519,
+        "updated_at_ms": 1796977352926,
         "report_technical_ratings": {
           "5m": "BUY",
           "15m": "BUY",
@@ -41418,7 +41452,9 @@
           "1h": "SELL",
           "4h": "SELL",
           "1d": "BUY"
-        }
+        },
+        "sqzmom_15m_color": "LIGHT_GREEN",
+        "pure_momentum_15m_color": "GREEN"
       }
     },
     "last_always_watch_status_report_hour_utc": "2026-12-11T08:00Z",
@@ -41439,6 +41475,393 @@
     "signal_cooldowns_until_ms": {
       "PF_PONSUSD|motor2|SELL": 1796979360000
     },
-    "pending_signal_delivery": []
+    "pending_signal_delivery": [],
+    "post_smc_macd_monitors": {
+      "PF_WLFIUSD|SELL|1796976000000": {
+        "symbol": "PF_WLFIUSD",
+        "direction": "SELL",
+        "motor_id": "motor3",
+        "basket_id": "futures_adxer",
+        "trigger_bar_time_ms": 1796974200000,
+        "trigger_confirmed_at_ms": 1796975100000,
+        "smc_confirmed_at_ms": 1796976000000,
+        "smc_order_block": {
+          "direction": "SELL",
+          "ob_kind": "internal",
+          "ob_bias": -1,
+          "ob_low": 0.00711,
+          "ob_high": 0.00715,
+          "ob_source_index": 455,
+          "ob_created_index": 461,
+          "breakout_index": 498,
+          "breakout_close": 0.0064,
+          "confirmation_rule": "latest_closed_candle_at_or_beyond_latest_internal_ob_edge"
+        },
+        "activated_at_ms": 1796977352926,
+        "expires_at_ms": 1796979600000,
+        "last_checked_bar_time_ms": 1796976900000
+      },
+      "PF_CHZUSD|SELL|1796976000000": {
+        "symbol": "PF_CHZUSD",
+        "direction": "SELL",
+        "motor_id": "motor3",
+        "basket_id": "futures_adxer",
+        "trigger_bar_time_ms": 1796974200000,
+        "trigger_confirmed_at_ms": 1796975100000,
+        "smc_confirmed_at_ms": 1796976000000,
+        "smc_order_block": {
+          "direction": "SELL",
+          "ob_kind": "internal",
+          "ob_bias": -1,
+          "ob_low": 0.006875,
+          "ob_high": 0.006878,
+          "ob_source_index": 460,
+          "ob_created_index": 487,
+          "breakout_index": 498,
+          "breakout_close": 0.006782,
+          "confirmation_rule": "latest_closed_candle_at_or_beyond_latest_internal_ob_edge"
+        },
+        "activated_at_ms": 1796977352926,
+        "expires_at_ms": 1796979600000,
+        "last_checked_bar_time_ms": 1796976900000
+      },
+      "PF_ETCUSD|SELL|1796976000000": {
+        "symbol": "PF_ETCUSD",
+        "direction": "SELL",
+        "motor_id": "motor3",
+        "basket_id": "futures_adxer",
+        "trigger_bar_time_ms": 1796974200000,
+        "trigger_confirmed_at_ms": 1796975100000,
+        "smc_confirmed_at_ms": 1796976000000,
+        "smc_order_block": {
+          "direction": "SELL",
+          "ob_kind": "internal",
+          "ob_bias": -1,
+          "ob_low": 4.511,
+          "ob_high": 4.521,
+          "ob_source_index": 495,
+          "ob_created_index": 498,
+          "breakout_index": 498,
+          "breakout_close": 4.477,
+          "confirmation_rule": "latest_closed_candle_at_or_beyond_latest_internal_ob_edge"
+        },
+        "activated_at_ms": 1796977352926,
+        "expires_at_ms": 1796979600000,
+        "last_checked_bar_time_ms": 1796976900000
+      },
+      "SPOT:ALEOUSDT|SELL|1796976000000": {
+        "symbol": "SPOT:ALEOUSDT",
+        "direction": "SELL",
+        "motor_id": "motor3",
+        "basket_id": "spot_adxer",
+        "trigger_bar_time_ms": 1796974200000,
+        "trigger_confirmed_at_ms": 1796975100000,
+        "smc_confirmed_at_ms": 1796976000000,
+        "smc_order_block": {
+          "direction": "SELL",
+          "ob_kind": "internal",
+          "ob_bias": -1,
+          "ob_low": 0.01812,
+          "ob_high": 0.01813,
+          "ob_source_index": 699,
+          "ob_created_index": 704,
+          "breakout_index": 719,
+          "breakout_close": 0.01797,
+          "confirmation_rule": "latest_closed_candle_at_or_beyond_latest_internal_ob_edge"
+        },
+        "activated_at_ms": 1796977352926,
+        "expires_at_ms": 1796979600000,
+        "last_checked_bar_time_ms": 1796976900000
+      },
+      "PF_XAUTUSD|BUY|1796976900000": {
+        "symbol": "PF_XAUTUSD",
+        "direction": "BUY",
+        "motor_id": "motor1",
+        "basket_id": "always_watch",
+        "trigger_bar_time_ms": 1796972400000,
+        "trigger_confirmed_at_ms": 1796976000000,
+        "smc_confirmed_at_ms": 1796976900000,
+        "smc_order_block": {
+          "direction": "BUY",
+          "ob_kind": "internal",
+          "ob_bias": 1,
+          "ob_low": 3627.0,
+          "ob_high": 3632.1,
+          "ob_source_index": 482,
+          "ob_created_index": 497,
+          "breakout_index": 498,
+          "breakout_close": 3693.8,
+          "confirmation_rule": "latest_closed_candle_at_or_beyond_latest_internal_ob_edge"
+        },
+        "activated_at_ms": 1796977352926,
+        "expires_at_ms": 1796980500000,
+        "last_checked_bar_time_ms": 1796976900000
+      },
+      "PF_XAUTUSD|BUY|1796976000000": {
+        "symbol": "PF_XAUTUSD",
+        "direction": "BUY",
+        "motor_id": "motor2",
+        "basket_id": "always_watch",
+        "trigger_bar_time_ms": 1796970600000,
+        "trigger_confirmed_at_ms": 1796972400000,
+        "smc_confirmed_at_ms": 1796976000000,
+        "smc_order_block": {
+          "direction": "BUY",
+          "ob_kind": "internal",
+          "ob_bias": 1,
+          "ob_low": 3627.0,
+          "ob_high": 3632.1,
+          "ob_source_index": 483,
+          "ob_created_index": 498,
+          "breakout_index": 498,
+          "breakout_close": 3677.7,
+          "confirmation_rule": "latest_closed_candle_at_or_beyond_latest_internal_ob_edge"
+        },
+        "activated_at_ms": 1796977352926,
+        "expires_at_ms": 1796979600000,
+        "last_checked_bar_time_ms": 1796976900000
+      },
+      "PF_SOXLUSD|SELL|1796976900000": {
+        "symbol": "PF_SOXLUSD",
+        "direction": "SELL",
+        "motor_id": "motor2",
+        "basket_id": "futures_movers",
+        "trigger_bar_time_ms": 1796974200000,
+        "trigger_confirmed_at_ms": 1796976000000,
+        "smc_confirmed_at_ms": 1796976900000,
+        "smc_order_block": {
+          "direction": "SELL",
+          "ob_kind": "internal",
+          "ob_bias": -1,
+          "ob_low": 29.36,
+          "ob_high": 29.6,
+          "ob_source_index": 493,
+          "ob_created_index": 498,
+          "breakout_index": 498,
+          "breakout_close": 28.88,
+          "confirmation_rule": "latest_closed_candle_at_or_beyond_latest_internal_ob_edge"
+        },
+        "activated_at_ms": 1796977352926,
+        "expires_at_ms": 1796980500000,
+        "last_checked_bar_time_ms": 1796976900000
+      },
+      "PF_CVXUSD|SELL|1796976000000": {
+        "symbol": "PF_CVXUSD",
+        "direction": "SELL",
+        "motor_id": "motor1",
+        "basket_id": "futures_adxer",
+        "trigger_bar_time_ms": 1796965200000,
+        "trigger_confirmed_at_ms": 1796968800000,
+        "smc_confirmed_at_ms": 1796976000000,
+        "smc_order_block": {
+          "direction": "SELL",
+          "ob_kind": "internal",
+          "ob_bias": -1,
+          "ob_low": 0.8566,
+          "ob_high": 0.8617,
+          "ob_source_index": 487,
+          "ob_created_index": 498,
+          "breakout_index": 498,
+          "breakout_close": 0.848,
+          "confirmation_rule": "latest_closed_candle_at_or_beyond_latest_internal_ob_edge"
+        },
+        "activated_at_ms": 1796977352926,
+        "expires_at_ms": 1796979600000,
+        "last_checked_bar_time_ms": 1796976900000
+      },
+      "PF_CVXUSD|SELL|1796976900000": {
+        "symbol": "PF_CVXUSD",
+        "direction": "SELL",
+        "motor_id": "motor3",
+        "basket_id": "futures_adxer",
+        "trigger_bar_time_ms": 1796975100000,
+        "trigger_confirmed_at_ms": 1796976000000,
+        "smc_confirmed_at_ms": 1796976900000,
+        "smc_order_block": {
+          "direction": "SELL",
+          "ob_kind": "internal",
+          "ob_bias": -1,
+          "ob_low": 0.8566,
+          "ob_high": 0.8617,
+          "ob_source_index": 486,
+          "ob_created_index": 497,
+          "breakout_index": 498,
+          "breakout_close": 0.8512,
+          "confirmation_rule": "latest_closed_candle_at_or_beyond_latest_internal_ob_edge"
+        },
+        "activated_at_ms": 1796977352926,
+        "expires_at_ms": 1796980500000,
+        "last_checked_bar_time_ms": 1796976900000
+      },
+      "PF_POLUSD|SELL|1796975100000": {
+        "symbol": "PF_POLUSD",
+        "direction": "SELL",
+        "motor_id": "motor2",
+        "basket_id": "futures_adxer",
+        "trigger_bar_time_ms": 1796972400000,
+        "trigger_confirmed_at_ms": 1796974200000,
+        "smc_confirmed_at_ms": 1796975100000,
+        "smc_order_block": {
+          "direction": "SELL",
+          "ob_kind": "internal",
+          "ob_bias": -1,
+          "ob_low": 0.06116,
+          "ob_high": 0.06139,
+          "ob_source_index": 494,
+          "ob_created_index": 497,
+          "breakout_index": 498,
+          "breakout_close": 0.06067,
+          "confirmation_rule": "latest_closed_candle_at_or_beyond_latest_internal_ob_edge"
+        },
+        "activated_at_ms": 1796977352926,
+        "expires_at_ms": 1796978700000,
+        "last_checked_bar_time_ms": 1796976900000
+      },
+      "SPOT:GBPUSD|BUY|1796976900000": {
+        "symbol": "SPOT:GBPUSD",
+        "direction": "BUY",
+        "motor_id": "motor1",
+        "basket_id": "spot_adxer",
+        "trigger_bar_time_ms": 1796972400000,
+        "trigger_confirmed_at_ms": 1796976000000,
+        "smc_confirmed_at_ms": 1796976900000,
+        "smc_order_block": {
+          "direction": "BUY",
+          "ob_kind": "internal",
+          "ob_bias": 1,
+          "ob_low": 1.28943,
+          "ob_high": 1.28997,
+          "ob_source_index": 703,
+          "ob_created_index": 715,
+          "breakout_index": 719,
+          "breakout_close": 1.2943,
+          "confirmation_rule": "latest_closed_candle_at_or_beyond_latest_internal_ob_edge"
+        },
+        "activated_at_ms": 1796977352926,
+        "expires_at_ms": 1796980500000,
+        "last_checked_bar_time_ms": 1796976900000
+      },
+      "SPOT:GOMININGUSD|SELL|1796976000000": {
+        "symbol": "SPOT:GOMININGUSD",
+        "direction": "SELL",
+        "motor_id": "motor2",
+        "basket_id": "spot_adxer",
+        "trigger_bar_time_ms": 1796968800000,
+        "trigger_confirmed_at_ms": 1796970600000,
+        "smc_confirmed_at_ms": 1796976000000,
+        "smc_order_block": {
+          "direction": "SELL",
+          "ob_kind": "internal",
+          "ob_bias": -1,
+          "ob_low": 0.3415,
+          "ob_high": 0.3416,
+          "ob_source_index": 716,
+          "ob_created_index": 719,
+          "breakout_index": 719,
+          "breakout_close": 0.3382,
+          "confirmation_rule": "latest_closed_candle_at_or_beyond_latest_internal_ob_edge"
+        },
+        "activated_at_ms": 1796977352926,
+        "expires_at_ms": 1796979600000,
+        "last_checked_bar_time_ms": 1796976900000
+      },
+      "SPOT:EURCUSD|BUY|1796976900000": {
+        "symbol": "SPOT:EURCUSD",
+        "direction": "BUY",
+        "motor_id": "motor1",
+        "basket_id": "spot_adxer",
+        "trigger_bar_time_ms": 1796972400000,
+        "trigger_confirmed_at_ms": 1796976000000,
+        "smc_confirmed_at_ms": 1796976900000,
+        "smc_order_block": {
+          "direction": "BUY",
+          "ob_kind": "internal",
+          "ob_bias": 1,
+          "ob_low": 1.07629,
+          "ob_high": 1.07672,
+          "ob_source_index": 704,
+          "ob_created_index": 715,
+          "breakout_index": 719,
+          "breakout_close": 1.08161,
+          "confirmation_rule": "latest_closed_candle_at_or_beyond_latest_internal_ob_edge"
+        },
+        "activated_at_ms": 1796977352926,
+        "expires_at_ms": 1796980500000,
+        "last_checked_bar_time_ms": 1796976900000
+      },
+      "PF_LTCUSD|SELL|1796976900000": {
+        "symbol": "PF_LTCUSD",
+        "direction": "SELL",
+        "motor_id": "motor2",
+        "basket_id": "futures_movers",
+        "trigger_bar_time_ms": 1796974200000,
+        "trigger_confirmed_at_ms": 1796976000000,
+        "smc_confirmed_at_ms": 1796976900000,
+        "smc_order_block": {
+          "direction": "SELL",
+          "ob_kind": "internal",
+          "ob_bias": -1,
+          "ob_low": 36.59,
+          "ob_high": 36.8,
+          "ob_source_index": 493,
+          "ob_created_index": 496,
+          "breakout_index": 498,
+          "breakout_close": 36.23,
+          "confirmation_rule": "latest_closed_candle_at_or_beyond_latest_internal_ob_edge"
+        },
+        "activated_at_ms": 1796977352926,
+        "expires_at_ms": 1796980500000,
+        "last_checked_bar_time_ms": 1796976900000
+      },
+      "PF_NIGHTUSD|SELL|1796976900000": {
+        "symbol": "PF_NIGHTUSD",
+        "direction": "SELL",
+        "motor_id": "motor2",
+        "basket_id": "futures_movers",
+        "trigger_bar_time_ms": 1796974200000,
+        "trigger_confirmed_at_ms": 1796976000000,
+        "smc_confirmed_at_ms": 1796976900000,
+        "smc_order_block": {
+          "direction": "SELL",
+          "ob_kind": "internal",
+          "ob_bias": -1,
+          "ob_low": 0.04152,
+          "ob_high": 0.04164,
+          "ob_source_index": 487,
+          "ob_created_index": 497,
+          "breakout_index": 498,
+          "breakout_close": 0.04062,
+          "confirmation_rule": "latest_closed_candle_at_or_beyond_latest_internal_ob_edge"
+        },
+        "activated_at_ms": 1796977352926,
+        "expires_at_ms": 1796980500000,
+        "last_checked_bar_time_ms": 1796976900000
+      },
+      "PF_NIGHTUSD|SELL|1796976000000": {
+        "symbol": "PF_NIGHTUSD",
+        "direction": "SELL",
+        "motor_id": "motor3",
+        "basket_id": "futures_movers",
+        "trigger_bar_time_ms": 1796974200000,
+        "trigger_confirmed_at_ms": 1796975100000,
+        "smc_confirmed_at_ms": 1796976000000,
+        "smc_order_block": {
+          "direction": "SELL",
+          "ob_kind": "internal",
+          "ob_bias": -1,
+          "ob_low": 0.04152,
+          "ob_high": 0.04164,
+          "ob_source_index": 488,
+          "ob_created_index": 498,
+          "breakout_index": 498,
+          "breakout_close": 0.04044,
+          "confirmation_rule": "latest_closed_candle_at_or_beyond_latest_internal_ob_edge"
+        },
+        "activated_at_ms": 1796977352926,
+        "expires_at_ms": 1796979600000,
+        "last_checked_bar_time_ms": 1796976900000
+      }
+    },
+    "post_smc_macd_event_keys": []
   }
 }

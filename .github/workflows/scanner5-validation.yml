@@ -40,6 +40,8 @@ jobs:
           candles = [scanner.Candle(i * 3600000, 100+i*0.1, 101+i*0.1, 99+i*0.1, 100.5+i*0.1, 1000) for i in range(300)]
           assert scanner.calculate_technical_rating(candles) in {"BUY", "SELL", "NEUTRAL"}
           assert scanner.signal_slope(candles) == 0
+          phase = scanner.analyze_hourly_market_phase(candles)
+          assert "regime" in phase and "phase" in phase
           original = scanner.impulse
           scanner.impulse = lambda _candles: ([0.0, 2.0], [1.0, 1.0])
           assert scanner.last_closed_cross(candles[:2])["direction"] == "BUY"

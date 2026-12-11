@@ -1,11 +1,280 @@
 {
   "schema_version": 1,
   "scanner5_v1": {
-    "daily_signal_history": [],
-    "daily_signal_history_date_tehran": null,
-    "emitted_cross_keys": [],
-    "last_cycle_at_ms": null,
-    "last_symbols_scanned": 0,
-    "last_signals_count": 0
+    "daily_signal_history": [
+      {
+        "symbol": "PF_BOMEUSD",
+        "direction": "BUY",
+        "signal_time_ms": 1797005664654,
+        "signal_price": 0.0003986,
+        "cross_time_ms": 1796994000000,
+        "age": 2,
+        "slopes": {
+          "1h": 1,
+          "5m": 1,
+          "1m": 1
+        }
+      },
+      {
+        "symbol": "PF_EIGENUSD",
+        "direction": "BUY",
+        "signal_time_ms": 1797005664654,
+        "signal_price": 0.0668,
+        "cross_time_ms": 1796994000000,
+        "age": 2,
+        "slopes": {
+          "1h": 1,
+          "5m": 1,
+          "1m": 1
+        }
+      },
+      {
+        "symbol": "PF_ETHFIUSD",
+        "direction": "BUY",
+        "signal_time_ms": 1797005664654,
+        "signal_price": 0.3452,
+        "cross_time_ms": 1796994000000,
+        "age": 2,
+        "slopes": {
+          "1h": 1,
+          "5m": 1,
+          "1m": 1
+        }
+      },
+      {
+        "symbol": "PF_EWZUSD",
+        "direction": "BUY",
+        "signal_time_ms": 1797005664654,
+        "signal_price": 30.5,
+        "cross_time_ms": 1796990400000,
+        "age": 3,
+        "slopes": {
+          "1h": 1,
+          "5m": 1,
+          "1m": 1
+        }
+      },
+      {
+        "symbol": "PF_EWYUSD",
+        "direction": "BUY",
+        "signal_time_ms": 1797005664654,
+        "signal_price": 142.35,
+        "cross_time_ms": 1796997600000,
+        "age": 1,
+        "slopes": {
+          "1h": 1,
+          "5m": 1,
+          "1m": 1
+        }
+      },
+      {
+        "symbol": "PF_MNTUSD",
+        "direction": "BUY",
+        "signal_time_ms": 1797005664654,
+        "signal_price": 0.251,
+        "cross_time_ms": 1796994000000,
+        "age": 2,
+        "slopes": {
+          "1h": 1,
+          "5m": 1,
+          "1m": 1
+        }
+      },
+      {
+        "symbol": "PF_MUBARAKUSD",
+        "direction": "BUY",
+        "signal_time_ms": 1797005664654,
+        "signal_price": 0.026034,
+        "cross_time_ms": 1797001200000,
+        "age": 0,
+        "slopes": {
+          "1h": 1,
+          "5m": 1,
+          "1m": 1
+        }
+      },
+      {
+        "symbol": "PF_ORDIUSD",
+        "direction": "BUY",
+        "signal_time_ms": 1797005664654,
+        "signal_price": 2.132,
+        "cross_time_ms": 1797001200000,
+        "age": 0,
+        "slopes": {
+          "1h": 1,
+          "5m": 1,
+          "1m": 1
+        }
+      },
+      {
+        "symbol": "PF_PENDLEUSD",
+        "direction": "BUY",
+        "signal_time_ms": 1797005664654,
+        "signal_price": 0.9368,
+        "cross_time_ms": 1796994000000,
+        "age": 2,
+        "slopes": {
+          "1h": 1,
+          "5m": 1,
+          "1m": 1
+        }
+      },
+      {
+        "symbol": "PF_PONSUSD",
+        "direction": "BUY",
+        "signal_time_ms": 1797005664654,
+        "signal_price": 0.1199,
+        "cross_time_ms": 1796990400000,
+        "age": 3,
+        "slopes": {
+          "1h": 1,
+          "5m": 1,
+          "1m": 1
+        }
+      },
+      {
+        "symbol": "PF_QQQXUSD",
+        "direction": "BUY",
+        "signal_time_ms": 1797005664654,
+        "signal_price": 640.4,
+        "cross_time_ms": 1796990400000,
+        "age": 3,
+        "slopes": {
+          "1h": 1,
+          "5m": 1,
+          "1m": 1
+        }
+      },
+      {
+        "symbol": "PF_SAMSUNGUSD",
+        "direction": "BUY",
+        "signal_time_ms": 1797005664654,
+        "signal_price": 136.77,
+        "cross_time_ms": 1796990400000,
+        "age": 3,
+        "slopes": {
+          "1h": 1,
+          "5m": 1,
+          "1m": 1
+        }
+      },
+      {
+        "symbol": "PF_SKHYUSD",
+        "direction": "BUY",
+        "signal_time_ms": 1797005664654,
+        "signal_price": 127.05,
+        "cross_time_ms": 1796990400000,
+        "age": 3,
+        "slopes": {
+          "1h": 1,
+          "5m": 1,
+          "1m": 1
+        }
+      },
+      {
+        "symbol": "PF_SOXLUSD",
+        "direction": "BUY",
+        "signal_time_ms": 1797005664654,
+        "signal_price": 33.01,
+        "cross_time_ms": 1796990400000,
+        "age": 3,
+        "slopes": {
+          "1h": 1,
+          "5m": 1,
+          "1m": 1
+        }
+      },
+      {
+        "symbol": "PF_SPKUSD",
+        "direction": "BUY",
+        "signal_time_ms": 1797005664654,
+        "signal_price": 0.01225,
+        "cross_time_ms": 1796990400000,
+        "age": 3,
+        "slopes": {
+          "1h": 1,
+          "5m": 1,
+          "1m": 1
+        }
+      },
+      {
+        "symbol": "PF_US100USD",
+        "direction": "BUY",
+        "signal_time_ms": 1797005664654,
+        "signal_price": 26306.0,
+        "cross_time_ms": 1796990400000,
+        "age": 3,
+        "slopes": {
+          "1h": 1,
+          "5m": 1,
+          "1m": 1
+        }
+      },
+      {
+        "symbol": "PF_WUSD",
+        "direction": "BUY",
+        "signal_time_ms": 1797005664654,
+        "signal_price": 0.007107,
+        "cross_time_ms": 1797001200000,
+        "age": 0,
+        "slopes": {
+          "1h": 1,
+          "5m": 1,
+          "1m": 1
+        }
+      },
+      {
+        "symbol": "PF_XCUUSD",
+        "direction": "SELL",
+        "signal_time_ms": 1797005664654,
+        "signal_price": 5.44,
+        "cross_time_ms": 1797001200000,
+        "age": 0,
+        "slopes": {
+          "1h": -1,
+          "5m": -1,
+          "1m": -1
+        }
+      },
+      {
+        "symbol": "PF_ZIGUSD",
+        "direction": "BUY",
+        "signal_time_ms": 1797005664654,
+        "signal_price": 0.02853,
+        "cross_time_ms": 1797001200000,
+        "age": 0,
+        "slopes": {
+          "1h": 1,
+          "5m": 1,
+          "1m": 1
+        }
+      }
+    ],
+    "daily_signal_history_date_tehran": "2026-12-11",
+    "emitted_cross_keys": [
+      "PF_SAMSUNGUSD|BUY|1796990400000",
+      "PF_MNTUSD|BUY|1796994000000",
+      "PF_PENDLEUSD|BUY|1796994000000",
+      "PF_PONSUSD|BUY|1796990400000",
+      "PF_SKHYUSD|BUY|1796990400000",
+      "PF_MUBARAKUSD|BUY|1797001200000",
+      "PF_QQQXUSD|BUY|1796990400000",
+      "PF_EWYUSD|BUY|1796997600000",
+      "PF_BOMEUSD|BUY|1796994000000",
+      "PF_XCUUSD|SELL|1797001200000",
+      "PF_ORDIUSD|BUY|1797001200000",
+      "PF_ZIGUSD|BUY|1797001200000",
+      "PF_EIGENUSD|BUY|1796994000000",
+      "PF_SPKUSD|BUY|1796990400000",
+      "PF_US100USD|BUY|1796990400000",
+      "PF_SOXLUSD|BUY|1796990400000",
+      "PF_EWZUSD|BUY|1796990400000",
+      "PF_ETHFIUSD|BUY|1796994000000",
+      "PF_WUSD|BUY|1797001200000"
+    ],
+    "last_cycle_at_ms": 1797005664654,
+    "last_symbols_scanned": 215,
+    "last_signals_count": 19,
+    "last_data_errors": 12
   }
 }

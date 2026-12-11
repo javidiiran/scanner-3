@@ -31,3 +31,5 @@ jobs:
       - run: pip install -r requirements.txt
       - name: Syntax validation
         run: python -m py_compile scanner.py scanner5_display.py scanner5_continuous.py
+      - name: Import validation
+        run: python -c "import scanner; import scanner5_display; import scanner5_continuous; assert scanner.RSI_LENGTH == 14 and scanner.RSI_SIGNAL_LENGTH == 9"

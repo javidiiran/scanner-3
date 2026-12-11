@@ -49,6 +49,8 @@ jobs:
           assert scanner.rsi([c.close for c in flat])[-1] == 50.0
           assert scanner.adx_values(flat)[-1] == 0.0
           assert scanner.ticker_price({}) is None and scanner.fmt_price(None) == "N/A"
+          assert scanner.emitted_cross_key("TEST", "BUY", 123).endswith(scanner.ENGINE_VERSION)
+          assert scanner.emitted_cross_key("TEST", "BUY", 123) != "TEST|BUY|123"
           phase = scanner.analyze_hourly_market_phase(candles)
           assert "regime" in phase and "phase" in phase
           original = scanner.impulse

@@ -31,7 +31,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          RUN_IDS="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/workflows/scanner5-live.yml/runs?per_page=100" --jq '.workflow_runs[].id')"
+          RUN_IDS="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs?per_page=100" --jq '.workflow_runs[].id')"
           for RUN_ID in ${RUN_IDS}; do
             if [[ "${RUN_ID}" == "${GITHUB_RUN_ID}" ]]; then
               continue

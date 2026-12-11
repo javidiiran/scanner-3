@@ -17,7 +17,7 @@ def write_control(d):
 class TelegramControl:
     def __init__(self):
         self.token=os.getenv("TELEGRAM_BOT_TOKEN","").strip();self.chat=str(os.getenv("TELEGRAM_CHAT_ID","")).strip();self.base=f"https://api.telegram.org/bot{self.token}"
-        self.enabled=bool(read_control().get("scan_enabled",True));self.offset=0;self.stop=threading.Event();self.manual=threading.Event();self.thread=None
+        self.enabled=bool(read_control().get("scan_enabled",True));self.offset=0;self.stop=threading.Event();self.manual=threading.Event();self.status=threading.Event();self.status.set();self.thread=None
     def api(self,m,p=None):
         r=requests.post(f"{self.base}/{m}",data=p or {},timeout=35);r.raise_for_status();return r.json()
     def panel(self):
@@ -35,7 +35,10 @@ class TelegramControl:
         cb=u.get("callback_query") or {};msg=cb.get("message") or {}
         if str((msg.get("chat") or {}).get("id"))!=self.chat:return
         a=cb.get("data","")
-        if a=="s5_start":self.enabled=True;write_control({"scan_enabled":True});self.api("sendMessage",{"chat_id":self.chat,"text":"Scanner 5 ENABLED"})
+        if a=="s5_start":
+            was=self.enabled;self.enabled=True;write_control({"scan_enabled":True})
+            if not was:self.status.set()
+            self.api("sendMessage",{"chat_id":self.chat,"text":"Scanner 5 ENABLED; next cycle will send a complete status report"})
         elif a=="s5_stop":self.enabled=False;write_control({"scan_enabled":False});self.api("sendMessage",{"chat_id":self.chat,"text":"Scanner 5 DISABLED"})
         elif a=="s5_manual":self.manual.set();self.api("sendMessage",{"chat_id":self.chat,"text":"Manual report queued"})
         elif a=="s5_clear":self.clear_history()
@@ -69,11 +72,13 @@ def mark_daily():
 def run_session():
     ctl=TelegramControl();ctl.start();deadline=time.time()+SESSION_MINUTES*60
     while time.time()<deadline and not ctl.stop.is_set():
-        manual=ctl.manual.is_set();scheduled=due_daily()
+        manual=ctl.manual.is_set();scheduled=due_daily();status=ctl.status.is_set()
         if manual:ctl.manual.clear()
+        if status and ctl.enabled:ctl.status.clear()
         if ctl.enabled or manual or scheduled:
             cmd=[sys.executable,"-u",str(SCANNER)]
             if manual or scheduled:cmd.append("--manual-report")
+            elif status:cmd.append("--status-report")
             try:r=subprocess.run(cmd,cwd=ROOT,timeout=3300);LOG.info("Scanner 5 exit code %s",r.returncode)
             except Exception:LOG.exception("Scanner 5 child failed")
             if scheduled and r.returncode==0:mark_daily()

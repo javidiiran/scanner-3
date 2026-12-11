@@ -146,6 +146,7 @@ def build_message(signals,state,tickers,manual=False):
         lines.append(txt)
     lines.extend(["","━━ "+("DAILY SIGNAL HISTORY" if manual else "NEW SIGNALS")+" ━━"])
     if manual:
+        lines.extend(["", "━━ LAST COMPLETED CYCLE ━━", f"نمادهای اسکن‌شده: {state.get('last_symbols_scanned',0)} | خطاهای داده: {state.get('last_data_errors',0)} | سیگنال‌های چرخه: {state.get('last_signals_count',0)}"])
         today=datetime.now(REPORT_TZ).date();items=[]
         for x in state.get("daily_signal_history",[]):
             try:
@@ -164,7 +165,7 @@ def build_message(signals,state,tickers,manual=False):
         if not signals:lines.append("در این چرخه سیگنال تأییدشده‌ای وجود ندارد.")
         for x in signals:lines.append(f"🔵 {x['symbol']} {'🟢 BUY' if x['direction']=='BUY' else '🔴 SELL'} | قیمت {fmt_price(x['price'])} | سن تقاطع {x['age']} کندل | RSI Signal slopes: 1H {x['slopes']['1h']:+d} / 5m {x['slopes']['5m']:+d} / 1m {x['slopes']['1m']:+d}")
     return "\n".join(lines)
-def run(manual_report=False):
+def run(manual_report=False,status_report=False):
     state=load_state();tickers=get_tickers()
     if manual_report:
         try:
@@ -189,9 +190,10 @@ def run(manual_report=False):
         if key in keys:continue
         item={"symbol":sym,"direction":d["direction"],"signal_time_ms":int(time.time()*1000),"signal_price":d["price"],"cross_time_ms":c["time"],"age":d["age"],"slopes":d["slopes"]}
         signals.append(item);history.append(item);keys.add(key)
-    state.update({"daily_signal_history":history[-1000:],"daily_signal_history_date_tehran":today,"emitted_cross_keys":list(keys)[-5000:],"last_cycle_at_ms":int(time.time()*1000),"last_symbols_scanned":len(symbols),"last_signals_count":len(signals)})
+    data_errors=sum(1 for x in results.values() if x.get("error"))
+    state.update({"daily_signal_history":history[-1000:],"daily_signal_history_date_tehran":today,"emitted_cross_keys":list(keys)[-5000:],"last_cycle_at_ms":int(time.time()*1000),"last_symbols_scanned":len(symbols),"last_data_errors":data_errors,"last_signals_count":len(signals)})
     save_state(state)
-    if signals:
+    if signals or status_report:
         try:
             from scanner5_display import send_signal_charts
             send_signal_charts(["PF_XBTUSD","PF_XAUTUSD"]+[x["symbol"] for x in signals],signals)
@@ -200,6 +202,6 @@ def run(manual_report=False):
     return len(signals)
 if __name__=="__main__":
     logging.basicConfig(level=os.getenv("LOG_LEVEL","INFO"),format="%(asctime)s %(levelname)s %(message)s")
-    p=argparse.ArgumentParser();p.add_argument("--manual-report",action="store_true");a=p.parse_args()
-    try:raise SystemExit(0 if run(a.manual_report)>=0 else 1)
+    p=argparse.ArgumentParser();p.add_argument("--manual-report",action="store_true");p.add_argument("--status-report",action="store_true");a=p.parse_args()
+    try:raise SystemExit(0 if run(a.manual_report,a.status_report)>=0 else 1)
     except Exception:LOG.exception("Scanner 5 cycle failed");raise SystemExit(1)

@@ -138,16 +138,6 @@ jobs:
                           "symbol_smc_confirmed":False,
                           "confirmed":False},
           }
-          filter_summary = scanner.summarize_filter_results(sample_filter_results)
-          assert filter_summary["scanned"] == 6
-          assert filter_summary["no_cross"] == 1 and filter_summary["cross_expired"] == 1
-          assert filter_summary["valid_cross"] == 4
-          assert filter_summary["rsi_slope_pass"] == 3
-          assert filter_summary["symbol_smc_pass"] == 3
-          assert filter_summary["symbol_clear"] == 2 and filter_summary["symbol_touched"] == 1
-          assert filter_summary["btc_smc_pass"] == 2
-          assert filter_summary["btc_clear"] == 1 and filter_summary["btc_touched"] == 1
-          assert filter_summary["final_pass"] == 1
           # Explicit stage traces must form one continuous funnel:
           # every next stage receives only the previous stage's passes.
           stage_names = ("rsi_slope", "symbol_smc", "symbol_no_opposite_touch",
@@ -180,6 +170,8 @@ jobs:
               assert sequential["funnel"][stage_name]["passed"] == passed
               assert sequential["funnel"][stage_name]["rejected"] == entered-passed
           assert sequential["final_pass"] == 1
+          assert sequential["chain_valid"] is True
+          filter_summary = sequential
           original_context_text = scanner.context_text
           original_indicator_lines = scanner.report_indicator_lines
           scanner.context_text = lambda _symbol, _ticker: "test context"

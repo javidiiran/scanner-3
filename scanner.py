@@ -924,7 +924,8 @@ def build_message(signals,state,tickers,manual=False,btc_context=None):
         for item in signals:
             symbol=item.get("symbol","N/A")
             direction=item.get("direction","")
-            direction_icon="🟡" if is_golden_signal(direction,btc_context) else "🟢" if direction=="BUY" else "🔴" if direction=="SELL" else "⚪"
+            golden_signal=item.get("golden_time",is_golden_signal(direction,btc_context))
+            direction_icon="🟡" if golden_signal else "🟢" if direction=="BUY" else "🔴" if direction=="SELL" else "⚪"
             lines.append(f"🔵 {symbol} {direction_icon} | {market_metrics_text(symbol,tickers.get(symbol,{}))}")
             lines.extend(report_indicator_lines(symbol))
     return "\n".join(lines)

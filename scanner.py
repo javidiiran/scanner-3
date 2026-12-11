@@ -248,7 +248,10 @@ def adx_values(candles: list[Candle], length: int = ADX_LENGTH) -> list[float | 
     dx: list[float | None] = [None] * n
     for i in range(first, n):
         tr = smoothed_tr[i]
-        if tr is None or tr == 0:
+        if tr is None:
+            continue
+        if tr == 0:
+            dx[i] = 0.0
             continue
         pdi = 100.0 * float(smoothed_plus[i]) / tr
         mdi = 100.0 * float(smoothed_minus[i]) / tr

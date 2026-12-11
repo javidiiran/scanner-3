@@ -1,0 +1,105 @@
+{
+  "cycle_id": "20261211T223128_227129-2476",
+  "report_type": "automatic",
+  "created_at_tehran": "2026-12-11T22:31:46.482901+03:30",
+  "symbols": [
+    "PF_XBTUSD",
+    "PF_XAUTUSD",
+    "PF_DEXEUSD",
+    "PF_CTSIUSD",
+    "PF_MOGUSD"
+  ],
+  "signal_count": 3,
+  "signals": [
+    {
+      "symbol": "PF_DEXEUSD",
+      "direction": "SELL",
+      "signal_time_ms": 1797015688226,
+      "signal_price": 0.872,
+      "cross_time_ms": 1797008400000,
+      "age": 1,
+      "slopes": {
+        "1h": -1,
+        "5m": -1,
+        "1m": -1
+      },
+      "smc": {
+        "bias": -1,
+        "kind": "internal",
+        "created_time": 1797001200000
+      },
+      "btc_smc": {
+        "bias": -1,
+        "kind": "internal",
+        "created_time": 1796999400000,
+        "opposite_touch_by_direction": {
+          "BUY": true,
+          "SELL": false
+        }
+      },
+      "symbol_counter_smc_touch": false,
+      "btc_counter_smc_touch": false,
+      "engine_version": "scanner5-dual-smc-v4"
+    },
+    {
+      "symbol": "PF_CTSIUSD",
+      "direction": "SELL",
+      "signal_time_ms": 1797015688226,
+      "signal_price": 0.01726,
+      "cross_time_ms": 1797012000000,
+      "age": 0,
+      "slopes": {
+        "1h": -1,
+        "5m": -1,
+        "1m": -1
+      },
+      "smc": {
+        "bias": -1,
+        "kind": "internal",
+        "created_time": 1796999400000
+      },
+      "btc_smc": {
+        "bias": -1,
+        "kind": "internal",
+        "created_time": 1796999400000,
+        "opposite_touch_by_direction": {
+          "BUY": true,
+          "SELL": false
+        }
+      },
+      "symbol_counter_smc_touch": false,
+      "btc_counter_smc_touch": false,
+      "engine_version": "scanner5-dual-smc-v4"
+    },
+    {
+      "symbol": "PF_MOGUSD",
+      "direction": "SELL",
+      "signal_time_ms": 1797015688226,
+      "signal_price": 6.106e-08,
+      "cross_time_ms": 1797012000000,
+      "age": 0,
+      "slopes": {
+        "1h": -1,
+        "5m": -1,
+        "1m": -1
+      },
+      "smc": {
+        "bias": -1,
+        "kind": "internal",
+        "created_time": 1797012900000
+      },
+      "btc_smc": {
+        "bias": -1,
+        "kind": "internal",
+        "created_time": 1796999400000,
+        "opposite_touch_by_direction": {
+          "BUY": true,
+          "SELL": false
+        }
+      },
+      "symbol_counter_smc_touch": false,
+      "btc_counter_smc_touch": false,
+      "engine_version": "scanner5-dual-smc-v4"
+    }
+  ]
+}

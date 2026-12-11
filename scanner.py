@@ -140,6 +140,20 @@ def send_text(message):
 def fmt_price(v):
     try:return f"{float(v):.10g}"
     except Exception:return "N/A"
+def latest_confirmed_smc_box(candles_15m):
+    """Return the newest closed/confirmed 15m SMC order block (internal or swing)."""
+    if len(candles_15m)<202:
+        return None
+    from scanner5_display import _smc_build_all_boxes
+    boxes=_smc_build_all_boxes(candles_15m)
+    confirmed=[(kind,ob) for kind,ob in boxes
+               if 0<=ob.created_index<len(candles_15m)]
+    if not confirmed:
+        return None
+    kind,ob=max(confirmed,key=lambda pair:pair[1].created_index)
+    return {"bias":int(ob.bias),"kind":kind,
+            "created_time":int(candles_15m[ob.created_index].time)}
+
 def analyze_symbol(symbol):
     try:
         h1=fetch_candles(symbol,"1h");m5=fetch_candles(symbol,"5m");m1=fetch_candles(symbol,"1m")
@@ -147,10 +161,16 @@ def analyze_symbol(symbol):
         cross=last_closed_cross(h1)
         if not cross:return symbol,{"cross":None}
         age=(len(h1)-1)-cross["index"]
-        if age<0 or age>3:return symbol,{"cross":cross,"age":age}
+        if age<0 or age>5:return symbol,{"cross":cross,"age":age}
         direction=cross["direction"];expected=1 if direction=="BUY" else -1
         slopes={"1h":signal_slope(h1),"5m":signal_slope(m5),"1m":signal_slope(m1)}
-        return symbol,{"cross":cross,"age":age,"direction":direction,"slopes":slopes,"confirmed":all(x==expected for x in slopes.values()),"price":m1[-1].close}
+        m15=fetch_candles(symbol,"15m")
+        smc=latest_confirmed_smc_box(m15)
+        smc_confirmed=smc is not None and smc["bias"]==expected
+        return symbol,{"cross":cross,"age":age,"direction":direction,"slopes":slopes,
+                       "smc":smc,"smc_confirmed":smc_confirmed,
+                       "confirmed":all(x==expected for x in slopes.values()) and smc_confirmed,
+                       "price":m1[-1].close}
     except Exception as e:LOG.warning("%s scan error: %s",symbol,e);return symbol,{"error":str(e)}
 def context_text(symbol,ticker):
     cs=fetch_candles(symbol,"1h");phase=analyze_hourly_market_phase(cs)
@@ -652,7 +672,7 @@ def report_indicator_lines(symbol):
     ]
 
 def build_message(signals,state,tickers,manual=False):
-    lines=[f"🔷 Scanner 5 | Kraken Futures | {datetime.now(REPORT_TZ):%Y-%m-%d %H:%M:%S} Tehran","موتور: تقاطع MD و Signal در Impulse MACD یک‌ساعته؛ اعتبار کندل تقاطع و سه کندل بسته بعدی؛ تأیید فقط شیب RSI Signal (EMA 9 روی RSI 14) در 1H/5m/1m.","","━━ BTC STATUS ━━"]
+    lines=[f"🔷 Scanner 5 | Kraken Futures | {datetime.now(REPORT_TZ):%Y-%m-%d %H:%M:%S} Tehran","موتور: تقاطع MD و Signal در Impulse MACD یک‌ساعته؛ اعتبار تا پنج کندل یک‌ساعته بسته پس از تقاطع؛ تأیید شیب RSI Signal (EMA 9 روی RSI 14) در 1H/5m/1m به‌علاوه هم‌جهتی آخرین باکس تأییدشده SMC در 15m.","","━━ BTC STATUS ━━"]
     for sym in ("PF_XBTUSD","PF_XAUTUSD"):
         try:txt=context_text(sym,tickers.get(sym,{}))
         except Exception as e:txt=f"{sym}: داده وضعیت در دسترس نیست ({e})"
@@ -680,7 +700,7 @@ def build_message(signals,state,tickers,manual=False):
     else:
         if not signals:lines.append("در این چرخه سیگنال تأییدشده‌ای وجود ندارد.")
         for x in signals:
-            lines.append(f"🔵 {x['symbol']} {'🟢 BUY' if x['direction']=='BUY' else '🔴 SELL'} | قیمت {fmt_price(x['price'])} | سن تقاطع {x['age']} کندل | RSI Signal slopes: 1H {x['slopes']['1h']:+d} / 5m {x['slopes']['5m']:+d} / 1m {x['slopes']['1m']:+d}")
+            lines.append(f"🔵 {x['symbol']} {'🟢 BUY' if x['direction']=='BUY' else '🔴 SELL'} | قیمت {fmt_price(x['price'])} | سن تقاطع {x['age']} کندل | RSI Signal slopes: 1H {x['slopes']['1h']:+d} / 5m {x['slopes']['5m']:+d} / 1m {x['slopes']['1m']:+d} | SMC 15m: {'🟢 صعودی' if x.get('smc',{}).get('bias')==1 else '🔴 نزولی'} ({x.get('smc',{}).get('kind','N/A')})")
             lines.extend(report_indicator_lines(x["symbol"]))
     return "\n".join(lines)
 def run(manual_report=False,status_report=False):
@@ -706,7 +726,7 @@ def run(manual_report=False,status_report=False):
         if not d.get("confirmed"):continue
         c=d["cross"];key=f"{sym}|{d['direction']}|{c['time']}"
         if key in keys:continue
-        item={"symbol":sym,"direction":d["direction"],"signal_time_ms":int(time.time()*1000),"signal_price":d["price"],"cross_time_ms":c["time"],"age":d["age"],"slopes":d["slopes"]}
+        item={"symbol":sym,"direction":d["direction"],"signal_time_ms":int(time.time()*1000),"signal_price":d["price"],"cross_time_ms":c["time"],"age":d["age"],"slopes":d["slopes"],"smc":d.get("smc")}
         signals.append(item);history.append(item);keys.add(key)
     data_errors=sum(1 for x in results.values() if x.get("error"))
     state.update({"daily_signal_history":history[-1000:],"daily_signal_history_date_tehran":today,"emitted_cross_keys":list(keys)[-5000:],"last_cycle_at_ms":int(time.time()*1000),"last_symbols_scanned":len(symbols),"last_data_errors":data_errors,"last_signals_count":len(signals)})

@@ -248,33 +248,75 @@
           "5m": 1,
           "1m": 1
         }
+      },
+      {
+        "symbol": "PF_MUUSD",
+        "direction": "BUY",
+        "signal_time_ms": 1797005826544,
+        "signal_price": 756.55,
+        "cross_time_ms": 1796990400000,
+        "age": 3,
+        "slopes": {
+          "1h": 1,
+          "5m": 1,
+          "1m": 1
+        }
+      },
+      {
+        "symbol": "PF_SPYXUSD",
+        "direction": "BUY",
+        "signal_time_ms": 1797005826544,
+        "signal_price": 708.0,
+        "cross_time_ms": 1796990400000,
+        "age": 3,
+        "slopes": {
+          "1h": 1,
+          "5m": 1,
+          "1m": 1
+        }
+      },
+      {
+        "symbol": "PF_UNIUSD",
+        "direction": "BUY",
+        "signal_time_ms": 1797005826544,
+        "signal_price": 3.75,
+        "cross_time_ms": 1796990400000,
+        "age": 3,
+        "slopes": {
+          "1h": 1,
+          "5m": 1,
+          "1m": 1
+        }
       }
     ],
     "daily_signal_history_date_tehran": "2026-12-11",
     "emitted_cross_keys": [
-      "PF_SAMSUNGUSD|BUY|1796990400000",
-      "PF_MNTUSD|BUY|1796994000000",
-      "PF_PENDLEUSD|BUY|1796994000000",
-      "PF_PONSUSD|BUY|1796990400000",
-      "PF_SKHYUSD|BUY|1796990400000",
       "PF_MUBARAKUSD|BUY|1797001200000",
+      "PF_BOMEUSD|BUY|1796994000000",
+      "PF_WUSD|BUY|1797001200000",
+      "PF_SOXLUSD|BUY|1796990400000",
+      "PF_US100USD|BUY|1796990400000",
+      "PF_SKHYUSD|BUY|1796990400000",
+      "PF_ETHFIUSD|BUY|1796994000000",
+      "PF_MNTUSD|BUY|1796994000000",
+      "PF_SPKUSD|BUY|1796990400000",
+      "PF_ORDIUSD|BUY|1797001200000",
+      "PF_SPYXUSD|BUY|1796990400000",
+      "PF_EIGENUSD|BUY|1796994000000",
+      "PF_XCUUSD|SELL|1797001200000",
+      "PF_PONSUSD|BUY|1796990400000",
+      "PF_PENDLEUSD|BUY|1796994000000",
       "PF_QQQXUSD|BUY|1796990400000",
       "PF_EWYUSD|BUY|1796997600000",
-      "PF_BOMEUSD|BUY|1796994000000",
-      "PF_XCUUSD|SELL|1797001200000",
-      "PF_ORDIUSD|BUY|1797001200000",
-      "PF_ZIGUSD|BUY|1797001200000",
-      "PF_EIGENUSD|BUY|1796994000000",
-      "PF_SPKUSD|BUY|1796990400000",
-      "PF_US100USD|BUY|1796990400000",
-      "PF_SOXLUSD|BUY|1796990400000",
+      "PF_SAMSUNGUSD|BUY|1796990400000",
       "PF_EWZUSD|BUY|1796990400000",
-      "PF_ETHFIUSD|BUY|1796994000000",
-      "PF_WUSD|BUY|1797001200000"
+      "PF_UNIUSD|BUY|1796990400000",
+      "PF_ZIGUSD|BUY|1797001200000",
+      "PF_MUUSD|BUY|1796990400000"
     ],
-    "last_cycle_at_ms": 1797005664654,
+    "last_cycle_at_ms": 1797005826544,
     "last_symbols_scanned": 215,
-    "last_signals_count": 19,
+    "last_signals_count": 3,
     "last_data_errors": 12
   }
 }

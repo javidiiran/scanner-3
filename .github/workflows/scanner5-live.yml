@@ -178,7 +178,7 @@ jobs:
           scanner.report_indicator_lines = lambda _symbol: []
           manual_text = scanner.build_message([], {"last_filter_report":filter_summary}, {}, True)
           assert "FILTER RESULTS — LAST CYCLE" in manual_text
-          assert "شیب EMA9 روی RSI14" in manual_text
+          assert "فیلتر ترکیبی شیب EMA9 خط RSI14" in manual_text
           scanner.context_text = original_context_text
           scanner.report_indicator_lines = original_indicator_lines
           phase = scanner.analyze_hourly_market_phase(candles)

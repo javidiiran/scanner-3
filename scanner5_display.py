@@ -214,6 +214,48 @@ def draw_candles(ax,cs):
         color="#26A69A" if c.close>=c.open else "#EF5350";ax.vlines(i,c.low,c.high,color=color,linewidth=.9,zorder=2)
         lo=min(c.open,c.close);h=max(abs(c.close-c.open),abs(c.close)*.00005)
         ax.add_patch(Rectangle((i-.32,lo),.64,h,facecolor=color,edgecolor=color,zorder=3))
+def _format_chart_time_axis(ax, candles: list[Candle]) -> None:
+    count = len(candles)
+    if not count:
+        return
+    tick_count = min(8, count)
+    positions = sorted(set(round(i * (count - 1) / max(tick_count - 1, 1))
+                           for i in range(tick_count)))
+    labels = [datetime.fromtimestamp(candles[pos].time / 1000, tz=timezone.utc).strftime("%m-%d %H:%M")
+              for pos in positions]
+    ax.set_xticks(positions)
+    ax.set_xticklabels(labels, rotation=20, ha="right", fontsize=8)
+    ax.set_xlim(-1, count)
+
+
+
+# ---------------------------------------------------------------------------
+# Scanner 10.3 LuxAlgo SMC Order Block calculation (chart rendering only).
+# These functions are intentionally isolated from every signal/pending filter.
+# ---------------------------------------------------------------------------
+SMC_INTERNAL_ENABLED = True
+SMC_SWING_ENABLED = True
+SMC_INTERNAL_LENGTH = 5
+SMC_SWING_LENGTH = 50
+SMC_OB_ATR_LENGTH = 200
+SMC_OB_FILTER = "ATR"
+SMC_OB_MITIGATION = "HIGHLOW"
+SMC_OB_DISPLAY_COUNT = 5
+SMC_COLORS = {
+    ("internal", 1): "#3179F5", ("internal", -1): "#F77C80",
+    ("swing", 1): "#1848CC", ("swing", -1): "#B22833",
+}
+
+@dataclass
+class _SMCOrderBlock:
+    # Keep LuxAlgo's raw parsedHighs/parsedLows ordering, including its
+    # deliberate high-volatility swap, exactly as Scanner 10.3 does.
+    bar_high: float
+    bar_low: float
+    bias: int
+    source_index: int
+    created_index: int
+
 def make_chart(sym,path,direction=None):
     import matplotlib
     matplotlib.use("Agg")
@@ -232,6 +274,9 @@ def make_chart(sym,path,direction=None):
     for y in (30,50,70):ra.axhline(y,color="#888",linestyle="--",linewidth=.7)
     ra.set_ylim(0,100);ra.set_title("1H RSI (14) + RSI SIGNAL (EMA 9)");ra.legend(loc="upper left",frameon=False)
     for ax in axs:ax.grid(True,alpha=.2)
+    for ax,cs in ((price,vis),(im1,h1[-50:]),(ra,vis),(im15,m15[-50:]),(im5,m5[-50:])):
+        _format_chart_time_axis(ax,cs)
+    price.set_ylabel("Price");im1.set_ylabel("Impulse");ra.set_ylabel("RSI");im15.set_ylabel("Impulse");im5.set_ylabel("Impulse")
     fig.savefig(path,dpi=130,bbox_inches="tight");plt.close(fig)
 def send_signal_charts(symbols,signals):
     token=os.getenv("TELEGRAM_BOT_TOKEN","").strip();chat=os.getenv("TELEGRAM_CHAT_ID","").strip()

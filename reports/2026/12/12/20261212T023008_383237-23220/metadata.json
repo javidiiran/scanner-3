@@ -1,0 +1,120 @@
+{
+  "cycle_id": "20261212T023008_383237-23220",
+  "report_type": "automatic",
+  "created_at_tehran": "2026-12-12T02:30:24.341764+03:30",
+  "symbols": [
+    "PF_XBTUSD",
+    "PF_XAUTUSD",
+    "PF_AAVEUSD",
+    "PF_AAPLXUSD",
+    "PF_OPNUSD"
+  ],
+  "signal_count": 3,
+  "signals": [
+    {
+      "symbol": "PF_AAVEUSD",
+      "direction": "SELL",
+      "signal_time_ms": 1797030008381,
+      "signal_price": 88.18,
+      "cross_time_ms": 1797015600000,
+      "age": 3,
+      "cross_source": "symbol",
+      "golden_btc_bypass": false,
+      "slopes": {
+        "1h": -1,
+        "5m": -1,
+        "1m": -1
+      },
+      "smc": {
+        "bias": -1,
+        "kind": "internal",
+        "created_time": 1797016500000
+      },
+      "btc_smc": {
+        "bias": -1,
+        "kind": "internal",
+        "created_time": 1797018300000,
+        "opposite_touch_by_direction": {
+          "BUY": true,
+          "SELL": false
+        }
+      },
+      "symbol_counter_smc_touch": false,
+      "btc_counter_smc_touch": false,
+      "golden_time": false,
+      "btc_cross_direction": "BUY",
+      "btc_cross_age": 0,
+      "engine_version": "scanner5-dual-smc-v4"
+    },
+    {
+      "symbol": "PF_AAPLXUSD",
+      "direction": "SELL",
+      "signal_time_ms": 1797030008381,
+      "signal_price": 339.01,
+      "cross_time_ms": 1797026400000,
+      "age": 0,
+      "cross_source": "symbol",
+      "golden_btc_bypass": false,
+      "slopes": {
+        "1h": -1,
+        "5m": -1,
+        "1m": -1
+      },
+      "smc": {
+        "bias": -1,
+        "kind": "internal",
+        "created_time": 1797000300000
+      },
+      "btc_smc": {
+        "bias": -1,
+        "kind": "internal",
+        "created_time": 1797018300000,
+        "opposite_touch_by_direction": {
+          "BUY": true,
+          "SELL": false
+        }
+      },
+      "symbol_counter_smc_touch": false,
+      "btc_counter_smc_touch": false,
+      "golden_time": false,
+      "btc_cross_direction": "BUY",
+      "btc_cross_age": 0,
+      "engine_version": "scanner5-dual-smc-v4"
+    },
+    {
+      "symbol": "PF_OPNUSD",
+      "direction": "SELL",
+      "signal_time_ms": 1797030008381,
+      "signal_price": 0.02673,
+      "cross_time_ms": 1797026400000,
+      "age": 0,
+      "cross_source": "symbol",
+      "golden_btc_bypass": false,
+      "slopes": {
+        "1h": -1,
+        "5m": -1,
+        "1m": -1
+      },
+      "smc": {
+        "bias": -1,
+        "kind": "internal",
+        "created_time": 1797015600000
+      },
+      "btc_smc": {
+        "bias": -1,
+        "kind": "internal",
+        "created_time": 1797018300000,
+        "opposite_touch_by_direction": {
+          "BUY": true,
+          "SELL": false
+        }
+      },
+      "symbol_counter_smc_touch": false,
+      "btc_counter_smc_touch": false,
+      "golden_time": false,
+      "btc_cross_direction": "BUY",
+      "btc_cross_age": 0,
+      "engine_version": "scanner5-dual-smc-v4"
+    }
+  ]
+}

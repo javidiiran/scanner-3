@@ -8,7 +8,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 import requests
 BASE="https://futures.kraken.com"; INSTRUMENTS=f"{BASE}/derivatives/api/v3/instruments"; TICKERS=f"{BASE}/derivatives/api/v3/tickers"; CHARTS=f"{BASE}/api/charts/v1"
-STATE_PATH=Path(os.getenv("STATE_PATH","state.json")); STATE_KEY="scanner5_v1"; REPORT_TZ=ZoneInfo("Asia/Tehran"); ENGINE_VERSION="scanner5-dual-smc-v2"
+STATE_PATH=Path(os.getenv("STATE_PATH","state.json")); STATE_KEY="scanner5_v1"; REPORT_TZ=ZoneInfo("Asia/Tehran"); ENGINE_VERSION="scanner5-dual-smc-v3"
 INTERVALS={"1m":60000,"5m":300000,"15m":900000,"30m":1800000,"1h":3600000,"4h":14400000,"1d":86400000}; CANDLE_LIMIT=500; IMPULSE_LENGTH=34; IMPULSE_SIGNAL_LENGTH=9; RSI_LENGTH=14; RSI_SIGNAL_LENGTH=9
 WORKERS=max(4,min(20,int(os.getenv("SCAN_WORKERS","12")))); LOG=logging.getLogger("scanner5"); SESSION=requests.Session()
 SESSION.headers.update({"User-Agent":"Scanner5-Kraken-Futures/1.0","Accept":"application/json"})
@@ -190,12 +190,17 @@ def analyze_symbol(symbol,btc_smc):
             m15=fetch_candles(symbol,"15m")
             symbol_smc=latest_confirmed_smc_box(m15)
         symbol_smc_confirmed=symbol_smc is not None and symbol_smc["bias"]==expected
-        btc_smc_confirmed=btc_smc is not None and btc_smc["bias"]==expected
+        touch_by_direction=(btc_smc or {}).get("opposite_touch_by_direction",{})
+        btc_counter_touch=touch_by_direction.get(direction)
+        btc_no_counter_touch=btc_counter_touch is False
+        btc_smc_confirmed=(btc_smc is not None and btc_smc["bias"]==expected
+                           and btc_no_counter_touch)
         smc_confirmed=symbol_smc_confirmed and btc_smc_confirmed
         return symbol,{"cross":cross,"age":age,"direction":direction,"slopes":slopes,
                        "smc":symbol_smc,"btc_smc":btc_smc,
                        "symbol_smc_confirmed":symbol_smc_confirmed,
                        "btc_smc_confirmed":btc_smc_confirmed,
+                       "btc_counter_smc_touch":btc_counter_touch,
                        "smc_confirmed":smc_confirmed,
                        "confirmed":all(x==expected for x in slopes.values()) and smc_confirmed,
                        "price":m1[-1].close}
@@ -702,7 +707,7 @@ def report_indicator_lines(symbol):
     ]
 
 def build_message(signals,state,tickers,manual=False):
-    lines=[f"🔷 Scanner 5 | Kraken Futures | {datetime.now(REPORT_TZ):%Y-%m-%d %H:%M:%S} Tehran","موتور: تقاطع MD و Signal در Impulse MACD یک‌ساعته؛ اعتبار تا پنج کندل یک‌ساعته بسته پس از تقاطع؛ تأیید شیب RSI Signal (EMA 9 روی RSI 14) در 1H/5m/1m به‌علاوه هم‌جهتی آخرین باکس تأییدشده SMC در 15m.","","━━ BTC STATUS ━━"]
+    lines=[f"🔷 Scanner 5 | Kraken Futures | {datetime.now(REPORT_TZ):%Y-%m-%d %H:%M:%S} Tehran","موتور: تقاطع MD و Signal در Impulse MACD یک‌ساعته؛ اعتبار تا پنج کندل یک‌ساعته بسته پس از تقاطع؛ شیب EMA9 روی RSI14 در 1H/5m/1m؛ هم‌جهتی آخرین باکس فعال SMC ارز و BTC در 15m؛ و عدم تماس پنج کندل بسته اخیر BTC با هیچ باکس فعال مخالف.","","━━ BTC STATUS ━━"]
     for sym in ("PF_XBTUSD","PF_XAUTUSD"):
         try:txt=context_text(sym,tickers.get(sym,{}))
         except Exception as e:txt=f"{sym}: داده وضعیت در دسترس نیست ({e})"
@@ -737,11 +742,12 @@ def build_message(signals,state,tickers,manual=False):
                 symbol_bias="صعودی" if symbol_ob.get("bias")==1 else "نزولی"
                 btc_bias="صعودی" if btc_ob.get("bias")==1 else "نزولی"
                 lines.append(f"   SMC ارز: {symbol_bias} {symbol_ob.get('kind','N/A')} | SMC BTC: {btc_bias} {btc_ob.get('kind','N/A')}")
+                lines.append("   پنج کندل آخر BTC بدون تماس با باکس مخالف: "+("بله" if x.get("btc_counter_smc_touch") is False else "خیر/نامشخص"))
             lines.extend(report_indicator_lines(x["symbol"]))
     else:
         if not signals:lines.append("در این چرخه سیگنال تأییدشده‌ای وجود ندارد.")
         for x in signals:
-            lines.append(f"🔵 {x['symbol']} {'🟢 BUY' if x['direction']=='BUY' else '🔴 SELL'} | قیمت {fmt_price(x.get('price',x.get('signal_price')))} | سن تقاطع {x['age']} کندل | RSI Signal slopes: 1H {x['slopes']['1h']:+d} / 5m {x['slopes']['5m']:+d} / 1m {x['slopes']['1m']:+d} | SMC ارز: {'🟢' if x.get('smc',{}).get('bias')==1 else '🔴'} {x.get('smc',{}).get('kind','N/A')} | SMC BTC: {'🟢' if x.get('btc_smc',{}).get('bias')==1 else '🔴'} {x.get('btc_smc',{}).get('kind','N/A')}")
+            lines.append(f"🔵 {x['symbol']} {'🟢 BUY' if x['direction']=='BUY' else '🔴 SELL'} | قیمت {fmt_price(x.get('price',x.get('signal_price')))} | سن تقاطع {x['age']} کندل | RSI Signal slopes: 1H {x['slopes']['1h']:+d} / 5m {x['slopes']['5m']:+d} / 1m {x['slopes']['1m']:+d} | SMC ارز: {'🟢' if x.get('smc',{}).get('bias')==1 else '🔴'} {x.get('smc',{}).get('kind','N/A')} | SMC BTC: {'🟢' if x.get('btc_smc',{}).get('bias')==1 else '🔴'} {x.get('btc_smc',{}).get('kind','N/A')} | تماس با باکس مخالف BTC در 5 کندل: خیر")
             lines.extend(report_indicator_lines(x["symbol"]))
     return "\n".join(lines)
 def run(manual_report=False,status_report=False):
@@ -773,7 +779,13 @@ def run(manual_report=False,status_report=False):
         save_state(state)
     symbols=get_instruments();LOG.info("Scanning %d active Futures contracts",len(symbols));results={}
     try:
-        btc_smc=latest_confirmed_smc_box(fetch_candles("PF_XBTUSD","15m"))
+        from scanner5_display import _smc_recent_opposite_touch
+        btc_15m=fetch_candles("PF_XBTUSD","15m")
+        btc_smc=latest_confirmed_smc_box(btc_15m)
+        if btc_smc is not None:
+            btc_smc["opposite_touch_by_direction"]={
+                "BUY":_smc_recent_opposite_touch(btc_15m,1,5),
+                "SELL":_smc_recent_opposite_touch(btc_15m,-1,5)}
         if btc_smc is None:LOG.warning("BTC 15m has no confirmed SMC order block; all directional signals will be blocked")
     except Exception as exc:
         btc_smc=None;LOG.warning("BTC 15m SMC unavailable; all directional signals will be blocked: %s",exc)
@@ -785,11 +797,17 @@ def run(manual_report=False,status_report=False):
     today=datetime.now(REPORT_TZ).date().isoformat()
     if state.get("daily_signal_history_date_tehran")!=today:history=[];state["daily_signal_history_date_tehran"]=today
     signals=[];keys=set(state.get("emitted_cross_keys",[]))
+    # Migrate prior engine-version dedupe keys so the stricter SMC rule does not
+    # resend crosses that were already reported by Scanner 5 v2.
+    for old_key in list(keys):
+        prefix,separator,version=old_key.rpartition("|")
+        if separator and version=="scanner5-dual-smc-v2":
+            keys.add(prefix+"|"+ENGINE_VERSION)
     for sym,d in results.items():
         if not d.get("confirmed"):continue
         c=d["cross"];key=emitted_cross_key(sym,d["direction"],c["time"])
         if key in keys:continue
-        item={"symbol":sym,"direction":d["direction"],"signal_time_ms":int(time.time()*1000),"signal_price":d["price"],"cross_time_ms":c["time"],"age":d["age"],"slopes":d["slopes"],"smc":d.get("smc"),"btc_smc":d.get("btc_smc"),"engine_version":ENGINE_VERSION}
+        item={"symbol":sym,"direction":d["direction"],"signal_time_ms":int(time.time()*1000),"signal_price":d["price"],"cross_time_ms":c["time"],"age":d["age"],"slopes":d["slopes"],"smc":d.get("smc"),"btc_smc":d.get("btc_smc"),"btc_counter_smc_touch":d.get("btc_counter_smc_touch"),"engine_version":ENGINE_VERSION}
         signals.append(item);history.append(item);keys.add(key)
     data_errors=sum(1 for x in results.values() if x.get("error"))
     state.update({"daily_signal_history":history[-1000:],"daily_signal_history_date_tehran":today,"emitted_cross_keys":list(keys)[-5000:],"last_cycle_at_ms":int(time.time()*1000),"last_symbols_scanned":len(symbols),"last_data_errors":data_errors,"last_signals_count":len(signals)})

@@ -76,7 +76,7 @@ def _smc_pine_pivot_levels(candles: list[Candle], length: int):
         out_high[0]=None; out_low[0]=None
     return out_high,out_low
 
-def _smc_build_order_blocks(candles: list[Candle], length=SMC_INTERNAL_LENGTH, kind="internal", return_latest=False):
+def _smc_build_order_blocks(candles: list[Candle], length=SMC_INTERNAL_LENGTH, kind="internal", return_latest=False, return_all_active=False):
     """Port Scanner 10.3 LuxAlgo structure gating, OB extraction and mitigation."""
     n=len(candles)
     if n < max(SMC_OB_ATR_LENGTH,length)+2:
@@ -141,6 +141,8 @@ def _smc_build_order_blocks(candles: list[Candle], length=SMC_INTERNAL_LENGTH, k
         # Return the newest surviving/active block, not that stale creation.
         latest_active=max(active,key=lambda ob:ob.created_index,default=None)
         return [(kind,latest_active)] if latest_active is not None else []
+    if return_all_active:
+        return [(kind,ob) for ob in active]
     return [(kind,ob) for ob in active[:SMC_OB_DISPLAY_COUNT]]
 
 def _smc_build_all_boxes(candles: list[Candle]):
@@ -150,6 +152,32 @@ def _smc_build_all_boxes(candles: list[Candle]):
     if SMC_SWING_ENABLED:
         boxes.extend(_smc_build_order_blocks(candles,SMC_SWING_LENGTH,"swing"))
     return boxes
+
+def _smc_recent_opposite_touch(candles: list[Candle], expected_bias: int, lookback: int = 5):
+    """True if any of the last closed candles touched an opposing OB active before that candle.
+
+    None means insufficient history; callers must fail closed rather than treating it as clear.
+    """
+    if expected_bias not in (-1, 1) or lookback < 1:
+        return None
+    required=max(SMC_OB_ATR_LENGTH,SMC_SWING_LENGTH)+2+lookback
+    if len(candles) < required:
+        return None
+    configs=(("internal",SMC_INTERNAL_LENGTH),("swing",SMC_SWING_LENGTH))
+    for index in range(len(candles)-lookback,len(candles)):
+        candle=candles[index]
+        prior=candles[:index]
+        for kind,length in configs:
+            active=_smc_build_order_blocks(prior,length,kind,return_all_active=True)
+            for _,ob in active:
+                if ob.bias == expected_bias:
+                    continue
+                zone_low,zone_high=_smc_price_bounds(ob)
+                # Full candle range includes wick and body; equality counts as a touch.
+                if candle.low <= zone_high and candle.high >= zone_low:
+                    return True
+    return False
+
 
 def _smc_price_bounds(ob: _SMCOrderBlock):
     return min(ob.bar_high,ob.bar_low),max(ob.bar_high,ob.bar_low)

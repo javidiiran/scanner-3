@@ -38,3 +38,7 @@ Each BTC, XAUT and signaled-symbol chart has five stacked panels:
 - Runtime signal history is stored under the scanner5_v1 namespace; the daily-report receipt is stored separately so a live scan cannot overwrite the 23:50 delivery marker.
 - Existing legacy signal history is retained but labeled.
 - No orders are ever placed.
+
+
+## Added BTC 15m anti-contact confirmation (v3)
+A directional signal now also requires that none of the last five fully closed BTC 15m candles touched any active opposing-direction SMC order block. The test checks the full candle range (wicks included) against every active Internal and Swing order-block zone that existed before that candle. Boundary contact counts as a touch. If 15m history is insufficient to evaluate the five-candle window, the signal is rejected (fail closed). The BTC latest active box must still match the signal direction, and the symbol's latest active 15m box must also match.

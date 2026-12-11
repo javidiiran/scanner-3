@@ -45,6 +45,13 @@ jobs:
           candles = [scanner.Candle(i * 3600000, 100+i*0.1, 101+i*0.1, 99+i*0.1, 100.5+i*0.1, 1000) for i in range(300)]
           assert scanner.calculate_technical_rating(candles) in {"BUY", "SELL", "NEUTRAL"}
           assert scanner.signal_slope(candles) == 0
+          # RSI14 uses Wilder smoothing; Signal is EMA9 over valid RSI values.
+          raw_rsi = scanner.rsi([c.close for c in candles])
+          signal_line, returned_rsi = scanner.rsi_signal_line([c.close for c in candles])
+          valid_rsi = [x for x in raw_rsi if x is not None]
+          expected_signal = scanner.ema(valid_rsi, 9)
+          assert returned_rsi == raw_rsi
+          assert abs(signal_line[-1] - expected_signal[-1]) < 1e-12
           flat = [scanner.Candle(i*3600000, 100, 100, 100, 100, 0) for i in range(300)]
           assert scanner.rsi([c.close for c in flat])[-1] == 50.0
           assert scanner.adx_values(flat)[-1] == 0.0
@@ -83,10 +90,13 @@ jobs:
           scanner.signal_slope = lambda _cs: 1
           scanner.last_closed_cross = lambda _cs: {"direction":"BUY","time":candles[-1].time,"index":len(candles)-1}
           scanner.latest_confirmed_smc_box = lambda _cs: {"bias":1,"kind":"internal","created_time":candles[-1].time}
-          assert scanner.analyze_symbol("TEST", {"bias":1})[1]["confirmed"]
-          assert not scanner.analyze_symbol("TEST", {"bias":-1})[1]["confirmed"]
+          btc_ok = {"bias":1,"kind":"internal","created_time":candles[-1].time,"opposite_touch_by_direction":{"BUY":False,"SELL":False}}
+          assert scanner.analyze_symbol("TEST", btc_ok)[1]["confirmed"]
+          assert not scanner.analyze_symbol("TEST", {"bias":-1,"opposite_touch_by_direction":{"BUY":False,"SELL":False}})[1]["confirmed"]
+          btc_touched = {"bias":1,"kind":"internal","created_time":candles[-1].time,"opposite_touch_by_direction":{"BUY":True,"SELL":False}}
+          assert not scanner.analyze_symbol("TEST", btc_touched)[1]["confirmed"]
           fetch_calls.clear()
-          assert scanner.analyze_symbol("PF_XBTUSD", {"bias":1})[1]["confirmed"]
+          assert scanner.analyze_symbol("PF_XBTUSD", btc_ok)[1]["confirmed"]
           assert ("PF_XBTUSD", "15m") not in fetch_calls
           scanner.last_closed_cross = lambda _cs: {"direction":"BUY","time":candles[-6].time,"index":len(candles)-6}
           assert scanner.analyze_symbol("TEST", {"bias":1})[1]["age"] == 5
@@ -108,6 +118,19 @@ jobs:
           smc_candles[53] = scanner.Candle(53*900000, 99.5, 100, 98.5, 99.0, 1000)
           mitigated_blocks = display._smc_build_order_blocks(smc_candles, 50, "swing", return_latest=True)
           assert mitigated_blocks == []
+          # A bearish block is created at candle 52; a wick intersection on
+          # candle 53 must be detected for BUY, while a distant candle is clear.
+          def forced_bear_legs(_cs, _length):
+              legs = [0] * len(_cs)
+              for index in range(51, len(_cs)): legs[index] = 1
+              return legs
+          display._smc_pine_leg_values = forced_bear_legs
+          bear_candles = [scanner.Candle(i*900000, 99.5, 100, 99, 99.5, 1000) for i in range(210)]
+          bear_candles[52] = scanner.Candle(52*900000, 99.5, 99.8, 98.0, 98.5, 1000)
+          bear_candles[53] = scanner.Candle(53*900000, 99.4, 100.1, 99.3, 99.8, 1000)
+          assert display._smc_recent_opposite_touch(bear_candles, 1, 5) is True
+          bear_candles[53] = scanner.Candle(53*900000, 101.0, 101.5, 100.5, 101.2, 1000)
+          assert display._smc_recent_opposite_touch(bear_candles, 1, 5) is False
           display._smc_pine_leg_values = original_legs
           def fake_candles(_symbol, _tf):
               result = []

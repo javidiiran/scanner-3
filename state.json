@@ -300,37 +300,121 @@
           "5m": 1,
           "1m": 1
         }
+      },
+      {
+        "symbol": "PF_BCHUSD",
+        "direction": "BUY",
+        "signal_time_ms": 1797006066653,
+        "signal_price": 183.61,
+        "cross_time_ms": 1797001200000,
+        "age": 0,
+        "slopes": {
+          "1h": 1,
+          "5m": 1,
+          "1m": 1
+        }
+      },
+      {
+        "symbol": "PF_ENAUSD",
+        "direction": "BUY",
+        "signal_time_ms": 1797006066653,
+        "signal_price": 0.09566,
+        "cross_time_ms": 1796990400000,
+        "age": 3,
+        "slopes": {
+          "1h": 1,
+          "5m": 1,
+          "1m": 1
+        }
+      },
+      {
+        "symbol": "PF_FILUSD",
+        "direction": "BUY",
+        "signal_time_ms": 1797006066653,
+        "signal_price": 0.3944,
+        "cross_time_ms": 1796990400000,
+        "age": 3,
+        "slopes": {
+          "1h": 1,
+          "5m": 1,
+          "1m": 1
+        }
+      },
+      {
+        "symbol": "PF_MRVLUSD",
+        "direction": "BUY",
+        "signal_time_ms": 1797006066654,
+        "signal_price": 148.78,
+        "cross_time_ms": 1796990400000,
+        "age": 3,
+        "slopes": {
+          "1h": 1,
+          "5m": 1,
+          "1m": 1
+        }
+      },
+      {
+        "symbol": "PF_VIRTUALUSD",
+        "direction": "BUY",
+        "signal_time_ms": 1797006066654,
+        "signal_price": 0.2617,
+        "cross_time_ms": 1796990400000,
+        "age": 3,
+        "slopes": {
+          "1h": 1,
+          "5m": 1,
+          "1m": 1
+        }
+      },
+      {
+        "symbol": "PF_WLFIUSD",
+        "direction": "BUY",
+        "signal_time_ms": 1797006066654,
+        "signal_price": 0.00657,
+        "cross_time_ms": 1796997600000,
+        "age": 1,
+        "slopes": {
+          "1h": 1,
+          "5m": 1,
+          "1m": 1
+        }
       }
     ],
     "daily_signal_history_date_tehran": "2026-12-11",
     "emitted_cross_keys": [
-      "PF_SAMSUNGUSD|BUY|1796990400000",
-      "PF_ETHFIUSD|BUY|1796994000000",
-      "PF_WUSD|BUY|1797001200000",
-      "PF_PONSUSD|BUY|1796990400000",
-      "PF_RSRUSD|BUY|1797001200000",
-      "PF_EWYUSD|BUY|1796997600000",
-      "PF_SPYXUSD|BUY|1796990400000",
-      "PF_PENDLEUSD|BUY|1796994000000",
-      "PF_SOXLUSD|BUY|1796990400000",
-      "PF_SKHYUSD|BUY|1796990400000",
-      "PF_MUUSD|BUY|1796990400000",
-      "PF_XCUUSD|SELL|1797001200000",
-      "PF_MUBARAKUSD|BUY|1797001200000",
-      "PF_QQQXUSD|BUY|1796990400000",
-      "PF_BOMEUSD|BUY|1796994000000",
-      "PF_ZIGUSD|BUY|1797001200000",
       "PF_SPKUSD|BUY|1796990400000",
-      "PF_US100USD|BUY|1796990400000",
+      "PF_QQQXUSD|BUY|1796990400000",
+      "PF_MUBARAKUSD|BUY|1797001200000",
       "PF_MNTUSD|BUY|1796994000000",
-      "PF_EWZUSD|BUY|1796990400000",
-      "PF_EIGENUSD|BUY|1796994000000",
+      "PF_MUUSD|BUY|1796990400000",
+      "PF_RSRUSD|BUY|1797001200000",
+      "PF_SAMSUNGUSD|BUY|1796990400000",
+      "PF_PENDLEUSD|BUY|1796994000000",
+      "PF_BCHUSD|BUY|1797001200000",
+      "PF_UNIUSD|BUY|1796990400000",
+      "PF_BOMEUSD|BUY|1796994000000",
+      "PF_XCUUSD|SELL|1797001200000",
       "PF_ORDIUSD|BUY|1797001200000",
-      "PF_UNIUSD|BUY|1796990400000"
+      "PF_SPYXUSD|BUY|1796990400000",
+      "PF_VIRTUALUSD|BUY|1796990400000",
+      "PF_MRVLUSD|BUY|1796990400000",
+      "PF_ZIGUSD|BUY|1797001200000",
+      "PF_SKHYUSD|BUY|1796990400000",
+      "PF_SOXLUSD|BUY|1796990400000",
+      "PF_WUSD|BUY|1797001200000",
+      "PF_EWZUSD|BUY|1796990400000",
+      "PF_US100USD|BUY|1796990400000",
+      "PF_FILUSD|BUY|1796990400000",
+      "PF_ETHFIUSD|BUY|1796994000000",
+      "PF_EWYUSD|BUY|1796997600000",
+      "PF_EIGENUSD|BUY|1796994000000",
+      "PF_WLFIUSD|BUY|1796997600000",
+      "PF_PONSUSD|BUY|1796990400000",
+      "PF_ENAUSD|BUY|1796990400000"
     ],
-    "last_cycle_at_ms": 1797005910862,
+    "last_cycle_at_ms": 1797006066654,
     "last_symbols_scanned": 215,
-    "last_signals_count": 1,
+    "last_signals_count": 6,
     "last_data_errors": 12
   }
 }

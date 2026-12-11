@@ -250,22 +250,45 @@ def analyze_symbol(symbol,btc_smc):
         LOG.warning("%s scan error: %s",symbol,e)
         return symbol,{"error":str(e),"filter_trace":trace}
 
+def market_metrics(symbol,ticker):
+    """Closed-candle 1h metrics: rolling 24h change, last completed hour, and RSI(14)."""
+    try:
+        candles=fetch_candles(symbol,"1h")
+        closes=[c.close for c in candles]
+        rsi_values_now=rsi(closes)
+        current=ticker_price(ticker) or (closes[-1] if closes else None)
+        daily=((closes[-1]/closes[-25])-1.0)*100.0 if len(closes)>=25 and closes[-25] else None
+        hourly=((closes[-1]/closes[-2])-1.0)*100.0 if len(closes)>=2 and closes[-2] else None
+        rsi_now=float(rsi_values_now[-1]) if rsi_values_now and rsi_values_now[-1] is not None else None
+        return {"candles":candles,"daily_change":daily,"hourly_change":hourly,
+                "rsi_1h":rsi_now,"price":current}
+    except Exception as exc:
+        LOG.warning("Market metrics unavailable for %s: %s",symbol,exc)
+        return {"candles":[],"daily_change":None,"hourly_change":None,"rsi_1h":None,"price":ticker_price(ticker)}
+
+def fmt_change(value):
+    return f"{float(value):+.2f}%" if value is not None and math.isfinite(float(value)) else "N/A"
+
+def market_metrics_text(symbol,ticker):
+    metrics=market_metrics(symbol,ticker)
+    rsi_text=f"{metrics['rsi_1h']:.1f}" if metrics["rsi_1h"] is not None else "N/A"
+    return (f"روزانه {fmt_change(metrics['daily_change'])} | "
+            f"ساعتی {fmt_change(metrics['hourly_change'])} | RSI 1H {rsi_text}")
+
 def context_text(symbol,ticker):
-    cs=fetch_candles(symbol,"1h");phase=analyze_hourly_market_phase(cs)
-    try:price=float(ticker.get("markPrice") or ticker.get("last") or ticker.get("lastPrice") or cs[-1].close)
-    except Exception:price=cs[-1].close if cs else None
-    trend=phase.get("trend_score");rng=phase.get("range_score")
+    metrics=market_metrics(symbol,ticker)
+    cs=metrics["candles"]
+    phase=analyze_hourly_market_phase(cs)
     cross_status=""
     if symbol=="PF_XBTUSD":
         cross=last_closed_cross(cs)
         if cross:
             age=max(0,(len(cs)-1)-cross["index"])
-            validity="معتبر برای فیلتر (حداکثر ۵ کندل)" if age<=5 else "منقضی‌شده برای فیلتر"
-            cross_status=f" | آخرین تقاطع Impulse 1H: {cross['direction']} | کندل‌های سپری‌شده: {age} | {validity}"
+            validity="معتبر" if age<=5 else "منقضی"
+            cross_status=f" | تقاطع آخر Impulse 1H: {cross['direction']}، {age} کندل قبل ({validity})"
         else:
-            cross_status=" | آخرین تقاطع Impulse 1H: یافت نشد"
-    return (f"{symbol}: {compact_hourly_market_label(phase)} | Trend {trend if trend is not None else 'N/A'}/100 | Range {rng if rng is not None else 'N/A'}/100 | "
-            f"Impulse event: {phase.get('macd_event','N/A')}{cross_status} | {phase.get('detail','داده کافی نیست')} | قیمت: {fmt_price(price)}")
+            cross_status=" | تقاطع آخر Impulse 1H: یافت نشد"
+    return f"{symbol}: {compact_hourly_market_label(phase)} | {market_metrics_text(symbol,ticker)}{cross_status}"
 ADX_LENGTH=14
 EXHAUSTION_RSI_LENGTH=14
 rsi_values = rsi
@@ -756,8 +779,8 @@ def report_indicator_lines(symbol):
             ratings[tf]="N/A";macd[tf]="N/A";LOG.warning("Report indicators unavailable for %s %s: %s",symbol,tf,exc)
     icons={"BUY":"🟢","SELL":"🔴","NEUTRAL":"⚪","N/A":"⚪"}
     return [
-        "   Technical Ratings (5m→1d): "+" | ".join(f"{tf}: {icons.get(ratings[tf], '⚪')}" for tf in timeframes),
-        "   Impulse MACD (5m→1d): "+" | ".join(f"{tf}: {icons.get(macd[tf], '⚪')}" for tf in timeframes)
+        "   Technical Rating: "+" | ".join(f"{tf}: {icons.get(ratings[tf], '⚪')}" for tf in timeframes),
+        "   Impulse MACD: "+" | ".join(f"{tf}: {macd[tf]}" for tf in timeframes)
     ]
 
 def summarize_filter_results(results):
@@ -799,74 +822,95 @@ def summarize_filter_results(results):
     }
 
 def build_message(signals,state,tickers,manual=False):
-    lines=[f"🔷 Scanner 5 | Kraken Futures | {datetime.now(REPORT_TZ):%Y-%m-%d %H:%M:%S} Tehran","موتور: تقاطع MD و Signal در Impulse MACD یک‌ساعته؛ اعتبار تا پنج کندل یک‌ساعته بسته پس از تقاطع؛ شیب EMA9 روی RSI14 در 1H/5m/1m؛ هم‌جهتی آخرین باکس فعال SMC خود ارز و BTC به‌صورت مستقل در 15m؛ و عدم تماس پنج کندل بسته اخیر هرکدام با هیچ باکس فعال مخالف همان بازار.","","━━ BTC STATUS ━━"]
+    lines=[f"🔷 Scanner 5 | Kraken Futures | {datetime.now(REPORT_TZ):%Y-%m-%d %H:%M:%S} Tehran",
+           "","━━ BTC STATUS ━━"]
     for sym in ("PF_XBTUSD","PF_XAUTUSD"):
         try:txt=context_text(sym,tickers.get(sym,{}))
-        except Exception as e:txt=f"{sym}: داده وضعیت در دسترس نیست ({e})"
+        except Exception as exc:txt=f"{sym}: وضعیت بازار در دسترس نیست ({exc})"
         if sym=="PF_XAUTUSD":lines.extend(["","━━ XAUT / GOLD STATUS ━━"])
         lines.append(txt)
         lines.extend(report_indicator_lines(sym))
-    lines.extend(["","━━ "+("DAILY SIGNAL HISTORY" if manual else "NEW SIGNALS")+" ━━"])
     if manual:
-        lines.extend(["", "━━ LAST COMPLETED CYCLE ━━", f"نمادهای اسکن‌شده: {state.get('last_symbols_scanned',0)} | خطاهای داده: {state.get('last_data_errors',0)} | سیگنال‌های چرخه: {state.get('last_signals_count',0)}"])
-        fr=state.get("last_filter_report")
-        lines.extend(["", "━━ FILTER RESULTS — LAST CYCLE ━━"])
-        if isinstance(fr,dict) and fr.get("report_version")=="sequential-funnel-v3":
-            lines.append(f"کل نمادهای اسکن‌شده: {fr.get('scanned',0)} | خطای داده و خروج پیش از فیلتر: {fr.get('data_errors',0)}")
-            lines.append(f"تقاطع یک‌ساعته پیدا شد: {fr.get('cross_found',0)} | بدون تقاطع: {fr.get('no_cross',0)} | تقاطع منقضی‌شده: {fr.get('cross_expired',0)}")
-            lines.append(f"ورودی معتبر به زنجیره فیلترها پس از حذف تقاطع‌های منقضی: {fr.get('valid_cross',0)}")
-            funnel=fr.get("funnel")
-            if isinstance(funnel,dict):
-                labels=(("rsi_slope","فیلتر ترکیبی شیب EMA9 خط RSI14 در 1H/5m/1m"),("symbol_smc","هم‌جهتی آخرین باکس فعال SMC خود ارز در 15m"),("symbol_no_opposite_touch","عدم تماس ۵ کندل بسته خود ارز با هیچ باکس فعال مخالف"),("btc_smc_direction","هم‌جهتی آخرین باکس فعال SMC بیت‌کوین در 15m"),("btc_no_opposite_touch","عدم تماس ۵ کندل بسته BTC با هیچ باکس فعال مخالف"))
-                for key,label in labels:
-                    item=funnel.get(key,{})
-                    lines.append(f"{label} | واردشده: {item.get('entered',0)} | عبور: {item.get('passed',0)} | ردشده در همین مرحله: {item.get('rejected',0)}")
-                lines.append(f"عبور نهایی از تمام مراحل: {fr.get('final_pass',0)}")
-                lines.append("کنترل زنجیره ورودی/خروجی مراحل: "+("سالم" if fr.get("chain_valid") else "ناسازگار — این چرخه نیازمند بررسی است"))
-            else:
-                lines.append("آمار این چرخه با قالب قبلی ذخیره شده است؛ چون هم‌پوشانی قبولی فیلترها ثبت نشده، تعداد ورود/عبور/ردِ زنجیره‌ای آن قابل محاسبه دقیق نیست. آمار ترتیبی از چرخه بعد ثبت می‌شود.")
-        else:
-            lines.append("جزئیات فیلترها برای آخرین چرخه در state ثبت نشده است؛ از چرخه بعدی نمایش داده می‌شود.")
-        today=datetime.now(REPORT_TZ).date();items=[]
-        for x in state.get("daily_signal_history",[]):
+        lines.extend(["","━━ DAILY SIGNAL HISTORY ━━"])
+        today=datetime.now(REPORT_TZ).date()
+        items=[]
+        for item in state.get("daily_signal_history",[]):
             try:
-                dt=datetime.fromtimestamp(int(x["signal_time_ms"])/1000,tz=timezone.utc).astimezone(REPORT_TZ)
-                if dt.date()==today:items.append((dt,x))
-            except Exception:pass
-        items.sort(key=lambda z:z[0])
-        if not items:lines.append("امروز هنوز سیگنالی ثبت نشده است.")
-        for dt,x in items:
+                dt=datetime.fromtimestamp(int(item["signal_time_ms"])/1000,tz=timezone.utc).astimezone(REPORT_TZ)
+                if dt.date()==today:items.append((dt,item))
+            except Exception:
+                continue
+        items.sort(key=lambda pair:pair[0])
+        if not items:
+            lines.append("امروز هنوز سیگنالی ثبت نشده است.")
+        for dt,item in items:
+            symbol=item.get("symbol","N/A")
+            direction=item.get("direction","")
             try:
-                tk=tickers.get(x["symbol"],{});cur=ticker_price(tk);entry=float(x["signal_price"])
-                if cur is None or entry<=0:
-                    pct=None;mark="⚪"
+                current=ticker_price(tickers.get(symbol,{}))
+                entry=float(item["signal_price"])
+                if current is None or entry<=0:
+                    movement=None;mark="⚪"
                 else:
-                    pct=(cur-entry)/entry*100*(1 if x["direction"]=="BUY" else -1);mark="🟢" if pct>=0 else "❌"
-            except Exception:cur=None;pct=None;mark="⚪"
-            movement=f"{pct:+.2f}%" if pct is not None else "قیمت فعلی در دسترس نیست"
-            lines.append(f"{dt:%H:%M:%S} | {x['symbol']} | {x['direction']} | ورود {fmt_price(x['signal_price'])} | فعلی {fmt_price(cur)} | {mark} {movement}")
-            version=x.get("engine_version")
-            if version==ENGINE_VERSION:
-                validation="تأیید دوگانه SMC + فیلتر عدم تماس پنج کندل BTC"
-            elif version=="scanner5-dual-smc-v2" and x.get("btc_smc"):
-                validation="تأیید دوگانه SMC؛ فیلتر عدم تماس جدید در این رکورد اعمال نشده"
+                    movement=(current-entry)/entry*100*(1 if direction=="BUY" else -1)
+                    mark="🟢" if movement>0 else "🔴" if movement<0 else "⚪"
+            except Exception:
+                current=None;movement=None;mark="⚪"
+            metrics=market_metrics_text(symbol,tickers.get(symbol,{}))
+            movement_text=fmt_change(movement) if movement is not None else "N/A"
+            direction_icon="🟢" if direction=="BUY" else "🔴" if direction=="SELL" else "⚪"
+            lines.append(
+                f"{dt:%H:%M:%S} | {symbol} {direction_icon} {direction} | {metrics} | "
+                f"قیمت سیگنال {fmt_price(item.get('signal_price'))} | "
+                f"قیمت الان {fmt_price(current)} | نتیجه حرکت {mark} {movement_text}"
+            )
+        # The final section of the manual report is always the last completed
+        # scan's sequential filter funnel and per-stage rejections.
+        lines.extend(["","━━ LAST CYCLE FILTER RESULTS ━━"])
+        lines.append(
+            f"نمادهای اسکن‌شده: {state.get('last_symbols_scanned',0)} | "
+            f"خطاهای داده: {state.get('last_data_errors',0)} | "
+            f"سیگنال‌های همان چرخه: {state.get('last_signals_count',0)}"
+        )
+        fr=state.get("last_filter_report")
+        if isinstance(fr,dict) and fr.get("report_version")=="sequential-funnel-v3":
+            lines.append(
+                f"تقاطع پیدا شده: {fr.get('cross_found',0)} | بدون تقاطع: {fr.get('no_cross',0)} | "
+                f"منقضی‌شده: {fr.get('cross_expired',0)} | ورودی معتبر زنجیره: {fr.get('valid_cross',0)}"
+            )
+            funnel=fr.get("funnel")
+            labels=(
+                ("rsi_slope","۱) شیب EMA9 خط RSI14 در 1h + 5m + 1m"),
+                ("symbol_smc","۲) هم‌جهتی آخرین باکس فعال SMC پانزده‌دقیقه‌ای خود ارز"),
+                ("symbol_no_opposite_touch","۳) عدم تماس پنج کندل بسته ارز با باکس فعال مخالف"),
+                ("btc_smc_direction","۴) هم‌جهتی آخرین باکس فعال SMC پانزده‌دقیقه‌ای بیت‌کوین"),
+                ("btc_no_opposite_touch","۵) عدم تماس پنج کندل بسته BTC با باکس فعال مخالف"),
+            )
+            if isinstance(funnel,dict):
+                for key,label in labels:
+                    row=funnel.get(key,{})
+                    lines.append(
+                        f"{label} | ورودی: {row.get('entered',0)} | عبور: {row.get('passed',0)} | "
+                        f"حذف‌شده در این فیلتر: {row.get('rejected',0)}"
+                    )
+                lines.append(f"عبور از آخرین فیلتر: {fr.get('final_pass',0)}")
+                lines.append("کنترل پیوستگی زنجیره: "+("سالم" if fr.get("chain_valid") else "ناسازگار"))
             else:
-                validation="رکورد قدیمی؛ تأیید دوگانه SMC در آن ثبت نشده"
-            lines.append("   اعتبار رکورد: "+validation)
-            if version in (ENGINE_VERSION,"scanner5-dual-smc-v2") and x.get("btc_smc"):
-                symbol_ob=x.get("smc") or {};btc_ob=x.get("btc_smc") or {}
-                symbol_bias="صعودی" if symbol_ob.get("bias")==1 else "نزولی"
-                btc_bias="صعودی" if btc_ob.get("bias")==1 else "نزولی"
-                lines.append(f"   SMC ارز: {symbol_bias} {symbol_ob.get('kind','N/A')} | SMC BTC: {btc_bias} {btc_ob.get('kind','N/A')}")
-                if version==ENGINE_VERSION:
-                    lines.append("   پنج کندل آخر BTC بدون تماس با باکس مخالف: "+("بله" if x.get("btc_counter_smc_touch") is False else "خیر/نامشخص"))
-            lines.extend(report_indicator_lines(x["symbol"]))
+                lines.append("جزئیات زنجیره فیلترها در state این چرخه موجود نیست.")
+        else:
+            lines.append("گزارش زنجیره‌ای معتبر برای آخرین چرخه موجود نیست.")
     else:
-        if not signals:lines.append("در این چرخه سیگنال تأییدشده‌ای وجود ندارد.")
-        for x in signals:
-            lines.append(f"🔵 {x['symbol']} {'🟢 BUY' if x['direction']=='BUY' else '🔴 SELL'} | قیمت {fmt_price(x.get('price',x.get('signal_price')))} | سن تقاطع {x['age']} کندل | RSI Signal slopes: 1H {x['slopes']['1h']:+d} / 5m {x['slopes']['5m']:+d} / 1m {x['slopes']['1m']:+d} | SMC ارز: {'🟢' if x.get('smc',{}).get('bias')==1 else '🔴'} {x.get('smc',{}).get('kind','N/A')} | SMC BTC: {'🟢' if x.get('btc_smc',{}).get('bias')==1 else '🔴'} {x.get('btc_smc',{}).get('kind','N/A')} | تماس با باکس مخالف BTC در 5 کندل: خیر")
-            lines.extend(report_indicator_lines(x["symbol"]))
+        lines.extend(["","━━ NEW SIGNALS ━━"])
+        if not signals:
+            lines.append("در این چرخه سیگنال تأییدشده‌ای وجود ندارد.")
+        for item in signals:
+            symbol=item.get("symbol","N/A")
+            direction=item.get("direction","")
+            direction_icon="🟢" if direction=="BUY" else "🔴" if direction=="SELL" else "⚪"
+            lines.append(f"🔵 {symbol} {direction_icon} | {market_metrics_text(symbol,tickers.get(symbol,{}))}")
+            lines.extend(report_indicator_lines(symbol))
     return "\n".join(lines)
+
 def run(manual_report=False,status_report=False):
     state=load_state()
     try:tickers=get_tickers()

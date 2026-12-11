@@ -620,7 +620,7 @@ def _motor_label(motor_id: str | None) -> str:
     if motor_id == "motor3":
         return "موتور ۳ | تریگر ۱۵دقیقه، پنجره ۴ کندلی + هم‌جهتی ۳۰دقیقه، ۱ساعته و ۴ساعته"
     if motor_id == "post_smc_macd5":
-        return "موتور مستقل پس از SMC | تغییر رنگ هیستوگرام ۵دقیقه"
+        return "موتور مستقل پس از گزارش موتور ۱ | تغییر رنگ هیستوگرام ۵دقیقه"
     return "موتور نامشخص"
 
 
@@ -777,7 +777,7 @@ def _signal_text(signals: list[dict[str, Any]], data: dict[str, Any], manual=Fal
     lines = [
         f"🔷 𝗥𝗘𝗣𝗢𝗥𝗧 #{str(number).translate(str.maketrans('0123456789','𝟬𝟭𝟮𝟯𝟰𝟱𝟲𝟳𝟴𝟵'))} | Scanner 4 | چهار سبد + سه موتور + موتور مستقل SMC/5m",
         "معیار شیب موتورهای اصلی: اتصال انتهای میله‌های هیستوگرام Impulse MACD (MD)؛ جهت شیب از تغییر مقدار MD بین کندل‌های بسته محاسبه می‌شود.",
-        "موتور مستقل پس از SMC: پنجره یک‌ساعته برای تغییر رنگ هیستوگرام SQZMOM پنج‌دقیقه؛ هر رویداد معتبر یک سیگنال جداگانه و بدون محدودیت تکرار.",
+        "موتور مستقل پس از گزارش موتور ۱: پنجره یک‌ساعته برای تغییر رنگ هیستوگرام SQZMOM پنج‌دقیقه؛ هر رویداد معتبر یک سیگنال جداگانه و بدون محدودیت تکرار.",
         "موتور ۱: تریگر ۱ساعته + هم‌جهتی ۴ساعته؛ موتور ۲: تریگر ۳۰دقیقه + هم‌جهتی ۱ساعته/۴ساعته؛ موتور ۳: تریگر ۱۵دقیقه + هم‌جهتی ۳۰دقیقه/۱ساعته/۴ساعته.",
         "مسیر مشترک: پس از تریگر، فقط شکست قیمت از باکس معتبر SMC در ۱۵دقیقه؛ سپس هم‌جهتی شیب ۵دقیقه حداکثر تا ۳۰ دقیقه؛ سپس تغییر شیب ۱دقیقه بدون محدودیت زمانی؛ بدون بازگشت به مراحل قبل.",
         f"تاریخ تهران: {today} | زمان: {datetime.now(TEHRAN).strftime('%H:%M:%S')}",
@@ -1211,7 +1211,7 @@ def _activate_post_smc_macd_monitors(data: dict[str, Any],
     monitors = data.setdefault("post_smc_macd_monitors", {})
     activated = 0
     for signal in reported_signals:
-        if not isinstance(signal, dict) or signal.get("motor_id") not in ("motor1", "motor2", "motor3"):
+        if not isinstance(signal, dict) or signal.get("motor_id") != "motor1":
             continue
         symbol = str(signal.get("symbol", ""))
         direction = str(signal.get("direction", "")).upper()
@@ -1858,7 +1858,7 @@ def _self_test():
     assert _motor_label("motor1").startswith("موتور ۱ | تریگر ۱ساعته، پنجره ۴ کندلی")
     assert _motor_label("motor2").startswith("موتور ۲ | تریگر ۳۰دقیقه، پنجره ۴ کندلی")
     assert _motor_label("motor3").startswith("موتور ۳ | تریگر ۱۵دقیقه، پنجره ۴ کندلی")
-    assert _motor_label("post_smc_macd5").startswith("موتور مستقل پس از SMC")
+    assert _motor_label("post_smc_macd5").startswith("موتور مستقل پس از گزارش موتور ۱")
     assert _basket_label("futures_adxer").startswith("سبد ۱")
     assert _basket_label("spot_adxer").startswith("سبد ۲")
     assert _basket_label("futures_movers").startswith("سبد ۳")

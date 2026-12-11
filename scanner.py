@@ -190,6 +190,7 @@ def analyze_symbol(symbol,btc_smc):
             return symbol,{"cross":cross,"age":age,"filter_trace":trace}
         direction=cross["direction"];expected=1 if direction=="BUY" else -1
         # The three timeframe slopes are one combined RSI-signal filter.
+        record("rsi_slope",False)
         slopes={"1h":signal_slope(h1),"5m":signal_slope(m5),"1m":signal_slope(m1)}
         slope_confirmed=all(value==expected for value in slopes.values())
         base={"cross":cross,"age":age,"direction":direction,"slopes":slopes,
@@ -199,6 +200,7 @@ def analyze_symbol(symbol,btc_smc):
         if not slope_confirmed:
             return symbol,{**base,"confirmed":False}
         # Stage 2: newest active 15m SMC block of this symbol.
+        record("symbol_smc",False)
         from scanner5_display import _smc_recent_opposite_touch
         if symbol=="PF_XBTUSD":
             # For BTC itself, the symbol-level BTC SMC check reuses the already
@@ -215,6 +217,7 @@ def analyze_symbol(symbol,btc_smc):
             return symbol,{**base,"confirmed":False}
         # Stage 3: last five closed candles of this symbol must not touch
         # any active opposing 15m SMC block.
+        record("symbol_no_opposite_touch",False)
         if symbol=="PF_XBTUSD":
             symbol_counter_touch=(btc_smc or {}).get("opposite_touch_by_direction",{}).get(direction)
         else:
@@ -226,6 +229,7 @@ def analyze_symbol(symbol,btc_smc):
         if not symbol_clear:
             return symbol,{**base,"confirmed":False}
         # Stage 4: BTC's newest active 15m SMC block is checked independently.
+        record("btc_smc_direction",False)
         btc_smc_direction_confirmed=(btc_smc is not None and btc_smc.get("bias")==expected)
         record("btc_smc_direction",btc_smc_direction_confirmed)
         base.update({"btc_smc":btc_smc,
@@ -233,6 +237,7 @@ def analyze_symbol(symbol,btc_smc):
         if not btc_smc_direction_confirmed:
             return symbol,{**base,"confirmed":False}
         # Stage 5: BTC's last five closed candles must not touch opposing blocks.
+        record("btc_no_opposite_touch",False)
         touch_by_direction=(btc_smc or {}).get("opposite_touch_by_direction",{})
         btc_counter_touch=touch_by_direction.get(direction)
         btc_clear=(btc_counter_touch is False)

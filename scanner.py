@@ -475,6 +475,7 @@ def build_message(signals,state,tickers,manual=False):
                 pct=(cur-entry)/entry*100*(1 if x["direction"]=="BUY" else -1);mark="🟢" if pct>=0 else "❌"
             except Exception:cur=None;pct=0;mark="⚪"
             lines.append(f"{dt:%H:%M:%S} | {x['symbol']} | {x['direction']} | ورود {fmt_price(x['signal_price'])} | فعلی {fmt_price(cur)} | {mark} {pct:+.2f}%")
+            lines.extend(report_indicator_lines(x["symbol"]))
     else:
         if not signals:lines.append("در این چرخه سیگنال تأییدشده‌ای وجود ندارد.")
         for x in signals:

@@ -188,6 +188,18 @@ jobs:
           assert "نتیجه حرکت 🟢 +2.00%" in manual_with_signal
           auto_text = scanner.build_message([{"symbol":"TEST","direction":"BUY"}], {}, {"TEST":{}}, False)
           assert "موتور:" not in auto_text and "🔵 TEST 🟢 | روزانه" in auto_text
+          btc_golden = {"direction":"BUY","age":5,"golden":True}
+          assert scanner.is_golden_signal("BUY", btc_golden)
+          assert not scanner.is_golden_signal("SELL", btc_golden)
+          btc_expired = {"direction":"BUY","age":6,"golden":False}
+          assert not scanner.is_golden_signal("BUY", btc_expired)
+          golden_text = scanner.build_message(
+              [{"symbol":"TEST","direction":"BUY"}], {}, {"TEST":{}}, False, btc_golden
+          )
+          assert golden_text.startswith("🟡 زمان طلایی |")
+          assert "🔵 TEST 🟡 |" in golden_text
+          normal_text = scanner.build_message([], {}, {}, False, btc_expired)
+          assert not normal_text.startswith("🟡 زمان طلایی")
           scanner.market_metrics_text = original_metrics_text
           scanner.context_text = original_context_text
           scanner.report_indicator_lines = original_indicator_lines

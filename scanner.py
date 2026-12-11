@@ -975,7 +975,7 @@ def update_daily_package(archive_dir,cycle_id,report_type,metadata,state):
         if not isinstance(package,dict):package={}
     except Exception:
         package={}
-    day=day_dir.name
+    day=day_dir.parent.name+day_dir.name
     day_signals=[]
     for item in state.get("daily_signal_history",[]):
         try:

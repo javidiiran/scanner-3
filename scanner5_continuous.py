@@ -116,9 +116,14 @@ def run_session():
             cmd=[sys.executable,"-u",str(SCANNER)]
             if manual or scheduled:cmd.append("--manual-report")
             elif status:cmd.append("--status-report")
-            try:r=subprocess.run(cmd,cwd=ROOT,timeout=3300);LOG.info("Scanner 5 exit code %s",r.returncode)
-            except Exception:LOG.exception("Scanner 5 child failed")
-            if scheduled and r.returncode==0:mark_daily()
+            r=None
+            try:
+                r=subprocess.run(cmd,cwd=ROOT,timeout=3300)
+                LOG.info("Scanner 5 cycle exit code %s",r.returncode)
+            except Exception:
+                LOG.exception("Scanner 5 child failed")
+            if scheduled and r is not None and r.returncode==0:mark_daily()
+            persist_runtime_state(force=manual or scheduled)
         else:
             LOG.info("Scanner 5 paused; waiting for START or manual report")
             persist_runtime_state(force=False)

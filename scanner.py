@@ -175,27 +175,30 @@ def latest_confirmed_smc_box(candles_15m):
             "created_time":int(candles_15m[ob.created_index].time)}
 
 def analyze_symbol(symbol,btc_smc):
+    trace={}
+    def record(name,passed):
+        trace[name]={"entered":True,"passed":bool(passed)}
     try:
         h1=fetch_candles(symbol,"1h");m5=fetch_candles(symbol,"5m");m1=fetch_candles(symbol,"1m")
-        if min(len(h1),len(m5),len(m1))<60:return symbol,{"error":"داده ناکافی"}
+        if min(len(h1),len(m5),len(m1))<60:
+            return symbol,{"error":"داده ناکافی","filter_trace":trace}
         cross=last_closed_cross(h1)
-        if not cross:return symbol,{"cross":None}
+        if not cross:
+            return symbol,{"cross":None,"filter_trace":trace}
         age=(len(h1)-1)-cross["index"]
-        if age<0 or age>5:return symbol,{"cross":cross,"age":age}
+        if age<0 or age>5:
+            return symbol,{"cross":cross,"age":age,"filter_trace":trace}
         direction=cross["direction"];expected=1 if direction=="BUY" else -1
-        # The three RSI-signal slopes form ONE combined gate. SMC is not
-        # evaluated or fetched unless all three timeframes align together.
+        # The three timeframe slopes are one combined RSI-signal filter.
         slopes={"1h":signal_slope(h1),"5m":signal_slope(m5),"1m":signal_slope(m1)}
         slope_confirmed=all(value==expected for value in slopes.values())
         base={"cross":cross,"age":age,"direction":direction,"slopes":slopes,
-              "slope_confirmed":slope_confirmed,"price":m1[-1].close}
+              "slope_confirmed":slope_confirmed,"price":m1[-1].close,
+              "filter_trace":trace}
+        record("rsi_slope",slope_confirmed)
         if not slope_confirmed:
             return symbol,{**base,"confirmed":False}
-        # Sequential independent SMC gates:
-        # 1) symbol's newest active OB direction;
-        # 2) symbol's last-five-closed-candle opposing-OB touch;
-        # 3) BTC newest active OB direction;
-        # 4) BTC last-five-closed-candle opposing-OB touch.
+        # Stage 2: newest active 15m SMC block of this symbol.
         from scanner5_display import _smc_recent_opposite_touch
         if symbol=="PF_XBTUSD":
             m15=fetch_candles("PF_XBTUSD","15m")
@@ -203,31 +206,43 @@ def analyze_symbol(symbol,btc_smc):
         else:
             m15=fetch_candles(symbol,"15m")
             symbol_smc=latest_confirmed_smc_box(m15)
-        symbol_smc_confirmed=symbol_smc is not None and symbol_smc["bias"]==expected
+        symbol_smc_confirmed=(symbol_smc is not None and symbol_smc.get("bias")==expected)
+        record("symbol_smc",symbol_smc_confirmed)
         base.update({"smc":symbol_smc,"symbol_smc_confirmed":symbol_smc_confirmed})
         if not symbol_smc_confirmed:
             return symbol,{**base,"confirmed":False}
+        # Stage 3: last five closed candles of this symbol must not touch
+        # any active opposing 15m SMC block.
         if symbol=="PF_XBTUSD":
             symbol_counter_touch=(btc_smc or {}).get("opposite_touch_by_direction",{}).get(direction)
         else:
             symbol_counter_touch=_smc_recent_opposite_touch(m15,expected,5)
-        symbol_no_counter_touch=symbol_counter_touch is False
+        symbol_clear=(symbol_counter_touch is False)
+        record("symbol_no_opposite_touch",symbol_clear)
         base.update({"symbol_counter_smc_touch":symbol_counter_touch,
-                     "symbol_smc_clear":symbol_no_counter_touch})
-        if not symbol_no_counter_touch:
+                     "symbol_smc_clear":symbol_clear})
+        if not symbol_clear:
             return symbol,{**base,"confirmed":False}
-        btc_smc_direction_confirmed=(btc_smc is not None and btc_smc["bias"]==expected)
-        base.update({"btc_smc":btc_smc,"btc_smc_direction_confirmed":btc_smc_direction_confirmed})
+        # Stage 4: BTC's newest active 15m SMC block is checked independently.
+        btc_smc_direction_confirmed=(btc_smc is not None and btc_smc.get("bias")==expected)
+        record("btc_smc_direction",btc_smc_direction_confirmed)
+        base.update({"btc_smc":btc_smc,
+                     "btc_smc_direction_confirmed":btc_smc_direction_confirmed})
         if not btc_smc_direction_confirmed:
             return symbol,{**base,"confirmed":False}
+        # Stage 5: BTC's last five closed candles must not touch opposing blocks.
         touch_by_direction=(btc_smc or {}).get("opposite_touch_by_direction",{})
         btc_counter_touch=touch_by_direction.get(direction)
-        btc_no_counter_touch=btc_counter_touch is False
+        btc_clear=(btc_counter_touch is False)
+        record("btc_no_opposite_touch",btc_clear)
         base.update({"btc_counter_smc_touch":btc_counter_touch,
-                     "btc_smc_confirmed":btc_no_counter_touch,
-                     "smc_confirmed":btc_no_counter_touch})
-        return symbol,{**base,"confirmed":btc_no_counter_touch}
-    except Exception as e:LOG.warning("%s scan error: %s",symbol,e);return symbol,{"error":str(e)}
+                     "btc_smc_confirmed":btc_clear,
+                     "smc_confirmed":btc_clear})
+        return symbol,{**base,"confirmed":btc_clear}
+    except Exception as e:
+        LOG.warning("%s scan error: %s",symbol,e)
+        return symbol,{"error":str(e),"filter_trace":trace}
+
 def context_text(symbol,ticker):
     cs=fetch_candles(symbol,"1h");phase=analyze_hourly_market_phase(cs)
     try:price=float(ticker.get("markPrice") or ticker.get("last") or ticker.get("lastPrice") or cs[-1].close)
@@ -739,50 +754,74 @@ def report_indicator_lines(symbol):
     ]
 
 def summarize_filter_results(results):
-    """Build a true sequential funnel: each stage only receives prior-stage passes."""
+    """Aggregate explicit per-symbol stage traces into a strictly sequential funnel."""
     rows=list(results.values())
     scanned=len(rows)
     errors=sum(1 for d in rows if d.get("error"))
     no_cross=sum(1 for d in rows if not d.get("error") and d.get("cross") is None)
     crossed=[d for d in rows if isinstance(d.get("cross"),dict)]
     expired=[d for d in crossed if d.get("age") is None or d.get("age")<0 or d.get("age")>5]
-    eligible=[d for d in crossed if d.get("age") is not None and 0<=d.get("age")<=5 and isinstance(d.get("slopes"),dict)]
-    def expected(d):
-        return 1 if d.get("direction")=="BUY" else -1
-    def stage(entered, passed):
-        return {"entered":len(entered),"passed":len(passed),"rejected":len(entered)-len(passed)}
-    slope_ok=[d for d in eligible if all(d["slopes"].get(tf)==expected(d) for tf in ("1h","5m","1m"))]
-    symbol_input=slope_ok
-    symbol_ok=[d for d in symbol_input if d.get("symbol_smc_confirmed") is True]
-    symbol_touch_input=symbol_ok
-    symbol_touch_ok=[d for d in symbol_touch_input if d.get("symbol_counter_smc_touch") is False]
-    btc_bias_input=symbol_touch_ok
-    def btc_bias(d):
-        return d.get("btc_smc",{}).get("bias") if isinstance(d.get("btc_smc"),dict) else None
-    btc_bias_ok=[d for d in btc_bias_input
-                 if isinstance(d.get("btc_smc"),dict)
-                 and btc_bias(d)==expected(d)]
-    btc_clear_input=btc_bias_ok
-    btc_clear_ok=[d for d in btc_clear_input if d.get("btc_counter_smc_touch") is False]
-    funnel={
-        "rsi_slope":stage(eligible,slope_ok),
-        "symbol_smc":stage(symbol_input,symbol_ok),
-        "symbol_no_opposite_touch":stage(symbol_touch_input,symbol_touch_ok),
-        "btc_smc_direction":stage(btc_bias_input,btc_bias_ok),
-        "btc_no_opposite_touch":stage(btc_clear_input,btc_clear_ok),
+    eligible=[d for d in crossed if d.get("age") is not None and 0<=d.get("age")<=5]
+    stage_names=("rsi_slope","symbol_smc","symbol_no_opposite_touch",
+                 "btc_smc_direction","btc_no_opposite_touch")
+    legacy_inputs={
+        "rsi_slope":eligible,
+        "symbol_smc":[d for d in eligible if isinstance(d.get("slopes"),dict)
+                      and all(d["slopes"].get(tf)==(1 if d.get("direction")=="BUY" else -1)
+                              for tf in ("1h","5m","1m"))],
+        "symbol_no_opposite_touch":[d for d in eligible if d.get("symbol_smc_confirmed") is True],
+        "btc_smc_direction":[d for d in eligible if d.get("symbol_smc_confirmed") is True
+                             and d.get("symbol_counter_smc_touch") is False],
+        "btc_no_opposite_touch":[d for d in eligible if d.get("symbol_smc_confirmed") is True
+                                 and d.get("symbol_counter_smc_touch") is False
+                                 and isinstance(d.get("btc_smc"),dict)
+                                 and d["btc_smc"].get("bias")== (1 if d.get("direction")=="BUY" else -1)],
     }
+    legacy_passed={
+        "rsi_slope":[d for d in eligible if isinstance(d.get("slopes"),dict)
+                     and all(d["slopes"].get(tf)==(1 if d.get("direction")=="BUY" else -1)
+                             for tf in ("1h","5m","1m"))],
+        "symbol_smc":[d for d in eligible if d.get("symbol_smc_confirmed") is True],
+        "symbol_no_opposite_touch":[d for d in eligible if d.get("symbol_smc_confirmed") is True
+                                    and d.get("symbol_counter_smc_touch") is False],
+        "btc_smc_direction":[d for d in eligible if d.get("symbol_smc_confirmed") is True
+                             and d.get("symbol_counter_smc_touch") is False
+                             and isinstance(d.get("btc_smc"),dict)
+                             and d["btc_smc"].get("bias")== (1 if d.get("direction")=="BUY" else -1)],
+        "btc_no_opposite_touch":[d for d in eligible if d.get("confirmed") is True],
+    }
+    funnel={}
+    for name in stage_names:
+        entered=[];passed=[]
+        for d in rows:
+            trace=d.get("filter_trace",{})
+            item=trace.get(name) if isinstance(trace,dict) else None
+            if isinstance(item,dict):
+                if item.get("entered") is True:
+                    entered.append(d)
+                    if item.get("passed") is True: passed.append(d)
+            else:
+                if d in legacy_inputs[name]:
+                    entered.append(d)
+                    if d in legacy_passed[name]: passed.append(d)
+        funnel[name]={"entered":len(entered),"passed":len(passed),
+                      "rejected":len(entered)-len(passed)}
+    def val(name,key):
+        return funnel[name][key]
     return {
+        "report_version":"sequential-funnel-v2",
         "scanned":scanned,"data_errors":errors,"no_cross":no_cross,
         "cross_found":len(crossed),"cross_expired":len(expired),
-        "valid_cross":len(eligible),"rsi_slope_pass":len(slope_ok),
-        "symbol_smc_pass":len(symbol_ok),
-        "symbol_clear":len(symbol_touch_ok),
-        "symbol_touched":sum(1 for d in symbol_touch_input if d.get("symbol_counter_smc_touch") is True),
-        "symbol_touch_unknown":sum(1 for d in symbol_touch_input if d.get("symbol_counter_smc_touch") is None),
-        "btc_smc_pass":len(btc_bias_ok),
-        "btc_clear":len(btc_clear_ok),"btc_touched":sum(1 for d in btc_clear_input if d.get("btc_counter_smc_touch") is True),
-        "btc_unknown":sum(1 for d in btc_clear_input if d.get("btc_counter_smc_touch") is None),
-        "final_pass":len(btc_clear_ok),"funnel":funnel,
+        "valid_cross":len(eligible),
+        "rsi_slope_pass":val("rsi_slope","passed"),
+        "symbol_smc_pass":val("symbol_smc","passed"),
+        "symbol_clear":val("symbol_no_opposite_touch","passed"),
+        "symbol_touched":funnel["symbol_no_opposite_touch"]["rejected"],
+        "btc_smc_pass":val("btc_smc_direction","passed"),
+        "btc_clear":val("btc_no_opposite_touch","passed"),
+        "btc_touched":funnel["btc_no_opposite_touch"]["rejected"],
+        "final_pass":val("btc_no_opposite_touch","passed"),
+        "funnel":funnel,
     }
 
 def build_message(signals,state,tickers,manual=False):

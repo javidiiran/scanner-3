@@ -766,15 +766,8 @@ def run(manual_report=False,status_report=False):
     if manual_report:
         try:
             from scanner5_display import send_signal_charts
-            today=datetime.now(REPORT_TZ).date()
-            todays=[]
-            for item in state.get("daily_signal_history",[]):
-                try:
-                    signal_day=datetime.fromtimestamp(int(item["signal_time_ms"])/1000,tz=timezone.utc).astimezone(REPORT_TZ).date()
-                    if signal_day==today:todays.append(item)
-                except Exception:continue
-            syms=["PF_XBTUSD","PF_XAUTUSD"]+[x.get("symbol") for x in todays if isinstance(x,dict) and x.get("symbol")]
-            send_signal_charts(syms,todays)
+            # Manual report charts are context-only: BTC and XAUT, never signal-history symbols.
+            send_signal_charts(["PF_XBTUSD","PF_XAUTUSD"],[])
         except Exception as e:LOG.warning("Manual report charts unavailable; text continues: %s",e)
         return 0 if send_text(build_message([],state,tickers,True)) else 1
     pending=state.get("pending_signal_report")

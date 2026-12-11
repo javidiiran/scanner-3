@@ -178,7 +178,17 @@ jobs:
           scanner.report_indicator_lines = lambda _symbol: []
           manual_text = scanner.build_message([], {"last_filter_report":filter_summary}, {}, True)
           assert "FILTER RESULTS — LAST CYCLE" in manual_text
-          assert "فیلتر ترکیبی شیب EMA9 خط RSI14" in manual_text
+          assert "۱) شیب EMA9 خط RSI14 در 1h + 5m + 1m" in manual_text
+          assert manual_text.index("DAILY SIGNAL HISTORY") < manual_text.index("LAST CYCLE FILTER RESULTS")
+          original_metrics_text = scanner.market_metrics_text
+          scanner.market_metrics_text = lambda _symbol, _ticker: "روزانه +2.00% | ساعتی -0.50% | RSI 1H 55.0"
+          signal_item = {"symbol":"TEST","direction":"BUY","signal_time_ms":int(__import__("time").time()*1000),"signal_price":100.0}
+          manual_with_signal = scanner.build_message([], {"daily_signal_history":[signal_item],"last_filter_report":filter_summary}, {"TEST":{"markPrice":102.0}}, True)
+          assert "قیمت سیگنال 100" in manual_with_signal and "قیمت الان 102" in manual_with_signal
+          assert "نتیجه حرکت 🟢 +2.00%" in manual_with_signal
+          auto_text = scanner.build_message([{"symbol":"TEST","direction":"BUY"}], {}, {"TEST":{}}, False)
+          assert "موتور:" not in auto_text and "🔵 TEST 🟢 | روزانه" in auto_text
+          scanner.market_metrics_text = original_metrics_text
           scanner.context_text = original_context_text
           scanner.report_indicator_lines = original_indicator_lines
           phase = scanner.analyze_hourly_market_phase(candles)

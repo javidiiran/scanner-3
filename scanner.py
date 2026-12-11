@@ -819,12 +819,21 @@ def report_indicator_lines(symbol):
     ]
 
 def summarize_filter_results(results):
-    """Build the funnel only from per-symbol execution traces; never mix legacy counters."""
+    """Build an auditable funnel, distinguishing native crosses from BTC golden bypasses."""
     rows=list(results.values())
     errors=sum(1 for d in rows if d.get("error"))
     crossed=[d for d in rows if isinstance(d.get("cross"),dict)]
-    expired=[d for d in crossed if d.get("age") is None or d.get("age")<0 or d.get("age")>5]
-    eligible=[d for d in crossed if d.get("age") is not None and 0<=d.get("age")<=5]
+    golden=[d for d in rows if d.get("golden_btc_bypass") is True]
+    native=[d for d in crossed if d.get("golden_btc_bypass") is not True]
+    expired=[d for d in native if d.get("age") is None or d.get("age")<0 or d.get("age")>5]
+    native_eligible=[d for d in native if d.get("age") is not None and 0<=d.get("age")<=5]
+    golden_eligible=[d for d in golden if d.get("age") is not None and 0<=d.get("age")<=5]
+    eligible=native_eligible+golden_eligible
+    no_native_cross=sum(
+        1 for d in rows
+        if not d.get("error") and d.get("golden_btc_bypass") is not True
+        and not isinstance(d.get("cross"),dict)
+    )
     stage_names=("rsi_slope","symbol_smc","symbol_no_opposite_touch",
                  "btc_smc_direction","btc_no_opposite_touch")
     funnel={}
@@ -846,11 +855,13 @@ def summarize_filter_results(results):
     confirmed=sum(1 for d in rows if d.get("confirmed") is True)
     chain_checks["last_stage->confirmed"]=(final_count==confirmed)
     return {
-        "report_version":"sequential-funnel-v3",
+        "report_version":"sequential-funnel-v4",
         "scanned":len(rows),"data_errors":errors,
-        "no_cross":sum(1 for d in rows if not d.get("error") and d.get("cross") is None),
-        "cross_found":len(crossed),"cross_expired":len(expired),
-        "valid_cross":len(eligible),
+        "no_cross":no_native_cross,"cross_found":len(crossed),
+        "cross_expired":len(expired),"valid_cross":len(eligible),
+        "symbol_cross_found":len(native),"symbol_cross_expired":len(expired),
+        "symbol_valid_cross":len(native_eligible),"no_symbol_cross":no_native_cross,
+        "golden_btc_bypass":len(golden),"golden_btc_valid":len(golden_eligible),
         "funnel":funnel,"final_pass":final_count,
         "confirmed_signals":confirmed,
         "chain_valid":all(chain_checks.values()),"chain_checks":chain_checks,
@@ -913,8 +924,13 @@ def build_message(signals,state,tickers,manual=False,btc_context=None):
         fr=state.get("last_filter_report")
         if isinstance(fr,dict) and fr.get("report_version")=="sequential-funnel-v3":
             lines.append(
-                f"تقاطع پیدا شده: {fr.get('cross_found',0)} | بدون تقاطع: {fr.get('no_cross',0)} | "
-                f"منقضی‌شده: {fr.get('cross_expired',0)} | ورودی معتبر زنجیره: {fr.get('valid_cross',0)}"
+                f"تقاطع مستقل ارزها: {fr.get('symbol_cross_found',fr.get('cross_found',0))} | "
+                f"بدون تقاطع مستقل: {fr.get('no_symbol_cross',fr.get('no_cross',0))} | "
+                f"تقاطع مستقل منقضی: {fr.get('symbol_cross_expired',fr.get('cross_expired',0))} | "
+                f"ورودی از تقاطع مستقل: {fr.get('symbol_valid_cross',fr.get('valid_cross',0)-fr.get('golden_btc_valid',0))} | "
+                f"ورود با استثنای طلایی BTC: {fr.get('golden_btc_bypass',0)} "
+                f"(معتبر: {fr.get('golden_btc_valid',0)}) | "
+                f"کل ورودی معتبر زنجیره: {fr.get('valid_cross',0)}"
             )
             funnel=fr.get("funnel")
             labels=(

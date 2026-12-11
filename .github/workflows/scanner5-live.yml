@@ -116,6 +116,38 @@ jobs:
           assert scanner.ticker_price({}) is None and scanner.fmt_price(None) == "N/A"
           assert scanner.emitted_cross_key("TEST", "BUY", 123).endswith(scanner.ENGINE_VERSION)
           assert scanner.emitted_cross_key("TEST", "BUY", 123) != "TEST|BUY|123"
+          sample_filter_results = {
+              "no_cross": {"cross": None},
+              "expired": {"cross": {"direction":"BUY"}, "age": 6},
+              "passed": {"cross": {"direction":"BUY"}, "age": 2, "direction":"BUY",
+                         "slopes":{"1h":1,"5m":1,"1m":1},
+                         "symbol_smc_confirmed":True,
+                         "btc_smc":{"bias":1}, "btc_counter_smc_touch":False,
+                         "confirmed":True},
+              "blocked": {"cross": {"direction":"BUY"}, "age": 2, "direction":"BUY",
+                          "slopes":{"1h":1,"5m":-1,"1m":1},
+                          "symbol_smc_confirmed":False,
+                          "btc_smc":{"bias":1}, "btc_counter_smc_touch":True,
+                          "confirmed":False},
+          }
+          filter_summary = scanner.summarize_filter_results(sample_filter_results)
+          assert filter_summary["scanned"] == 4
+          assert filter_summary["no_cross"] == 1 and filter_summary["cross_expired"] == 1
+          assert filter_summary["valid_cross"] == 2
+          assert filter_summary["rsi_slope_pass"] == 1
+          assert filter_summary["symbol_smc_pass"] == 1
+          assert filter_summary["btc_smc_pass"] == 2
+          assert filter_summary["btc_clear"] == 1 and filter_summary["btc_touched"] == 1
+          assert filter_summary["final_pass"] == 1
+          original_context_text = scanner.context_text
+          original_indicator_lines = scanner.report_indicator_lines
+          scanner.context_text = lambda _symbol, _ticker: "test context"
+          scanner.report_indicator_lines = lambda _symbol: []
+          manual_text = scanner.build_message([], {"last_filter_report":filter_summary}, {}, True)
+          assert "FILTER RESULTS — LAST CYCLE" in manual_text
+          assert "شیب EMA9 روی RSI14" in manual_text
+          scanner.context_text = original_context_text
+          scanner.report_indicator_lines = original_indicator_lines
           phase = scanner.analyze_hourly_market_phase(candles)
           assert "regime" in phase and "phase" in phase
           original = scanner.impulse

@@ -186,7 +186,10 @@ def persist_runtime_state(force=False):
             cwd=ROOT,check=False).returncode!=0
         daily_dirty=subprocess.run(["git","diff","--quiet","--","daily_report_state.json"],
             cwd=ROOT,check=False).returncode!=0
-        if not force and not control_dirty and not daily_dirty:
+        archive_status=subprocess.run(["git","status","--porcelain","--","reports"],
+            cwd=ROOT,check=True,capture_output=True,text=True)
+        archive_dirty=bool(archive_status.stdout.strip())
+        if not force and not control_dirty and not daily_dirty and not archive_dirty:
             try:
                 state=json.loads(STATE.read_text()).get(KEY,{})
                 if int(state.get("last_signals_count",0) or 0)<=0:
@@ -195,7 +198,10 @@ def persist_runtime_state(force=False):
                 return
         subprocess.run(["git","config","user.name","github-actions[bot]"],cwd=ROOT,check=True)
         subprocess.run(["git","config","user.email","41898282+github-actions[bot]@users.noreply.github.com"],cwd=ROOT,check=True)
-        subprocess.run(["git","add","state.json","scan_control.json","daily_report_state.json"],cwd=ROOT,check=True)
+        add_paths=["state.json","scan_control.json","daily_report_state.json"]
+        if (ROOT/"reports").exists():
+            add_paths.append("reports")
+        subprocess.run(["git","add",*add_paths],cwd=ROOT,check=True)
         staged=subprocess.run(["git","diff","--cached","--quiet"],cwd=ROOT,check=False)
         if staged.returncode!=0:
             subprocess.run(["git","commit","-m","Persist Scanner 5 runtime state"],cwd=ROOT,check=True,timeout=60)

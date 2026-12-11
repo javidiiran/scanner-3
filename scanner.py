@@ -166,7 +166,14 @@ def build_message(signals,state,tickers,manual=False):
     return "\n".join(lines)
 def run(manual_report=False):
     state=load_state();tickers=get_tickers()
-    if manual_report:send_text(build_message([],state,tickers,True));return 0
+    if manual_report:
+        try:
+            from scanner5_display import send_signal_charts
+            todays=state.get("daily_signal_history",[])
+            syms=["PF_XBTUSD","PF_XAUTUSD"]+[x.get("symbol") for x in todays if isinstance(x,dict) and x.get("symbol")]
+            send_signal_charts(syms,todays)
+        except Exception as e:LOG.warning("Manual report charts unavailable; text continues: %s",e)
+        return 0 if send_text(build_message([],state,tickers,True)) else 1
     symbols=get_instruments();LOG.info("Scanning %d active Futures contracts",len(symbols));results={}
     with concurrent.futures.ThreadPoolExecutor(max_workers=WORKERS) as pool:
         fs=[pool.submit(analyze_symbol,s) for s in symbols]

@@ -76,7 +76,7 @@ def run_session():
             if manual or scheduled:cmd.append("--manual-report")
             try:r=subprocess.run(cmd,cwd=ROOT,timeout=3300);LOG.info("Scanner 5 exit code %s",r.returncode)
             except Exception:LOG.exception("Scanner 5 child failed")
-            if scheduled:mark_daily()
+            if scheduled and r.returncode==0:mark_daily()
         else:LOG.info("Scanner 5 paused; waiting for START or manual report")
         for _ in range(60):
             if time.time()>=deadline or ctl.stop.is_set():break

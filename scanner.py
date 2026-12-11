@@ -8,7 +8,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 import requests
 BASE="https://futures.kraken.com"; INSTRUMENTS=f"{BASE}/derivatives/api/v3/instruments"; TICKERS=f"{BASE}/derivatives/api/v3/tickers"; CHARTS=f"{BASE}/api/charts/v1"
-STATE_PATH=Path(os.getenv("STATE_PATH","state.json")); STATE_KEY="scanner5_v1"; REPORT_TZ=ZoneInfo("Asia/Tehran")
+STATE_PATH=Path(os.getenv("STATE_PATH","state.json")); STATE_KEY="scanner5_v1"; REPORT_TZ=ZoneInfo("Asia/Tehran"); ENGINE_VERSION="scanner5-dual-smc-v2"
 INTERVALS={"1m":60000,"5m":300000,"15m":900000,"30m":1800000,"1h":3600000,"4h":14400000,"1d":86400000}; CANDLE_LIMIT=500; IMPULSE_LENGTH=34; IMPULSE_SIGNAL_LENGTH=9; RSI_LENGTH=14; RSI_SIGNAL_LENGTH=9
 WORKERS=max(4,min(20,int(os.getenv("SCAN_WORKERS","12")))); LOG=logging.getLogger("scanner5"); SESSION=requests.Session()
 SESSION.headers.update({"User-Agent":"Scanner5-Kraken-Futures/1.0","Accept":"application/json"})
@@ -57,9 +57,9 @@ def rsi(closes,length=RSI_LENGTH):
     out=[None]*len(closes)
     if len(closes)<=length:return out
     ch=[closes[i]-closes[i-1] for i in range(1,len(closes))];g=[max(x,0) for x in ch];l=[max(-x,0) for x in ch]
-    ag=sum(g[:length])/length;al=sum(l[:length])/length;out[length]=100.0 if al==0 else 100-100/(1+ag/al)
+    ag=sum(g[:length])/length;al=sum(l[:length])/length;out[length]=50.0 if ag==0 and al==0 else 100.0 if al==0 else 100-100/(1+ag/al)
     for i in range(length+1,len(closes)):
-        ag=(ag*(length-1)+g[i-1])/length;al=(al*(length-1)+l[i-1])/length;out[i]=100.0 if al==0 else 100-100/(1+ag/al)
+        ag=(ag*(length-1)+g[i-1])/length;al=(al*(length-1)+l[i-1])/length;out[i]=50.0 if ag==0 and al==0 else 100.0 if al==0 else 100-100/(1+ag/al)
     return out
 def rsi_signal_line(closes):
     raw=rsi(closes);valid=[float(x) for x in raw if x is not None];sig=ema(valid,RSI_SIGNAL_LENGTH)
@@ -138,8 +138,19 @@ def send_text(message):
     return True
 
 def fmt_price(v):
-    try:return f"{float(v):.10g}"
+    try:
+        value=float(v)
+        return f"{value:.10g}" if math.isfinite(value) and value>0 else "N/A"
     except Exception:return "N/A"
+
+def ticker_price(ticker):
+    for key in ("markPrice","last","lastPrice"):
+        try:
+            value=float(ticker.get(key))
+            if math.isfinite(value) and value>0:return value
+        except (TypeError,ValueError):
+            continue
+    return None
 def latest_confirmed_smc_box(candles_15m):
     """Return the newest closed/confirmed 15m SMC order block (internal or swing)."""
     if len(candles_15m)<202:
@@ -242,8 +253,7 @@ def adx_values(candles: list[Candle], length: int = ADX_LENGTH) -> list[float | 
         pdi = 100.0 * float(smoothed_plus[i]) / tr
         mdi = 100.0 * float(smoothed_minus[i]) / tr
         denominator = pdi + mdi
-        if denominator:
-            dx[i] = 100.0 * abs(pdi - mdi) / denominator
+        dx[i] = 100.0 * abs(pdi - mdi) / denominator if denominator else 0.0
 
     seed_index = 2 * length - 1
     if seed_index >= n or any(v is None for v in dx[first:seed_index + 1]):
@@ -703,10 +713,16 @@ def build_message(signals,state,tickers,manual=False):
         if not items:lines.append("امروز هنوز سیگنالی ثبت نشده است.")
         for dt,x in items:
             try:
-                tk=tickers.get(x["symbol"],{});cur=float(tk.get("markPrice") or tk.get("last") or x["signal_price"]);entry=float(x["signal_price"])
-                pct=(cur-entry)/entry*100*(1 if x["direction"]=="BUY" else -1);mark="🟢" if pct>=0 else "❌"
-            except Exception:cur=None;pct=0;mark="⚪"
-            lines.append(f"{dt:%H:%M:%S} | {x['symbol']} | {x['direction']} | ورود {fmt_price(x['signal_price'])} | فعلی {fmt_price(cur)} | {mark} {pct:+.2f}%")
+                tk=tickers.get(x["symbol"],{});cur=ticker_price(tk);entry=float(x["signal_price"])
+                if cur is None or entry<=0:
+                    pct=None;mark="⚪"
+                else:
+                    pct=(cur-entry)/entry*100*(1 if x["direction"]=="BUY" else -1);mark="🟢" if pct>=0 else "❌"
+            except Exception:cur=None;pct=None;mark="⚪"
+            movement=f"{pct:+.2f}%" if pct is not None else "قیمت فعلی در دسترس نیست"
+            lines.append(f"{dt:%H:%M:%S} | {x['symbol']} | {x['direction']} | ورود {fmt_price(x['signal_price'])} | فعلی {fmt_price(cur)} | {mark} {movement}")
+            validation=("تأیید دوگانه SMC ارز و BTC" if x.get("engine_version")==ENGINE_VERSION and x.get("btc_smc") else "رکورد قدیمی؛ تأیید دوگانه SMC در آن ثبت نشده")
+            lines.append("   اعتبار رکورد: "+validation)
             lines.extend(report_indicator_lines(x["symbol"]))
     else:
         if not signals:lines.append("در این چرخه سیگنال تأییدشده‌ای وجود ندارد.")
@@ -715,7 +731,11 @@ def build_message(signals,state,tickers,manual=False):
             lines.extend(report_indicator_lines(x["symbol"]))
     return "\n".join(lines)
 def run(manual_report=False,status_report=False):
-    state=load_state();tickers=get_tickers()
+    state=load_state()
+    try:tickers=get_tickers()
+    except Exception as exc:
+        LOG.warning("Ticker snapshot unavailable; scanning/report continues with N/A live prices: %s",exc)
+        tickers={}
     if manual_report:
         try:
             from scanner5_display import send_signal_charts
@@ -742,7 +762,7 @@ def run(manual_report=False,status_report=False):
         if not d.get("confirmed"):continue
         c=d["cross"];key=f"{sym}|{d['direction']}|{c['time']}"
         if key in keys:continue
-        item={"symbol":sym,"direction":d["direction"],"signal_time_ms":int(time.time()*1000),"signal_price":d["price"],"cross_time_ms":c["time"],"age":d["age"],"slopes":d["slopes"],"smc":d.get("smc"),"btc_smc":d.get("btc_smc")}
+        item={"symbol":sym,"direction":d["direction"],"signal_time_ms":int(time.time()*1000),"signal_price":d["price"],"cross_time_ms":c["time"],"age":d["age"],"slopes":d["slopes"],"smc":d.get("smc"),"btc_smc":d.get("btc_smc"),"engine_version":ENGINE_VERSION}
         signals.append(item);history.append(item);keys.add(key)
     data_errors=sum(1 for x in results.values() if x.get("error"))
     state.update({"daily_signal_history":history[-1000:],"daily_signal_history_date_tehran":today,"emitted_cross_keys":list(keys)[-5000:],"last_cycle_at_ms":int(time.time()*1000),"last_symbols_scanned":len(symbols),"last_data_errors":data_errors,"last_signals_count":len(signals)})

@@ -1,0 +1,43 @@
+{
+  "cycle_id": "20261211T223711_006486-2935",
+  "report_type": "automatic",
+  "created_at_tehran": "2026-12-11T22:37:22.929007+03:30",
+  "symbols": [
+    "PF_XBTUSD",
+    "PF_XAUTUSD",
+    "PF_PORTALUSD"
+  ],
+  "signal_count": 1,
+  "signals": [
+    {
+      "symbol": "PF_PORTALUSD",
+      "direction": "SELL",
+      "signal_time_ms": 1797016031005,
+      "signal_price": 0.01956,
+      "cross_time_ms": 1797012000000,
+      "age": 0,
+      "slopes": {
+        "1h": -1,
+        "5m": -1,
+        "1m": -1
+      },
+      "smc": {
+        "bias": -1,
+        "kind": "internal",
+        "created_time": 1796997600000
+      },
+      "btc_smc": {
+        "bias": -1,
+        "kind": "internal",
+        "created_time": 1796999400000,
+        "opposite_touch_by_direction": {
+          "BUY": true,
+          "SELL": false
+        }
+      },
+      "symbol_counter_smc_touch": false,
+      "btc_counter_smc_touch": false,
+      "engine_version": "scanner5-dual-smc-v4"
+    }
+  ]
+}

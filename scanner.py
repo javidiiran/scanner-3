@@ -966,6 +966,42 @@ def build_message(signals,state,tickers,manual=False,btc_context=None):
             lines.extend(report_indicator_lines(symbol))
     return "\n".join(lines)
 
+def update_daily_package(archive_dir,cycle_id,report_type,metadata,state):
+    """Maintain one date-scoped analysis package alongside raw reports and charts."""
+    day_dir=archive_dir.parent
+    package_path=day_dir/"daily-package.json"
+    try:
+        package=json.loads(package_path.read_text(encoding="utf-8"))
+        if not isinstance(package,dict):package={}
+    except Exception:
+        package={}
+    day=day_dir.name
+    day_signals=[]
+    for item in state.get("daily_signal_history",[]):
+        try:
+            dt=datetime.fromtimestamp(int(item["signal_time_ms"])/1000,tz=timezone.utc).astimezone(REPORT_TZ)
+            if dt.strftime("%Y%m%d")==day:day_signals.append(item)
+        except Exception:
+            continue
+    day_signals.sort(key=lambda x:int(x.get("signal_time_ms",0)))
+    reports=package.get("reports",[])
+    if not isinstance(reports,list):reports=[]
+    relative_dir=archive_dir.relative_to(day_dir).as_posix()
+    report_name="manual-report.txt" if report_type=="manual" else "automatic-report.txt"
+    entry={"cycle_id":cycle_id,"report_type":report_type,
+           "created_at_tehran":metadata.get("created_at_tehran"),
+           "report_file":relative_dir+"/"+report_name,
+           "metadata_file":relative_dir+"/metadata.json",
+           "charts":[relative_dir+"/"+p.name for p in sorted(archive_dir.glob("*.png"))]}
+    reports=[x for x in reports if x.get("cycle_id")!=cycle_id]
+    reports.append(entry)
+    reports.sort(key=lambda x:str(x.get("created_at_tehran","")))
+    package={"date_tehran":day[:4]+"-"+day[4:6]+"-"+day[6:8],
+             "updated_at_tehran":datetime.now(REPORT_TZ).isoformat(),
+             "signal_count":len(day_signals),"signals":day_signals,"reports":reports}
+    tmp=package_path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(package,ensure_ascii=False,indent=2)+"\\n",encoding="utf-8")
+    tmp.replace(package_path)
 def run(manual_report=False,status_report=False):
     state=load_state()
     try:tickers=get_tickers()
@@ -989,6 +1025,7 @@ def run(manual_report=False,status_report=False):
         (archive_dir/"manual-report.txt").write_text(report_text+"",encoding="utf-8")
         metadata={"cycle_id":cycle_id,"report_type":"manual","created_at_tehran":datetime.now(REPORT_TZ).isoformat(),"symbols":["PF_XBTUSD","PF_XAUTUSD"],"signal_count":0}
         (archive_dir/"metadata.json").write_text(json.dumps(metadata,ensure_ascii=False,indent=2)+"",encoding="utf-8")
+        update_daily_package(archive_dir,cycle_id,"manual",metadata,state)
         return 0 if send_text(report_text) else 1
     pending=state.get("pending_signal_report")
     if isinstance(pending,list) and pending:
@@ -1013,9 +1050,10 @@ def run(manual_report=False,status_report=False):
         fs=[pool.submit(analyze_symbol,s,btc_smc,btc_context) for s in symbols]
         for f in concurrent.futures.as_completed(fs):
             sym,d=f.result();results[sym]=d
+    # Retain signal history across Tehran dates; only the Telegram clear button empties it.
     history=state.get("daily_signal_history",[]);history=history if isinstance(history,list) else []
     today=datetime.now(REPORT_TZ).date().isoformat()
-    if state.get("daily_signal_history_date_tehran")!=today:history=[];state["daily_signal_history_date_tehran"]=today
+    state["daily_signal_history_date_tehran"]=today
     signals=[];keys=set(state.get("emitted_cross_keys",[]))
     # Migrate prior engine-version dedupe keys so the stricter SMC rule does not
     # resend crosses that were already reported by Scanner 5 v2.
@@ -1031,7 +1069,7 @@ def run(manual_report=False,status_report=False):
         signals.append(item);history.append(item);keys.add(key)
     data_errors=sum(1 for x in results.values() if x.get("error"))
     filter_report=summarize_filter_results(results)
-    state.update({"daily_signal_history":history[-1000:],"daily_signal_history_date_tehran":today,"emitted_cross_keys":list(keys)[-5000:],"last_cycle_at_ms":int(time.time()*1000),"last_symbols_scanned":len(symbols),"last_data_errors":data_errors,"last_signals_count":len(signals),"last_filter_report":filter_report})
+    state.update({"daily_signal_history":history,"daily_signal_history_date_tehran":today,"emitted_cross_keys":list(keys)[-5000:],"last_cycle_at_ms":int(time.time()*1000),"last_symbols_scanned":len(symbols),"last_data_errors":data_errors,"last_signals_count":len(signals),"last_filter_report":filter_report})
     save_state(state)
     if signals or status_report:
         cycle_id=datetime.now(REPORT_TZ).strftime("%Y%m%dT%H%M%S_%f")+f"-{os.getpid()}"
@@ -1046,6 +1084,7 @@ def run(manual_report=False,status_report=False):
         (archive_dir/"automatic-report.txt").write_text(report_text+"",encoding="utf-8")
         metadata={"cycle_id":cycle_id,"report_type":"automatic","created_at_tehran":datetime.now(REPORT_TZ).isoformat(),"symbols":report_symbols,"signal_count":len(signals),"signals":signals}
         (archive_dir/"metadata.json").write_text(json.dumps(metadata,ensure_ascii=False,indent=2)+"",encoding="utf-8")
+        update_daily_package(archive_dir,cycle_id,"automatic",metadata,state)
         if not send_text(report_text):
             if signals:
                 state["pending_signal_report"]=signals

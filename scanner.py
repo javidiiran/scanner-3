@@ -184,8 +184,11 @@ def analyze_symbol(symbol,btc_smc):
         if age<0 or age>5:return symbol,{"cross":cross,"age":age}
         direction=cross["direction"];expected=1 if direction=="BUY" else -1
         slopes={"1h":signal_slope(h1),"5m":signal_slope(m5),"1m":signal_slope(m1)}
-        m15=fetch_candles(symbol,"15m")
-        symbol_smc=latest_confirmed_smc_box(m15)
+        if symbol=="PF_XBTUSD":
+            symbol_smc=btc_smc
+        else:
+            m15=fetch_candles(symbol,"15m")
+            symbol_smc=latest_confirmed_smc_box(m15)
         symbol_smc_confirmed=symbol_smc is not None and symbol_smc["bias"]==expected
         btc_smc_confirmed=btc_smc is not None and btc_smc["bias"]==expected
         smc_confirmed=symbol_smc_confirmed and btc_smc_confirmed

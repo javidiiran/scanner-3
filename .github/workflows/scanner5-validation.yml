@@ -86,6 +86,20 @@ jobs:
           scanner.signal_slope = original_slope
           scanner.last_closed_cross = original_cross
           scanner.latest_confirmed_smc_box = original_smc
+          original_legs = display._smc_pine_leg_values
+          def forced_legs(_cs, _length):
+              legs = [1] * len(_cs)
+              for index in range(51, len(_cs)): legs[index] = 0
+              return legs
+          display._smc_pine_leg_values = forced_legs
+          smc_candles = [scanner.Candle(i*900000, 99.5, 100, 99, 99.5, 1000) for i in range(202)]
+          smc_candles[52] = scanner.Candle(52*900000, 100, 101, 99.5, 100.5, 1000)
+          active_blocks = display._smc_build_order_blocks(smc_candles, 50, "swing", return_latest=True)
+          assert len(active_blocks) == 1 and active_blocks[0][1].created_index == 52
+          smc_candles[53] = scanner.Candle(53*900000, 99.5, 100, 98.5, 99.0, 1000)
+          mitigated_blocks = display._smc_build_order_blocks(smc_candles, 50, "swing", return_latest=True)
+          assert mitigated_blocks == []
+          display._smc_pine_leg_values = original_legs
           def fake_candles(_symbol, _tf):
               result = []
               for i in range(300):

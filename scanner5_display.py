@@ -237,8 +237,8 @@ def _format_chart_time_axis(ax, candles: list[Candle]) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Scanner 10.3 LuxAlgo SMC Order Block calculation (chart rendering only).
-# These functions are intentionally isolated from every signal/pending filter.
+# Scanner 10.3 LuxAlgo SMC Order Block calculation shared by the signal filter
+# and the chart overlay. Only active, unmitigated blocks qualify for confirmation.
 # ---------------------------------------------------------------------------
 SMC_INTERNAL_ENABLED = True
 SMC_SWING_ENABLED = True

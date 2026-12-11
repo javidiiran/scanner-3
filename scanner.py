@@ -723,13 +723,13 @@ def summarize_filter_results(results):
     symbol_input=slope_ok
     symbol_ok=[d for d in symbol_input if d.get("symbol_smc_confirmed") is True]
     btc_bias_input=symbol_ok
+    def btc_bias(d):
+        return d.get("btc_smc",{}).get("bias") if isinstance(d.get("btc_smc"),dict) else None
     btc_bias_ok=[d for d in btc_bias_input
                  if isinstance(d.get("btc_smc"),dict)
                  and btc_bias(d)==expected(d)]
     btc_clear_input=btc_bias_ok
     btc_clear_ok=[d for d in btc_clear_input if d.get("btc_counter_smc_touch") is False]
-    def btc_bias(d):
-        return d.get("btc_smc",{}).get("bias") if isinstance(d.get("btc_smc"),dict) else None
     funnel={
         "rsi_slope":stage(eligible,slope_ok),
         "symbol_smc":stage(symbol_input,symbol_ok),

@@ -738,7 +738,8 @@ def _always_watch_status_text(data: dict[str, Any], signals: list[dict[str, Any]
     signal_by_asset = {
         _asset_key(item.get("symbol", "")): item
         for item in (signals or [])
-        if _asset_key(item.get("symbol", "")) in ("BTC", "XAUT")
+        if item.get("motor_id") in ("motor1", "motor2", "motor3")
+        and _asset_key(item.get("symbol", "")) in ("BTC", "XAUT")
     }
     for symbol in ("PF_XBTUSD", "PF_XAUTUSD"):
         item = status.get(symbol, {})
@@ -802,7 +803,8 @@ def _signal_text(signals: list[dict[str, Any]], data: dict[str, Any], manual=Fal
     # breakouts remain in this list. Sort by signed 1d change, strongest first.
     altcoin_signals = [
         item for item in signals
-        if _asset_key(item.get("symbol", "")) not in ("BTC", "XAUT")
+        if item.get("motor_id") != "post_smc_macd5"
+        and _asset_key(item.get("symbol", "")) not in ("BTC", "XAUT")
     ]
     altcoin_signals.sort(
         key=lambda item: (
@@ -887,6 +889,45 @@ def _signal_text(signals: list[dict[str, Any]], data: dict[str, Any], manual=Fal
                 f"زمان بسته‌شدن: {_local_time(transition.get('closed_at_ms'))}"
             )
         lines.append("")
+
+    post_smc_signals = [item for item in signals if item.get("motor_id") == "post_smc_macd5"]
+    if post_smc_signals:
+        lines.extend(["", "━━ هشدارهای موتور مستقل پس از گزارش موتور ۱ | همه رویدادهای ۵m ━━"])
+        color_names = {
+            "LIGHT_GREEN":"سبز روشن", "DARK_GREEN":"سبز تیره",
+            "LIGHT_RED":"قرمز روشن", "DARK_RED":"قرمز تیره",
+        }
+        for item in post_smc_signals:
+            icon = "🟢" if item.get("direction") == "BUY" else "🔴"
+            symbol = item.get("symbol", "N/A")
+            changes = item.get("changes", {}) or {}
+            ob = item.get("smc_order_block", {}) or {}
+            transition = item.get("post_smc_color_transition", {}) or {}
+            lines.append(
+                f"{icon} {symbol} | {item.get('direction')} | قیمت بسته‌شدن ۵m: "
+                f"{market._format_price(item.get('signal_price'))} | "
+                f"زمان: {_local_time(item.get('confirmed_at'))}"
+            )
+            lines.extend(_indicator_rows(
+                item.get("report_technical_ratings", {}),
+                item.get("report_impulse_macd", {}),
+            ))
+            lines.extend(_momentum_color_rows(item))
+            lines.append(
+                f"تغییرات زنده: 1d {_fmt(changes.get('change1d'))} | "
+                f"7d {_fmt(changes.get('change7d'))} | 1h {_fmt(changes.get('change1h'))}"
+            )
+            lines.append(
+                f"SMC: {'سبز' if item.get('direction') == 'BUY' else 'قرمز'} | "
+                f"Internal OB [{ob.get('ob_low', 'N/A')} .. {ob.get('ob_high', 'N/A')}]"
+            )
+            lines.append(
+                "تغییر رنگ هیستوگرام ۵m: "
+                f"{color_names.get(transition.get('from'), 'N/A')} → "
+                f"{color_names.get(transition.get('to'), 'N/A')} | "
+                "پنجره پایش: ۶۰ دقیقه پس از ارسال گزارش موتور ۱"
+            )
+            lines.append("")
 
     removed = set(data.get("removed_until_rebuild", []))
     lines.append(f"سبد ۱ Futures ADX+ER: {len(data.get('futures_basket', []))}/20 | سبد ۲ Spot ADX+ER: {len(data.get('spot_basket', []))}/20 | سبد ۳ Futures Price Movers: {len(data.get('movers_basket', []))}/20 | سبد ۴ Futures Volume Growth: {len(data.get('volume_growth_basket', []))}/10")

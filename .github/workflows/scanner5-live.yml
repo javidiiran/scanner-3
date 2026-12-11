@@ -148,6 +148,38 @@ jobs:
           assert filter_summary["btc_smc_pass"] == 2
           assert filter_summary["btc_clear"] == 1 and filter_summary["btc_touched"] == 1
           assert filter_summary["final_pass"] == 1
+          # Explicit stage traces must form one continuous funnel:
+          # every next stage receives only the previous stage's passes.
+          stage_names = ("rsi_slope", "symbol_smc", "symbol_no_opposite_touch",
+                         "btc_smc_direction", "btc_no_opposite_touch")
+          trace_cases = [
+              (True, True, True, True, True),
+              (False, None, None, None, None),
+              (True, False, None, None, None),
+              (True, True, False, None, None),
+              (True, True, True, False, None),
+              (True, True, True, True, False),
+          ]
+          trace_results = {}
+          for index, outcomes in enumerate(trace_cases):
+              trace = {}
+              for stage_index, outcome in enumerate(outcomes):
+                  if outcome is not None:
+                      trace[stage_names[stage_index]] = {
+                          "entered": True, "passed": outcome
+                      }
+              trace_results[str(index)] = {
+                  "cross": {"direction": "BUY"}, "age": 1,
+                  "direction": "BUY", "filter_trace": trace,
+                  "confirmed": outcomes[-1] is True,
+              }
+          sequential = scanner.summarize_filter_results(trace_results)
+          expected_counts = ((6, 5), (5, 4), (4, 3), (3, 2), (2, 1))
+          for stage_name, (entered, passed) in zip(stage_names, expected_counts):
+              assert sequential["funnel"][stage_name]["entered"] == entered
+              assert sequential["funnel"][stage_name]["passed"] == passed
+              assert sequential["funnel"][stage_name]["rejected"] == entered-passed
+          assert sequential["final_pass"] == 1
           original_context_text = scanner.context_text
           original_indicator_lines = scanner.report_indicator_lines
           scanner.context_text = lambda _symbol, _ticker: "test context"

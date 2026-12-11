@@ -183,27 +183,36 @@ def analyze_symbol(symbol,btc_smc):
         age=(len(h1)-1)-cross["index"]
         if age<0 or age>5:return symbol,{"cross":cross,"age":age}
         direction=cross["direction"];expected=1 if direction=="BUY" else -1
+        # The three RSI-signal slopes form ONE combined gate. SMC is not
+        # evaluated or fetched unless all three timeframes align together.
         slopes={"1h":signal_slope(h1),"5m":signal_slope(m5),"1m":signal_slope(m1)}
+        slope_confirmed=all(value==expected for value in slopes.values())
+        base={"cross":cross,"age":age,"direction":direction,"slopes":slopes,
+              "slope_confirmed":slope_confirmed,"price":m1[-1].close}
+        if not slope_confirmed:
+            return symbol,{**base,"confirmed":False}
+        # Sequential SMC gates: symbol 15m OB first, then BTC 15m OB direction,
+        # and only then the BTC opposing-box touch check.
         if symbol=="PF_XBTUSD":
             symbol_smc=btc_smc
         else:
             m15=fetch_candles(symbol,"15m")
             symbol_smc=latest_confirmed_smc_box(m15)
         symbol_smc_confirmed=symbol_smc is not None and symbol_smc["bias"]==expected
+        base.update({"smc":symbol_smc,"symbol_smc_confirmed":symbol_smc_confirmed})
+        if not symbol_smc_confirmed:
+            return symbol,{**base,"confirmed":False}
+        btc_smc_direction_confirmed=(btc_smc is not None and btc_smc["bias"]==expected)
+        base.update({"btc_smc":btc_smc,"btc_smc_direction_confirmed":btc_smc_direction_confirmed})
+        if not btc_smc_direction_confirmed:
+            return symbol,{**base,"confirmed":False}
         touch_by_direction=(btc_smc or {}).get("opposite_touch_by_direction",{})
         btc_counter_touch=touch_by_direction.get(direction)
         btc_no_counter_touch=btc_counter_touch is False
-        btc_smc_confirmed=(btc_smc is not None and btc_smc["bias"]==expected
-                           and btc_no_counter_touch)
-        smc_confirmed=symbol_smc_confirmed and btc_smc_confirmed
-        return symbol,{"cross":cross,"age":age,"direction":direction,"slopes":slopes,
-                       "smc":symbol_smc,"btc_smc":btc_smc,
-                       "symbol_smc_confirmed":symbol_smc_confirmed,
-                       "btc_smc_confirmed":btc_smc_confirmed,
-                       "btc_counter_smc_touch":btc_counter_touch,
-                       "smc_confirmed":smc_confirmed,
-                       "confirmed":all(x==expected for x in slopes.values()) and smc_confirmed,
-                       "price":m1[-1].close}
+        base.update({"btc_counter_smc_touch":btc_counter_touch,
+                     "btc_smc_confirmed":btc_no_counter_touch,
+                     "smc_confirmed":btc_no_counter_touch})
+        return symbol,{**base,"confirmed":btc_no_counter_touch}
     except Exception as e:LOG.warning("%s scan error: %s",symbol,e);return symbol,{"error":str(e)}
 def context_text(symbol,ticker):
     cs=fetch_candles(symbol,"1h");phase=analyze_hourly_market_phase(cs)

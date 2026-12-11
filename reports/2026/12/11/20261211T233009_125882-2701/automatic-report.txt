@@ -1,0 +1,19 @@
+🔷 Scanner 5 | Kraken Futures | 2026-12-11 23:30:18 Tehran
+
+━━ BTC STATUS ━━
+PF_XBTUSD: رنج - | روزانه -1.79% | ساعتی -0.34% | RSI 1H 45.2 | تقاطع آخر Impulse MACD 1H: جهت SELL | کندل‌های عبوری از تقاطع: 41 (خارج از پنجره)
+   Technical Rating: 5m: 🔴 | 15m: 🔴 | 30m: 🔴 | 1h: 🔴 | 4h: 🔴 | 1d: 🔴
+   Impulse MACD: 5m: SELL | 15m: BUY | 30m: BUY | 1h: SELL | 4h: BUY | 1d: SELL
+
+━━ XAUT / GOLD STATUS ━━
+PF_XAUTUSD: رنج - | روزانه +0.34% | ساعتی -0.20% | RSI 1H 50.8
+   Technical Rating: 5m: ⚪ | 15m: 🟢 | 30m: ⚪ | 1h: ⚪ | 4h: 🔴 | 1d: 🔴
+   Impulse MACD: 5m: SELL | 15m: BUY | 30m: BUY | 1h: BUY | 4h: SELL | 1d: BUY
+
+━━ NEW SIGNALS ━━
+🔵 PF_MOODENGUSD 🔴 | روزانه -2.05% | ساعتی -0.31% | RSI 1H 43.6
+   Technical Rating: 5m: 🔴 | 15m: 🔴 | 30m: 🔴 | 1h: 🔴 | 4h: 🔴 | 1d: 🔴
+   Impulse MACD: 5m: SELL | 15m: SELL | 30m: BUY | 1h: SELL | 4h: SELL | 1d: BUY
+🔵 PF_NEARUSD 🔴 | روزانه -5.84% | ساعتی -0.94% | RSI 1H 38.2
+   Technical Rating: 5m: 🔴 | 15m: 🔴 | 30m: 🔴 | 1h: 🔴 | 4h: 🔴 | 1d: 🔴
+   Impulse MACD: 5m: SELL | 15m: BUY | 30m: BUY | 1h: SELL | 4h: SELL | 1d: SELL

@@ -1,0 +1,84 @@
+{
+  "cycle_id": "20261211T233009_125882-2701",
+  "report_type": "automatic",
+  "created_at_tehran": "2026-12-11T23:30:22.416121+03:30",
+  "symbols": [
+    "PF_XBTUSD",
+    "PF_XAUTUSD",
+    "PF_MOODENGUSD",
+    "PF_NEARUSD"
+  ],
+  "signal_count": 2,
+  "signals": [
+    {
+      "symbol": "PF_MOODENGUSD",
+      "direction": "SELL",
+      "signal_time_ms": 1797019209124,
+      "signal_price": 0.02532,
+      "cross_time_ms": 1796997600000,
+      "age": 5,
+      "cross_source": "symbol",
+      "golden_btc_bypass": false,
+      "slopes": {
+        "1h": -1,
+        "5m": -1,
+        "1m": -1
+      },
+      "smc": {
+        "bias": -1,
+        "kind": "internal",
+        "created_time": 1796999400000
+      },
+      "btc_smc": {
+        "bias": -1,
+        "kind": "internal",
+        "created_time": 1797018300000,
+        "opposite_touch_by_direction": {
+          "BUY": true,
+          "SELL": false
+        }
+      },
+      "symbol_counter_smc_touch": false,
+      "btc_counter_smc_touch": false,
+      "golden_time": false,
+      "btc_cross_direction": "SELL",
+      "btc_cross_age": 41,
+      "engine_version": "scanner5-dual-smc-v4"
+    },
+    {
+      "symbol": "PF_NEARUSD",
+      "direction": "SELL",
+      "signal_time_ms": 1797019209124,
+      "signal_price": 2.5334,
+      "cross_time_ms": 1797001200000,
+      "age": 4,
+      "cross_source": "symbol",
+      "golden_btc_bypass": false,
+      "slopes": {
+        "1h": -1,
+        "5m": -1,
+        "1m": -1
+      },
+      "smc": {
+        "bias": -1,
+        "kind": "internal",
+        "created_time": 1797000300000
+      },
+      "btc_smc": {
+        "bias": -1,
+        "kind": "internal",
+        "created_time": 1797018300000,
+        "opposite_touch_by_direction": {
+          "BUY": true,
+          "SELL": false
+        }
+      },
+      "symbol_counter_smc_touch": false,
+      "btc_counter_smc_touch": false,
+      "golden_time": false,
+      "btc_cross_direction": "SELL",
+      "btc_cross_age": 41,
+      "engine_version": "scanner5-dual-smc-v4"
+    }
+  ]
+}

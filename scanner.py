@@ -707,7 +707,7 @@ def report_indicator_lines(symbol):
     ]
 
 def summarize_filter_results(results):
-    """Persist last-cycle pass/reject counts for the manual report."""
+    """Build a true sequential funnel: each stage only receives prior-stage passes."""
     rows=list(results.values())
     scanned=len(rows)
     errors=sum(1 for d in rows if d.get("error"))
@@ -717,22 +717,33 @@ def summarize_filter_results(results):
     eligible=[d for d in crossed if d.get("age") is not None and 0<=d.get("age")<=5 and isinstance(d.get("slopes"),dict)]
     def expected(d):
         return 1 if d.get("direction")=="BUY" else -1
-    slope_pass=sum(1 for d in eligible if all(d["slopes"].get(tf)==expected(d) for tf in ("1h","5m","1m")))
-    symbol_smc_pass=sum(1 for d in eligible if d.get("symbol_smc_confirmed") is True)
-    btc_smc_pass=sum(1 for d in eligible
-                     if isinstance(d.get("btc_smc"),dict)
-                     and d["btc_smc"].get("bias")==expected(d))
-    btc_clear=sum(1 for d in eligible if d.get("btc_counter_smc_touch") is False)
-    btc_touched=sum(1 for d in eligible if d.get("btc_counter_smc_touch") is True)
-    btc_unknown=sum(1 for d in eligible if d.get("btc_counter_smc_touch") is None)
-    final_pass=sum(1 for d in eligible if d.get("confirmed") is True)
+    def stage(entered, passed):
+        return {"entered":len(entered),"passed":len(passed),"rejected":len(entered)-len(passed)}
+    slope_ok=[d for d in eligible if all(d["slopes"].get(tf)==expected(d) for tf in ("1h","5m","1m"))]
+    symbol_input=slope_ok
+    symbol_ok=[d for d in symbol_input if d.get("symbol_smc_confirmed") is True]
+    btc_bias_input=symbol_ok
+    btc_bias_ok=[d for d in btc_bias_input
+                 if isinstance(d.get("btc_smc"),dict)
+                 and btc_bias(d)==expected(d)]
+    btc_clear_input=btc_bias_ok
+    btc_clear_ok=[d for d in btc_clear_input if d.get("btc_counter_smc_touch") is False]
+    def btc_bias(d):
+        return d.get("btc_smc",{}).get("bias") if isinstance(d.get("btc_smc"),dict) else None
+    funnel={
+        "rsi_slope":stage(eligible,slope_ok),
+        "symbol_smc":stage(symbol_input,symbol_ok),
+        "btc_smc_direction":stage(btc_bias_input,btc_bias_ok),
+        "btc_no_opposite_touch":stage(btc_clear_input,btc_clear_ok),
+    }
     return {
         "scanned":scanned,"data_errors":errors,"no_cross":no_cross,
         "cross_found":len(crossed),"cross_expired":len(expired),
-        "valid_cross":len(eligible),"rsi_slope_pass":slope_pass,
-        "symbol_smc_pass":symbol_smc_pass,"btc_smc_pass":btc_smc_pass,
-        "btc_clear":btc_clear,"btc_touched":btc_touched,
-        "btc_unknown":btc_unknown,"final_pass":final_pass,
+        "valid_cross":len(eligible),"rsi_slope_pass":len(slope_ok),
+        "symbol_smc_pass":len(symbol_ok),"btc_smc_pass":len(btc_bias_ok),
+        "btc_clear":len(btc_clear_ok),"btc_touched":sum(1 for d in btc_clear_input if d.get("btc_counter_smc_touch") is True),
+        "btc_unknown":sum(1 for d in btc_clear_input if d.get("btc_counter_smc_touch") is None),
+        "final_pass":len(btc_clear_ok),"funnel":funnel,
     }
 
 def build_message(signals,state,tickers,manual=False):
@@ -749,14 +760,18 @@ def build_message(signals,state,tickers,manual=False):
         fr=state.get("last_filter_report")
         lines.extend(["", "━━ FILTER RESULTS — LAST CYCLE ━━"])
         if isinstance(fr,dict):
-            n=int(fr.get("valid_cross",0))
-            lines.append(f"تقاطع Impulse MACD یک‌ساعته: {fr.get('cross_found',0)} | بدون تقاطع: {fr.get('no_cross',0)} | تقاطع خارج از اعتبار ۵ کندل: {fr.get('cross_expired',0)}")
-            lines.append(f"کاندیدای دارای تقاطع معتبر: {n}")
-            lines.append(f"شیب EMA9 روی RSI14 در 1H/5m/1m هم‌جهت: {fr.get('rsi_slope_pass',0)} تأیید | {max(0,n-int(fr.get('rsi_slope_pass',0)))} رد")
-            lines.append(f"آخرین باکس SMC ارز در 15m هم‌جهت: {fr.get('symbol_smc_pass',0)} تأیید | {max(0,n-int(fr.get('symbol_smc_pass',0)))} رد/نامشخص")
-            lines.append(f"آخرین باکس SMC بیت‌کوین در 15m هم‌جهت: {fr.get('btc_smc_pass',0)} تأیید | {max(0,n-int(fr.get('btc_smc_pass',0)))} رد/نامشخص")
-            lines.append(f"۵ کندل بسته BTC بدون تماس با باکس مخالف: {fr.get('btc_clear',0)} تأیید | تماس با باکس مخالف: {fr.get('btc_touched',0)} | نامشخص: {fr.get('btc_unknown',0)}")
-            lines.append(f"عبور نهایی از تمام فیلترها: {fr.get('final_pass',0)}")
+            lines.append(f"کل نمادهای اسکن‌شده: {fr.get('scanned',0)} | خطای داده و خروج پیش از فیلتر: {fr.get('data_errors',0)}")
+            lines.append(f"تقاطع یک‌ساعته پیدا شد: {fr.get('cross_found',0)} | بدون تقاطع: {fr.get('no_cross',0)} | تقاطع منقضی‌شده: {fr.get('cross_expired',0)}")
+            lines.append(f"ورودی معتبر به زنجیره فیلترها پس از حذف تقاطع‌های منقضی: {fr.get('valid_cross',0)}")
+            funnel=fr.get("funnel")
+            if isinstance(funnel,dict):
+                labels=(("rsi_slope","شیب EMA9 خط RSI14 در 1H/5m/1m"),("symbol_smc","آخرین باکس SMC خود ارز در 15m"),("btc_smc_direction","هم‌جهتی آخرین باکس SMC بیت‌کوین در 15m"),("btc_no_opposite_touch","عدم تماس ۵ کندل بسته BTC با باکس مخالف"))
+                for key,label in labels:
+                    item=funnel.get(key,{})
+                    lines.append(f"{label} | واردشده: {item.get('entered',0)} | عبور: {item.get('passed',0)} | ردشده در همین مرحله: {item.get('rejected',0)}")
+                lines.append(f"عبور نهایی از تمام مراحل: {fr.get('final_pass',0)}")
+            else:
+                lines.append("آمار این چرخه با قالب قبلی ذخیره شده است؛ چون هم‌پوشانی قبولی فیلترها ثبت نشده، تعداد ورود/عبور/ردِ زنجیره‌ای آن قابل محاسبه دقیق نیست. آمار ترتیبی از چرخه بعد ثبت می‌شود.")
         else:
             lines.append("جزئیات فیلترها برای آخرین چرخه در state ثبت نشده است؛ از چرخه بعدی نمایش داده می‌شود.")
         today=datetime.now(REPORT_TZ).date();items=[]

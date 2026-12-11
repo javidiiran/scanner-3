@@ -76,7 +76,7 @@ def _smc_pine_pivot_levels(candles: list[Candle], length: int):
         out_high[0]=None; out_low[0]=None
     return out_high,out_low
 
-def _smc_build_order_blocks(candles: list[Candle], length=SMC_INTERNAL_LENGTH, kind="internal"):
+def _smc_build_order_blocks(candles: list[Candle], length=SMC_INTERNAL_LENGTH, kind="internal", return_latest=False):
     """Port Scanner 10.3 LuxAlgo structure gating, OB extraction and mitigation."""
     n=len(candles)
     if n < max(SMC_OB_ATR_LENGTH,length)+2:
@@ -95,7 +95,7 @@ def _smc_build_order_blocks(candles: list[Candle], length=SMC_INTERNAL_LENGTH, k
     pivot_high=None; pivot_low=None
     pivot_high_index=-1; pivot_low_index=-1
     pivot_high_crossed=False; pivot_low_crossed=False
-    active=[]; previous_leg=legs[0]
+    active=[]; latest_created=None; previous_leg=legs[0]
     for i in range(1,n):
         if legs[i] != previous_leg:
             candidate=i-length
@@ -120,20 +120,24 @@ def _smc_build_order_blocks(candles: list[Candle], length=SMC_INTERNAL_LENGTH, k
             pivot_high_crossed=True
             if i>pivot_high_index:
                 idx=min(range(max(0,pivot_high_index),i),key=lambda k:parsed_low[k])
-                active.insert(0,_SMCOrderBlock(parsed_high[idx],parsed_low[idx],1,idx,i))
+                latest_created=_SMCOrderBlock(parsed_high[idx],parsed_low[idx],1,idx,i)
+                active.insert(0,latest_created)
                 if len(active)>100: active.pop()
         if (low_extra and pivot_low is not None and not pivot_low_crossed
                 and candles[i-1].close>=pivot_low and candles[i].close<pivot_low):
             pivot_low_crossed=True
             if i>pivot_low_index:
                 idx=max(range(max(0,pivot_low_index),i),key=lambda k:parsed_high[k])
-                active.insert(0,_SMCOrderBlock(parsed_high[idx],parsed_low[idx],-1,idx,i))
+                latest_created=_SMCOrderBlock(parsed_high[idx],parsed_low[idx],-1,idx,i)
+                active.insert(0,latest_created)
                 if len(active)>100: active.pop()
         survivors=[]
         for ob in active:
             invalid=(ob.bias==-1 and candles[i].high>ob.bar_high) or (ob.bias==1 and candles[i].low<ob.bar_low)
             if not invalid: survivors.append(ob)
         active=survivors
+    if return_latest:
+        return [(kind,latest_created)] if latest_created is not None else []
     return [(kind,ob) for ob in active[:SMC_OB_DISPLAY_COUNT]]
 
 def _smc_build_all_boxes(candles: list[Candle]):

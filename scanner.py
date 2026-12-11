@@ -144,8 +144,14 @@ def latest_confirmed_smc_box(candles_15m):
     """Return the newest closed/confirmed 15m SMC order block (internal or swing)."""
     if len(candles_15m)<202:
         return None
-    from scanner5_display import _smc_build_all_boxes
-    boxes=_smc_build_all_boxes(candles_15m)
+    from scanner5_display import (
+        _smc_build_order_blocks, SMC_INTERNAL_LENGTH, SMC_SWING_LENGTH
+    )
+    boxes=[]
+    boxes.extend(_smc_build_order_blocks(
+        candles_15m, SMC_INTERNAL_LENGTH, "internal", return_latest=True))
+    boxes.extend(_smc_build_order_blocks(
+        candles_15m, SMC_SWING_LENGTH, "swing", return_latest=True))
     confirmed=[(kind,ob) for kind,ob in boxes
                if 0<=ob.created_index<len(candles_15m)]
     if not confirmed:

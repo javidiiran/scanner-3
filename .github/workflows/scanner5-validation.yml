@@ -75,12 +75,19 @@ jobs:
           original_cross = scanner.last_closed_cross
           original_smc = scanner.latest_confirmed_smc_box
           original_fetch = scanner.fetch_candles
-          scanner.fetch_candles = lambda _symbol, _tf: candles
+          fetch_calls = []
+          def tracked_fetch(symbol, timeframe):
+              fetch_calls.append((symbol, timeframe))
+              return candles
+          scanner.fetch_candles = tracked_fetch
           scanner.signal_slope = lambda _cs: 1
           scanner.last_closed_cross = lambda _cs: {"direction":"BUY","time":candles[-1].time,"index":len(candles)-1}
           scanner.latest_confirmed_smc_box = lambda _cs: {"bias":1,"kind":"internal","created_time":candles[-1].time}
           assert scanner.analyze_symbol("TEST", {"bias":1})[1]["confirmed"]
           assert not scanner.analyze_symbol("TEST", {"bias":-1})[1]["confirmed"]
+          fetch_calls.clear()
+          assert scanner.analyze_symbol("PF_XBTUSD", {"bias":1})[1]["confirmed"]
+          assert ("PF_XBTUSD", "15m") not in fetch_calls
           scanner.last_closed_cross = lambda _cs: {"direction":"BUY","time":candles[-6].time,"index":len(candles)-6}
           assert scanner.analyze_symbol("TEST", {"bias":1})[1]["age"] == 5
           scanner.last_closed_cross = lambda _cs: {"direction":"BUY","time":candles[-7].time,"index":len(candles)-7}

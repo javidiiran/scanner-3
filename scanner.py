@@ -101,6 +101,9 @@ def market_context(candles):
     rv=rsi(closes)[-1];md,sg=impulse(candles);imp="صعودی" if md[-1] is not None and sg[-1] is not None and md[-1]>sg[-1] else "نزولی" if md[-1] is not None and sg[-1] is not None and md[-1]<sg[-1] else "خنثی"
     stage="ابتدای روند" if direction!="رنج" and e20[-1] is not None and e20[-4] is not None and ((direction=="صعودی" and e20[-1]>e20[-4]) or (direction=="نزولی" and e20[-1]<e20[-4])) else "بازار خنثی" if direction=="رنج" else "میانه روند"
     return {"direction":direction,"stage":stage,"rsi":rv,"impulse":imp}
+def emitted_cross_key(symbol,direction,cross_time):
+    return f"{symbol}|{direction}|{int(cross_time)}|{ENGINE_VERSION}"
+
 def load_state():
     try:
         d=json.loads(STATE_PATH.read_text());v=d.get(STATE_KEY,{})
@@ -770,7 +773,7 @@ def run(manual_report=False,status_report=False):
     signals=[];keys=set(state.get("emitted_cross_keys",[]))
     for sym,d in results.items():
         if not d.get("confirmed"):continue
-        c=d["cross"];key=f"{sym}|{d['direction']}|{c['time']}"
+        c=d["cross"];key=emitted_cross_key(sym,d["direction"],c["time"])
         if key in keys:continue
         item={"symbol":sym,"direction":d["direction"],"signal_time_ms":int(time.time()*1000),"signal_price":d["price"],"cross_time_ms":c["time"],"age":d["age"],"slopes":d["slopes"],"smc":d.get("smc"),"btc_smc":d.get("btc_smc"),"engine_version":ENGINE_VERSION}
         signals.append(item);history.append(item);keys.add(key)

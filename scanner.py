@@ -233,8 +233,17 @@ def context_text(symbol,ticker):
     try:price=float(ticker.get("markPrice") or ticker.get("last") or ticker.get("lastPrice") or cs[-1].close)
     except Exception:price=cs[-1].close if cs else None
     trend=phase.get("trend_score");rng=phase.get("range_score")
+    cross_status=""
+    if symbol=="PF_XBTUSD":
+        cross=last_closed_cross(cs)
+        if cross:
+            age=max(0,(len(cs)-1)-cross["index"])
+            validity="معتبر برای فیلتر (حداکثر ۵ کندل)" if age<=5 else "منقضی‌شده برای فیلتر"
+            cross_status=f" | آخرین تقاطع Impulse 1H: {cross['direction']} | کندل‌های سپری‌شده: {age} | {validity}"
+        else:
+            cross_status=" | آخرین تقاطع Impulse 1H: یافت نشد"
     return (f"{symbol}: {compact_hourly_market_label(phase)} | Trend {trend if trend is not None else 'N/A'}/100 | Range {rng if rng is not None else 'N/A'}/100 | "
-            f"Impulse event: {phase.get('macd_event','N/A')} | {phase.get('detail','داده کافی نیست')} | قیمت: {fmt_price(price)}")
+            f"Impulse event: {phase.get('macd_event','N/A')}{cross_status} | {phase.get('detail','داده کافی نیست')} | قیمت: {fmt_price(price)}")
 ADX_LENGTH=14
 EXHAUSTION_RSI_LENGTH=14
 rsi_values = rsi

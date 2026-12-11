@@ -729,6 +729,11 @@ def build_message(signals,state,tickers,manual=False):
             lines.append(f"{dt:%H:%M:%S} | {x['symbol']} | {x['direction']} | ورود {fmt_price(x['signal_price'])} | فعلی {fmt_price(cur)} | {mark} {movement}")
             validation=("تأیید دوگانه SMC ارز و BTC" if x.get("engine_version")==ENGINE_VERSION and x.get("btc_smc") else "رکورد قدیمی؛ تأیید دوگانه SMC در آن ثبت نشده")
             lines.append("   اعتبار رکورد: "+validation)
+            if x.get("engine_version")==ENGINE_VERSION:
+                symbol_ob=x.get("smc") or {};btc_ob=x.get("btc_smc") or {}
+                symbol_bias="صعودی" if symbol_ob.get("bias")==1 else "نزولی"
+                btc_bias="صعودی" if btc_ob.get("bias")==1 else "نزولی"
+                lines.append(f"   SMC ارز: {symbol_bias} {symbol_ob.get('kind','N/A')} | SMC BTC: {btc_bias} {btc_ob.get('kind','N/A')}")
             lines.extend(report_indicator_lines(x["symbol"]))
     else:
         if not signals:lines.append("در این چرخه سیگنال تأییدشده‌ای وجود ندارد.")
@@ -745,7 +750,13 @@ def run(manual_report=False,status_report=False):
     if manual_report:
         try:
             from scanner5_display import send_signal_charts
-            todays=state.get("daily_signal_history",[])
+            today=datetime.now(REPORT_TZ).date()
+            todays=[]
+            for item in state.get("daily_signal_history",[]):
+                try:
+                    signal_day=datetime.fromtimestamp(int(item["signal_time_ms"])/1000,tz=timezone.utc).astimezone(REPORT_TZ).date()
+                    if signal_day==today:todays.append(item)
+                except Exception:continue
             syms=["PF_XBTUSD","PF_XAUTUSD"]+[x.get("symbol") for x in todays if isinstance(x,dict) and x.get("symbol")]
             send_signal_charts(syms,todays)
         except Exception as e:LOG.warning("Manual report charts unavailable; text continues: %s",e)

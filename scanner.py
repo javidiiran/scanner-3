@@ -201,7 +201,9 @@ def analyze_symbol(symbol,btc_smc):
         # Stage 2: newest active 15m SMC block of this symbol.
         from scanner5_display import _smc_recent_opposite_touch
         if symbol=="PF_XBTUSD":
-            m15=fetch_candles("PF_XBTUSD","15m")
+            # For BTC itself, the symbol-level BTC SMC check reuses the already
+            # fetched BTC context; no duplicate 15m request is needed.
+            m15=None
             symbol_smc=btc_smc
         else:
             m15=fetch_candles(symbol,"15m")

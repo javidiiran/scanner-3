@@ -839,7 +839,7 @@ def build_message(signals,state,tickers,manual=False):
         lines.extend(["", "━━ LAST COMPLETED CYCLE ━━", f"نمادهای اسکن‌شده: {state.get('last_symbols_scanned',0)} | خطاهای داده: {state.get('last_data_errors',0)} | سیگنال‌های چرخه: {state.get('last_signals_count',0)}"])
         fr=state.get("last_filter_report")
         lines.extend(["", "━━ FILTER RESULTS — LAST CYCLE ━━"])
-        if isinstance(fr,dict):
+        if isinstance(fr,dict) and fr.get("report_version")=="sequential-funnel-v2":
             lines.append(f"کل نمادهای اسکن‌شده: {fr.get('scanned',0)} | خطای داده و خروج پیش از فیلتر: {fr.get('data_errors',0)}")
             lines.append(f"تقاطع یک‌ساعته پیدا شد: {fr.get('cross_found',0)} | بدون تقاطع: {fr.get('no_cross',0)} | تقاطع منقضی‌شده: {fr.get('cross_expired',0)}")
             lines.append(f"ورودی معتبر به زنجیره فیلترها پس از حذف تقاطع‌های منقضی: {fr.get('valid_cross',0)}")

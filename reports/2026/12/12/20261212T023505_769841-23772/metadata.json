@@ -1,0 +1,84 @@
+{
+  "cycle_id": "20261212T023505_769841-23772",
+  "report_type": "automatic",
+  "created_at_tehran": "2026-12-12T02:35:18.386774+03:30",
+  "symbols": [
+    "PF_XBTUSD",
+    "PF_XAUTUSD",
+    "PF_DOTUSD",
+    "PF_TIAUSD"
+  ],
+  "signal_count": 2,
+  "signals": [
+    {
+      "symbol": "PF_DOTUSD",
+      "direction": "SELL",
+      "signal_time_ms": 1797030305768,
+      "signal_price": 0.5382,
+      "cross_time_ms": 1797026400000,
+      "age": 0,
+      "cross_source": "symbol",
+      "golden_btc_bypass": false,
+      "slopes": {
+        "1h": -1,
+        "5m": -1,
+        "1m": -1
+      },
+      "smc": {
+        "bias": -1,
+        "kind": "internal",
+        "created_time": 1797018300000
+      },
+      "btc_smc": {
+        "bias": -1,
+        "kind": "internal",
+        "created_time": 1797018300000,
+        "opposite_touch_by_direction": {
+          "BUY": true,
+          "SELL": false
+        }
+      },
+      "symbol_counter_smc_touch": false,
+      "btc_counter_smc_touch": false,
+      "golden_time": false,
+      "btc_cross_direction": "BUY",
+      "btc_cross_age": 1,
+      "engine_version": "scanner5-dual-smc-v4"
+    },
+    {
+      "symbol": "PF_TIAUSD",
+      "direction": "SELL",
+      "signal_time_ms": 1797030305768,
+      "signal_price": 0.2383,
+      "cross_time_ms": 1797026400000,
+      "age": 0,
+      "cross_source": "symbol",
+      "golden_btc_bypass": false,
+      "slopes": {
+        "1h": -1,
+        "5m": -1,
+        "1m": -1
+      },
+      "smc": {
+        "bias": -1,
+        "kind": "internal",
+        "created_time": 1796970600000
+      },
+      "btc_smc": {
+        "bias": -1,
+        "kind": "internal",
+        "created_time": 1797018300000,
+        "opposite_touch_by_direction": {
+          "BUY": true,
+          "SELL": false
+        }
+      },
+      "symbol_counter_smc_touch": false,
+      "btc_counter_smc_touch": false,
+      "golden_time": false,
+      "btc_cross_direction": "BUY",
+      "btc_cross_age": 1,
+      "engine_version": "scanner5-dual-smc-v4"
+    }
+  ]
+}

@@ -713,63 +713,163 @@
           "kind": "internal",
           "created_time": 1796985900000
         }
+      },
+      {
+        "symbol": "PF_AAPLXUSD",
+        "direction": "SELL",
+        "signal_time_ms": 1797007611649,
+        "signal_price": 339.76,
+        "cross_time_ms": 1797001200000,
+        "age": 0,
+        "slopes": {
+          "1h": -1,
+          "5m": -1,
+          "1m": -1
+        },
+        "smc": {
+          "bias": -1,
+          "kind": "internal",
+          "created_time": 1797000300000
+        },
+        "btc_smc": {
+          "bias": -1,
+          "kind": "internal",
+          "created_time": 1796999400000
+        },
+        "engine_version": "scanner5-dual-smc-v2"
+      },
+      {
+        "symbol": "PF_NATGASUSD",
+        "direction": "SELL",
+        "signal_time_ms": 1797007611649,
+        "signal_price": 3.4573,
+        "cross_time_ms": 1796986800000,
+        "age": 4,
+        "slopes": {
+          "1h": -1,
+          "5m": -1,
+          "1m": -1
+        },
+        "smc": {
+          "bias": -1,
+          "kind": "internal",
+          "created_time": 1796989500000
+        },
+        "btc_smc": {
+          "bias": -1,
+          "kind": "internal",
+          "created_time": 1796999400000
+        },
+        "engine_version": "scanner5-dual-smc-v2"
+      },
+      {
+        "symbol": "PF_NBISUSD",
+        "direction": "SELL",
+        "signal_time_ms": 1797007611649,
+        "signal_price": 84.57,
+        "cross_time_ms": 1797001200000,
+        "age": 0,
+        "slopes": {
+          "1h": -1,
+          "5m": -1,
+          "1m": -1
+        },
+        "smc": {
+          "bias": -1,
+          "kind": "internal",
+          "created_time": 1796999400000
+        },
+        "btc_smc": {
+          "bias": -1,
+          "kind": "internal",
+          "created_time": 1796999400000
+        },
+        "engine_version": "scanner5-dual-smc-v2"
+      },
+      {
+        "symbol": "PF_XTZUSD",
+        "direction": "SELL",
+        "signal_time_ms": 1797007611649,
+        "signal_price": 0.1883,
+        "cross_time_ms": 1796994000000,
+        "age": 2,
+        "slopes": {
+          "1h": -1,
+          "5m": -1,
+          "1m": -1
+        },
+        "smc": {
+          "bias": -1,
+          "kind": "internal",
+          "created_time": 1796999400000
+        },
+        "btc_smc": {
+          "bias": -1,
+          "kind": "internal",
+          "created_time": 1796999400000
+        },
+        "engine_version": "scanner5-dual-smc-v2"
       }
     ],
     "daily_signal_history_date_tehran": "2026-12-11",
     "emitted_cross_keys": [
-      "PF_VIRTUALUSD|BUY|1796990400000",
-      "PF_US100USD|BUY|1796990400000",
-      "PF_ZIGUSD|BUY|1797001200000",
-      "PF_MUUSD|BUY|1796990400000",
-      "PF_ATOMUSD|BUY|1796986800000",
-      "PF_COOKIEUSD|BUY|1796986800000",
-      "PF_MRVLUSD|BUY|1796990400000",
-      "PF_METAXUSD|BUY|1796986800000",
-      "PF_MOGUSD|BUY|1796986800000",
-      "PF_BRETTUSD|BUY|1796983200000",
-      "PF_ORDIUSD|BUY|1797001200000",
-      "PF_ENAUSD|BUY|1796990400000",
-      "PF_INTCUSD|BUY|1796986800000",
-      "PF_WUSD|BUY|1797001200000",
-      "PF_QNTUSD|BUY|1796990400000",
-      "PF_AMDUSD|BUY|1796986800000",
-      "PF_TRUMPUSD|BUY|1796990400000",
-      "PF_SPKUSD|BUY|1796990400000",
-      "PF_PENDLEUSD|BUY|1796994000000",
-      "PF_RSRUSD|BUY|1797001200000",
-      "PF_AVAXUSD|BUY|1797001200000",
       "PF_BCHUSD|BUY|1797001200000",
-      "PF_SOXLUSD|BUY|1796990400000",
-      "PF_EWZUSD|BUY|1796990400000",
+      "PF_EIGENUSD|BUY|1796994000000",
+      "PF_PENDLEUSD|BUY|1796994000000",
+      "PF_WUSD|BUY|1797001200000",
+      "PF_SAMSUNGUSD|BUY|1796990400000",
+      "PF_RSRUSD|BUY|1797001200000",
       "PF_CFGUSD|BUY|1796983200000",
+      "PF_US100USD|BUY|1796990400000",
+      "PF_ETHFIUSD|BUY|1796994000000",
       "PF_SOXSUSD|SELL|1796986800000",
       "PF_SAGAUSD|BUY|1796986800000",
+      "PF_ENAUSD|BUY|1796990400000",
       "PF_BOMEUSD|BUY|1796994000000",
-      "PF_MNTUSD|BUY|1796994000000",
-      "PF_SPYXUSD|BUY|1796990400000",
-      "PF_MUBARAKUSD|BUY|1797001200000",
-      "PF_EIGENUSD|BUY|1796994000000",
-      "PF_XCUUSD|SELL|1797001200000",
       "PF_EWYUSD|BUY|1796997600000",
-      "PF_TLMUSD|BUY|1796986800000",
-      "PF_EGLDUSD|BUY|1796983200000",
-      "PF_FILUSD|BUY|1796990400000",
-      "PF_IMXUSD|BUY|1796997600000",
       "PF_BIOUSD|BUY|1796986800000",
-      "PF_WLFIUSD|BUY|1796997600000",
-      "PF_KAITOUSD|BUY|1796986800000",
-      "PF_ETHFIUSD|BUY|1796994000000",
-      "PF_UNIUSD|BUY|1796990400000",
       "PF_QQQXUSD|BUY|1796990400000",
-      "PF_PONSUSD|BUY|1796990400000",
-      "PF_SKHYUSD|BUY|1796990400000",
       "PF_ARBUSD|BUY|1797001200000",
-      "PF_SAMSUNGUSD|BUY|1796990400000",
-      "PF_MONUSD|BUY|1796994000000"
+      "PF_AAPLXUSD|SELL|1797001200000",
+      "PF_NATGASUSD|SELL|1796986800000",
+      "PF_MOGUSD|BUY|1796986800000",
+      "PF_KAITOUSD|BUY|1796986800000",
+      "PF_MNTUSD|BUY|1796994000000",
+      "PF_IMXUSD|BUY|1796997600000",
+      "PF_XTZUSD|SELL|1796994000000",
+      "PF_SOXLUSD|BUY|1796990400000",
+      "PF_EWZUSD|BUY|1796990400000",
+      "PF_BRETTUSD|BUY|1796983200000",
+      "PF_SPYXUSD|BUY|1796990400000",
+      "PF_MUUSD|BUY|1796990400000",
+      "PF_FILUSD|BUY|1796990400000",
+      "PF_MUBARAKUSD|BUY|1797001200000",
+      "PF_INTCUSD|BUY|1796986800000",
+      "PF_EGLDUSD|BUY|1796983200000",
+      "PF_WLFIUSD|BUY|1796997600000",
+      "PF_TRUMPUSD|BUY|1796990400000",
+      "PF_NBISUSD|SELL|1797001200000",
+      "PF_XCUUSD|SELL|1797001200000",
+      "PF_COOKIEUSD|BUY|1796986800000",
+      "PF_ZIGUSD|BUY|1797001200000",
+      "PF_MONUSD|BUY|1796994000000",
+      "PF_SPKUSD|BUY|1796990400000",
+      "PF_PONSUSD|BUY|1796990400000",
+      "PF_ATOMUSD|BUY|1796986800000",
+      "PF_AMDUSD|BUY|1796986800000",
+      "PF_TLMUSD|BUY|1796986800000",
+      "PF_UNIUSD|BUY|1796990400000",
+      "PF_MRVLUSD|BUY|1796990400000",
+      "PF_SKHYUSD|BUY|1796990400000",
+      "PF_ORDIUSD|BUY|1797001200000",
+      "PF_METAXUSD|BUY|1796986800000",
+      "PF_AVAXUSD|BUY|1797001200000",
+      "PF_QNTUSD|BUY|1796990400000",
+      "PF_VIRTUALUSD|BUY|1796990400000"
     ],
-    "last_cycle_at_ms": 1797006519130,
+    "last_cycle_at_ms": 1797007611649,
     "last_symbols_scanned": 215,
-    "last_signals_count": 15,
+    "last_signals_count": 4,
     "last_data_errors": 12
   }
 }

@@ -128,6 +128,7 @@ jobs:
           manual_text = scanner.build_message([], {"last_filter_report":filter_summary}, {}, True)
           assert "LAST CYCLE FILTER RESULTS" in manual_text
           assert "۱) شیب EMA9 خط RSI14 در 1h + 5m + 1m" in manual_text
+          assert "تقاطع مستقل ارزها: 6" in manual_text
           assert manual_text.index("DAILY SIGNAL HISTORY") < manual_text.index("LAST CYCLE FILTER RESULTS")
           original_metrics_text = scanner.market_metrics_text
           scanner.market_metrics_text = lambda _symbol, _ticker: "روزانه +2.00% | ساعتی -0.50% | RSI 1H 55.0"

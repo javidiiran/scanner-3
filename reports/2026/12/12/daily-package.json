@@ -1,7 +1,7 @@
 {
   "date_tehran": "2026-12-12",
-  "updated_at_tehran": "2026-12-12T10:45:17.993298+03:30",
-  "signal_count": 23,
+  "updated_at_tehran": "2026-12-12T10:50:13.647621+03:30",
+  "signal_count": 24,
   "signals": [
     {
       "symbol": "FF_ETHUSD_270326",
@@ -807,15 +807,50 @@
       "btc_cross_direction": "BUY",
       "btc_cross_age": 9,
       "engine_version": "scanner5-dual-smc-v4"
+    },
+    {
+      "symbol": "PF_NBISUSD",
+      "direction": "BUY",
+      "signal_time_ms": 1797060004369,
+      "signal_price": 85.45,
+      "cross_time_ms": 1797055200000,
+      "age": 0,
+      "cross_source": "symbol",
+      "golden_btc_bypass": false,
+      "slopes": {
+        "1h": 1,
+        "5m": 1,
+        "1m": 1
+      },
+      "smc": {
+        "bias": 1,
+        "kind": "internal",
+        "created_time": 1797057000000
+      },
+      "btc_smc": {
+        "bias": 1,
+        "kind": "internal",
+        "created_time": 1797051600000,
+        "opposite_touch_by_direction": {
+          "BUY": false,
+          "SELL": true
+        }
+      },
+      "symbol_counter_smc_touch": false,
+      "btc_counter_smc_touch": false,
+      "golden_time": false,
+      "btc_cross_direction": "BUY",
+      "btc_cross_age": 9,
+      "engine_version": "scanner5-dual-smc-v4"
     }
   ],
   "reports": [
     {
-      "cycle_id": "20261212T104502_958982-9289",
+      "cycle_id": "20261212T105004_371734-9911",
       "report_type": "automatic",
-      "created_at_tehran": "2026-12-12T10:45:17.992556+03:30",
-      "report_file": "20261212T104502_958982-9289/automatic-report.txt",
-      "metadata_file": "20261212T104502_958982-9289/metadata.json",
+      "created_at_tehran": "2026-12-12T10:50:13.646922+03:30",
+      "report_file": "20261212T105004_371734-9911/automatic-report.txt",
+      "metadata_file": "20261212T105004_371734-9911/metadata.json",
       "charts": []
     }
   ]

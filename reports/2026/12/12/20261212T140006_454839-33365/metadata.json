@@ -1,0 +1,120 @@
+{
+  "cycle_id": "20261212T140006_454839-33365",
+  "report_type": "automatic",
+  "created_at_tehran": "2026-12-12T14:00:21.680731+03:30",
+  "symbols": [
+    "PF_XBTUSD",
+    "PF_XAUTUSD",
+    "FF_ETHUSD_270625",
+    "FF_SOLUSD_261225",
+    "PF_COINXUSD"
+  ],
+  "signal_count": 3,
+  "signals": [
+    {
+      "symbol": "FF_ETHUSD_270625",
+      "direction": "BUY",
+      "signal_time_ms": 1797071406452,
+      "signal_price": 1487.9,
+      "cross_time_ms": 1797066000000,
+      "age": 0,
+      "cross_source": "symbol",
+      "golden_btc_bypass": false,
+      "slopes": {
+        "1h": 1,
+        "5m": 1,
+        "1m": 1
+      },
+      "smc": {
+        "bias": 1,
+        "kind": "internal",
+        "created_time": 1797066000000
+      },
+      "btc_smc": {
+        "bias": 1,
+        "kind": "internal",
+        "created_time": 1797051600000,
+        "opposite_touch_by_direction": {
+          "BUY": false,
+          "SELL": false
+        }
+      },
+      "symbol_counter_smc_touch": false,
+      "btc_counter_smc_touch": false,
+      "golden_time": false,
+      "btc_cross_direction": "BUY",
+      "btc_cross_age": 12,
+      "engine_version": "scanner5-dual-smc-v4"
+    },
+    {
+      "symbol": "FF_SOLUSD_261225",
+      "direction": "BUY",
+      "signal_time_ms": 1797071406452,
+      "signal_price": 57.85,
+      "cross_time_ms": 1797058800000,
+      "age": 2,
+      "cross_source": "symbol",
+      "golden_btc_bypass": false,
+      "slopes": {
+        "1h": 1,
+        "5m": 1,
+        "1m": 1
+      },
+      "smc": {
+        "bias": 1,
+        "kind": "internal",
+        "created_time": 1797066000000
+      },
+      "btc_smc": {
+        "bias": 1,
+        "kind": "internal",
+        "created_time": 1797051600000,
+        "opposite_touch_by_direction": {
+          "BUY": false,
+          "SELL": false
+        }
+      },
+      "symbol_counter_smc_touch": false,
+      "btc_counter_smc_touch": false,
+      "golden_time": false,
+      "btc_cross_direction": "BUY",
+      "btc_cross_age": 12,
+      "engine_version": "scanner5-dual-smc-v4"
+    },
+    {
+      "symbol": "PF_COINXUSD",
+      "direction": "BUY",
+      "signal_time_ms": 1797071406452,
+      "signal_price": 99.62,
+      "cross_time_ms": 1797055200000,
+      "age": 3,
+      "cross_source": "symbol",
+      "golden_btc_bypass": false,
+      "slopes": {
+        "1h": 1,
+        "5m": 1,
+        "1m": 1
+      },
+      "smc": {
+        "bias": 1,
+        "kind": "internal",
+        "created_time": 1797058800000
+      },
+      "btc_smc": {
+        "bias": 1,
+        "kind": "internal",
+        "created_time": 1797051600000,
+        "opposite_touch_by_direction": {
+          "BUY": false,
+          "SELL": false
+        }
+      },
+      "symbol_counter_smc_touch": false,
+      "btc_counter_smc_touch": false,
+      "golden_time": false,
+      "btc_cross_direction": "BUY",
+      "btc_cross_age": 12,
+      "engine_version": "scanner5-dual-smc-v4"
+    }
+  ]
+}

@@ -1,0 +1,48 @@
+{
+  "cycle_id": "20261212T033012_988435-30590",
+  "report_type": "automatic",
+  "created_at_tehran": "2026-12-12T03:30:22.564188+03:30",
+  "symbols": [
+    "PF_XBTUSD",
+    "PF_XAUTUSD",
+    "PF_KAITOUSD"
+  ],
+  "signal_count": 1,
+  "signals": [
+    {
+      "symbol": "PF_KAITOUSD",
+      "direction": "SELL",
+      "signal_time_ms": 1797033612986,
+      "signal_price": 0.1122,
+      "cross_time_ms": 1797030000000,
+      "age": 0,
+      "cross_source": "symbol",
+      "golden_btc_bypass": false,
+      "slopes": {
+        "1h": -1,
+        "5m": -1,
+        "1m": -1
+      },
+      "smc": {
+        "bias": -1,
+        "kind": "internal",
+        "created_time": 1797018300000
+      },
+      "btc_smc": {
+        "bias": -1,
+        "kind": "internal",
+        "created_time": 1797018300000,
+        "opposite_touch_by_direction": {
+          "BUY": true,
+          "SELL": false
+        }
+      },
+      "symbol_counter_smc_touch": false,
+      "btc_counter_smc_touch": false,
+      "golden_time": false,
+      "btc_cross_direction": "BUY",
+      "btc_cross_age": 2,
+      "engine_version": "scanner5-dual-smc-v4"
+    }
+  ]
+}

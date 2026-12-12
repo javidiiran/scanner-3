@@ -16,9 +16,10 @@ on:
     - cron: "0 */6 * * *"
 permissions:
   contents: write
+  actions: write
 concurrency:
   group: scanner5-live
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   scan:
     runs-on: ubuntu-latest
@@ -347,3 +348,8 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           PYTHONUNBUFFERED: "1"
         run: python -u scanner5_continuous.py
+      - name: Queue the next continuous session
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run scanner5-live.yml --ref main

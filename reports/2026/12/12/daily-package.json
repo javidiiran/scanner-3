@@ -1,6 +1,6 @@
 {
   "date_tehran": "2026-12-12",
-  "updated_at_tehran": "2026-12-12T10:50:13.647621+03:30",
+  "updated_at_tehran": "2026-12-12T11:03:27.660551+03:30",
   "signal_count": 24,
   "signals": [
     {
@@ -846,11 +846,11 @@
   ],
   "reports": [
     {
-      "cycle_id": "20261212T105004_371734-9911",
-      "report_type": "automatic",
-      "created_at_tehran": "2026-12-12T10:50:13.646922+03:30",
-      "report_file": "20261212T105004_371734-9911/automatic-report.txt",
-      "metadata_file": "20261212T105004_371734-9911/metadata.json",
+      "cycle_id": "20261212T110318_024228-11593",
+      "report_type": "manual",
+      "created_at_tehran": "2026-12-12T11:03:27.659535+03:30",
+      "report_file": "20261212T110318_024228-11593/manual-report.txt",
+      "metadata_file": "20261212T110318_024228-11593/metadata.json",
       "charts": []
     }
   ]
